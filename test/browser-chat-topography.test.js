@@ -179,9 +179,13 @@ test("the Settings choice turns it off, is remembered across a reload, and leave
   await ready(page);
   const sky = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
   await page.goto(`${fixture.url}/app/settings/appearance`, { waitUntil: "domcontentloaded" });
-  const plain = page.getByRole("radio", { name: "Plain" }).or(page.getByRole("button", { name: "Plain" })).first();
-  await plain.waitFor({ timeout: 20000 });
-  await plain.click();
+  // The choice is one switch, "Chat background", on by default here.
+  const contours = page.getByRole("switch", { name: "Chat background", exact: true });
+  await contours.waitFor({ state: "attached", timeout: 20000 });
+  assert.equal(await contours.isChecked(), true, "on before the change");
+  await contours.focus();
+  await page.keyboard.press("Space");
+  assert.equal(await contours.isChecked(), false, "the switch turns off");
   assert.equal(await page.evaluate((key) => localStorage.getItem(key), TOPOGRAPHY_KEY), "off");
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-theme")), sky, "the sky did not change");
   await page.goto(`${fixture.url}/app/chat`, { waitUntil: "domcontentloaded" });

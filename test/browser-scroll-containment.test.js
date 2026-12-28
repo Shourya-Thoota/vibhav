@@ -1,7 +1,7 @@
 // Scrolling stays where it belongs (owner request, 2026-11-16), in a real browser against the built app.
 // Chat: the page itself never scrolls or rubber-bands; the chat history scrolls on its own, at its top, middle and bottom, and stops at
 // its edges; the sidebar's list does the same. Model picker: only the list scrolls; flinging it past its ends moves neither the dialog
-// nor the page, and the Done bar stays the dialog's footer, inside the frame and below the list, never over it.
+// nor the page.
 // Several screen sizes. Needs `npm run build` in frontend/ first.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -90,11 +90,18 @@ async function openPicker(page, width) {
     await page.locator(".model-trigger").first().click();
   }
   await page.locator(".model-modal").waitFor();
-  await page.waitForTimeout(300);
+  // The dialog grows into place (modal-in). Wait for that animation to finish, then for the box to hold still, not for a fixed time:
+  // on a busy machine the animation can sit on its first frame for longer than any fixed pause.
+  await page.locator(".ui-modal").first().evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => {}))));
+  await page.waitForFunction(() => new Promise((resolve) => {
+    const box = () => JSON.stringify(document.querySelector(".ui-modal")?.getBoundingClientRect());
+    const first = box();
+    setTimeout(() => resolve(first !== undefined && box() === first), 200);
+  }), null, { timeout: 10000 });
 }
 
 for (const [width, height] of [[1280, 800], [1280, 560], [390, 700]]) {
-  test(`${width}x${height}: in the model picker only the list scrolls; the dialog stays put and Done stays its footer`, { skip }, async () => {
+  test(`${width}x${height}: in the model picker only the list scrolls; the dialog stays put`, { skip }, async () => {
     const { context, page } = await open(width, height);
     await openPicker(page, width);
     const panel = page.locator(".ui-modal").first();
@@ -103,20 +110,28 @@ for (const [width, height] of [[1280, 800], [1280, 560], [390, 700]]) {
     assert.equal(await list.evaluate((el) => getComputedStyle(el).overscrollBehaviorY), "contain");
     assert.deepEqual(await panel.evaluate((el) => [getComputedStyle(el).overflowY, getComputedStyle(el).overscrollBehaviorY]), ["hidden", "none"], "the dialog itself does not scroll or bounce");
     const lb = await list.boundingBox();
+    const range = await list.evaluate((el) => el.scrollHeight - el.clientHeight);
+    const listHandle = await list.elementHandle();
     await page.mouse.move(lb.x + lb.width / 2, lb.y + Math.min(lb.height / 2, 120));
     for (const delta of [3000, -3000, 3000]) {
       await page.mouse.wheel(0, delta);
+      // Chromium applies a wheel scroll after the event, as an animation; on a busy CI machine it can land later than any fixed
+      // pause (it failed twice in CI after 250 ms at 1280x800, where the list has the least room to scroll). Wait for the list
+      // to reach the edge it was flung to, then check that it did.
+      if (range > 0) {
+        const down = delta > 0;
+        await page.waitForFunction(([el, toBottom]) => (toBottom ? el.scrollTop >= el.scrollHeight - el.clientHeight - 1 : el.scrollTop <= 0), [listHandle, down], { timeout: 5000 }).catch(() => {});
+        const at = await list.evaluate((el) => [el.scrollTop, el.scrollHeight - el.clientHeight]);
+        assert.ok(down ? at[0] >= at[1] - 1 : at[0] <= 0, `the list itself scrolled to its ${down ? "bottom" : "top"} (scrollTop ${at[0]} of ${at[1]})`);
+      }
+      // Then give a fling past the edge time to move the dialog or the page, if it were going to.
       await page.waitForTimeout(250);
       const now = await panel.boundingBox();
       assert.deepEqual([Math.round(now.x), Math.round(now.y), Math.round(now.width), Math.round(now.height)], [Math.round(before.x), Math.round(before.y), Math.round(before.width), Math.round(before.height)], `the dialog does not move (${delta > 0 ? "bottom" : "top"})`);
       assert.equal((await pageState(page)).pageScroll, 0, "nor does the page behind it");
-      const done = await page.locator(".model-modal__done").boundingBox();
-      const listBox = await list.boundingBox();
-      assert.ok(done.y >= now.y && done.y + done.height <= now.y + now.height + 1, "Done is inside the dialog's frame");
-      assert.ok(done.y >= listBox.y + listBox.height - 1, "and below the list, never over its rows");
     }
-    const range = await list.evaluate((el) => el.scrollHeight - el.clientHeight);
     if (range > 0) assert.ok(await list.evaluate((el) => el.scrollTop) > 0, "the list itself scrolled");
+    else assert.fail("the model list should be long enough to scroll at this size");
     await context.close();
   });
 }

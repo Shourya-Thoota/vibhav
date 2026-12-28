@@ -5,11 +5,11 @@
    app boots. useAppearance in App.jsx keeps both attributes in step after
    that. Plain ES5 and no dependencies: it runs before anything else loads.
 
-   Deep Space is the default. "Match system" is honoured only when the reader
-   picked it themselves (vibhavgpt-theme-chosen): older builds saved "system"
-   for everyone who never touched the setting, and those readers now get the
-   night sky like every new one. Keep in step with resolveSavedTheme in
-   App.jsx. */
+   Daybreak is the default. Deep Space and "Match system" are honoured only
+   when the reader picked them (vibhavgpt-theme-chosen): older builds saved
+   "system" or "dark" for everyone who never touched the setting, and those
+   readers now get the light sky like every new one. Keep in step with
+   savedTheme in theme-surfaces.js and the script in index.html. */
 (function () {
   var root = document.documentElement;
   function applySavedAppearance() {
@@ -21,19 +21,20 @@
         if (study === "system" || study === "light" || study === "dark") saved = study;
       }
       var chosen = localStorage.getItem("vibhavgpt-theme-chosen") === "1";
-      var sky = saved === "light" || saved === "dark"
-        ? saved
-        : saved === "system" && chosen && window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      var sky = "light";
+      if (chosen && saved === "dark") sky = "dark";
+      else if (chosen && saved === "system") sky = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
       root.setAttribute("data-theme", sky);
       var accent = localStorage.getItem("vibhavgpt-accent");
+      // Until 2026-12-26 the default was ember and every browser saved it unasked, so it counts only once it has been picked.
+      if (accent === "ember" && localStorage.getItem("vibhavgpt-accent-chosen") !== "1") accent = "cerulean";
       if (/^(cerulean|nebula|ember|pine|amber)$/.test(accent || "")) root.setAttribute("data-accent", accent);
       // "Solid surfaces" replaces the glass material with opaque panels.
       if (localStorage.getItem("vibhavgpt-effects") === "solid") root.setAttribute("data-effects", "solid");
       else if (root.removeAttribute) root.removeAttribute("data-effects");
     } catch (error) {
-      // Storage blocked (private mode, site data off): the night sky and Orbit
-      // cyan are the theme's own defaults, so nothing else needs setting.
-      root.setAttribute("data-theme", "dark");
+      // Storage blocked (private mode, site data off): Daybreak, the default sky.
+      root.setAttribute("data-theme", "light");
     }
   }
   applySavedAppearance();

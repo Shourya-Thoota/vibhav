@@ -89,22 +89,22 @@ for (const [engine, launch] of ENGINES) describe(`The new-chat screen in ${engin
         main: r(document.querySelector(".workspace__main")),
         topBar: !!document.querySelector(".mode-tabs-bar") && getComputedStyle(document.querySelector(".mode-tabs-bar")).display,
         getApp: document.querySelector(".get-app"),
-        fontLoaded: document.fonts.check('20px "Google Sans"'),
+        fontLoaded: document.fonts.check('20px "Inter Variable"') && document.fonts.check('20px "Source Serif 4"'),
       };
     });
     // The greeting: centred over the composer, at the reference's size and height.
     near(m.title.size, 41.5, 0.6, "the greeting's size: the reference's 49.5 scaled by 0.84");
-    assert.match(m.title.family, /Google Sans/);
+    assert.match(m.title.family, /Source Serif 4/);
     near(m.title.cy, 319, 6, "the greeting's centre");
     near(m.title.cx, m.composer.cx, 3, "centred on the composer");
-    assert.equal(m.fontLoaded, true, "Google Sans is loaded from our own files");
+    assert.equal(m.fontLoaded, true, "Inter and Source Serif 4 are loaded from our own files");
     // The composer: 693 by 67 (the reference's 825 by 80, scaled), a full pill, solid white, with the plus left and the pickers and microphone right.
     near(m.composer.w, 693, 2, "the composer's width"); assert.ok(m.composer.h >= 66 && m.composer.h <= 71, `and height (${m.composer.h}px; the minimum is 67)`); near(m.composer.y, 387, 8, "and top");
     assert.ok(m.composer.radius >= 33, `a full pill (${m.composer.radius})`);
     assert.equal(m.composer.bg, "rgb(255, 255, 255)"); assert.equal(m.composer.shadow, true);
     assert.ok(m.add.cx < m.composer.x + 60 && m.model.right <= m.composer.right - 15, "plus on the left, the model picker on the right");
     if (m.mic) assert.ok(m.mic.cx > m.composer.right - 60 && m.model.right < m.mic.x, "and the microphone, where the browser has speech input, after the picker");
-    assert.equal(m.placeholder, "Ask VibhavGPT");
+    assert.equal(m.placeholder, "Ask VibhavOS");
     // Under it: the tabs, and nothing else. The three suggested-question rows are gone from the Chat home.
     assert.ok(m.tablist && m.tablist.y > m.composer.bottom, "the tabs are under the composer");
     near(m.tablist.cy, 488, 8, "the tabs' height"); near(m.tablist.cx, m.composer.cx, 4, "centred");
@@ -155,7 +155,7 @@ for (const [engine, launch] of ENGINES) describe(`The new-chat screen in ${engin
     assert.equal(m.overflow, 0, "no horizontal overflow");
     assert.ok(m.title && m.suggestionRows === 0, "the greeting is on screen and there are no suggestion rows");
     assert.ok(m.composer.radius >= 28, `a pill (${m.composer.radius})`);
-    assert.equal(m.placeholder, "Ask VibhavGPT");
+    assert.equal(m.placeholder, "Ask VibhavOS");
     assert.ok(m.tabs.includes("Chat") && m.tabs.includes("Image") && m.tabs.includes("Study"), "Chat, Image and Study are all reachable");
     assert.equal(m.tabs.filter((label) => label === "Study").length, 1, "Study is offered once, not in both controls");
     if (width > 760) near(m.composer.w, 693, 2, "the composer's width");

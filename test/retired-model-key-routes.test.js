@@ -57,7 +57,8 @@ test("switching a conversation to qwen is refused exactly like any unknown model
   for (const key of ["qwen", "not-a-model"]) {
     const refused = await call(t, "old-client", "PATCH", `/api/chat/conversations/${conversationId}`, { model: key });
     assert.equal(refused.status, 400);
-    assert.deepEqual(refused.body, { error: "That model is not available." });
+    // The same refusal for both, naming the key that was asked for.
+    assert.deepEqual(refused.body, { error: `"${key}" is no longer available. Choose an available model to continue.`, code: "model_unavailable" });
   }
 });
 

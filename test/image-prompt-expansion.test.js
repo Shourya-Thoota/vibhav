@@ -1,9 +1,11 @@
+import { outputPng } from "./support/image-output.js";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { verifyRoutesBeforeEachTest, verifyRoutesForTests } from "./route-verification.js";
 
 // "Create an image with all the vocab Study listed" only works if the image
 // model is told the vocab. In an ongoing conversation a lightweight model
@@ -37,9 +39,9 @@ mock.module(new URL("../src/generation/service.js", import.meta.url).href, {
     generateImage: async (args) => {
       if (realImageDependencies) return real.generateImage(args, realImageDependencies);
       imagePrompts.push(args.preparePrompt ? await args.preparePrompt(args.prompt) : args.prompt);
-      return { buffer: Buffer.from("png") };
+      return { buffer: outputPng };
     },
-    createStoredAttachment: async (args) => { storedAttachments.push(args); return { id: "00000000-0000-4000-8000-000000000002" }; },
+    createStoredAttachment: async args => { storedAttachments.push(args); return real.createStoredAttachment(args); },
   },
 });
 const { cleanRewrite, expandImagePrompt, IMAGE_PROMPT_REWRITER, imageRewriteMessages, shouldExpandImagePrompt } = await import("../src/generation/image-handoff.js");
@@ -51,6 +53,9 @@ const HISTORY = [
 ];
 const REWRITE = "An illustrated, labeled study poster of DNA replication showing the double helix unzipped by helicase, primase laying RNA primers, DNA polymerase adding nucleotides, and Okazaki fragments on the lagging strand, each part labeled with its name.";
 const completion = (content) => ({ choices: [{ message: { content } }] });
+
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
 
 test("a rewrite is asked for only when the conversation has earlier text to draw on", () => {
   assert.equal(shouldExpandImagePrompt("Create an image with all the vocab", HISTORY), true);
@@ -67,7 +72,7 @@ test("the rewriter gets the given instruction, the recent turns as plain text, a
   assert.match(IMAGE_PROMPT_REWRITER, /Output ONLY the rewritten image prompt string\.$/);
   assert.equal(messages[1].content, "Recent conversation (oldest first):\nUser: Give me the key vocab for DNA replication\nAssistant: DNA replication vocabulary; Helicase: unzips the double helix; Primase: lays down RNA primers; DNA polymerase: adds nucleotides; Okazaki fragments: pieces of the lagging strand\n\nLatest image request: Create an image with all the vocab Study listed");
   const many = Array.from({ length: 20 }, (_, index) => ({ role: index % 2 ? "assistant" : "user", content: `turn ${index}` }));
-  assert.equal(imageRewriteMessages("draw it", many)[1].content.split("\n").filter((line) => /^(User|Assistant): /.test(line)).length, 8, "only the latest turns");
+  assert.equal(imageRewriteMessages("draw it", many)[1].content.split("\n").filter((line) => /^(User|Assistant): /.test(line)).length, 6, "only the latest turns (six since 2026-11-29)");
 });
 
 test("the answer is cleaned into a single bounded prompt", () => {
@@ -95,6 +100,8 @@ test("the rewrite replaces the request; without the model, the plain handoff is 
 test("in a chat, the image is drawn from the rewritten prompt, keeps its words, and the next turn knows what it shows", async (t) => {
   const { config } = await import("../src/config.js");
   config.moderationApiKey = "";
+  // The classifier falls back to the router key since moderation moved there (43fa86f); its approval is what keeps it off here.
+  config.moderationDataPolicyApproved = false;
   config.providerKeys.paid = "fixture-key";
   // Lumen on its production route type (the router's paid zero-retention route) with the fixture engine. (Nova, which this suite
   // used before, was retired on 2026-11-14.)
@@ -105,6 +112,7 @@ test("in a chat, the image is drawn from the rewritten prompt, keeps its words, 
   config.providerKeys.primaryFree = "fixture-primary-key";
   config.providerBaseUrls.primaryFree = "https://primary.fixture.invalid/v1";
   config.searchIntentModel = "fixture-small";
+  verifyRoutesForTests(); // this test sets the route config above, so verify the routes for it
   const { default: express } = await import("express");
   const { chatRouter } = await import("../src/chat/router.js");
 
@@ -116,6 +124,8 @@ test("in a chat, the image is drawn from the rewritten prompt, keeps its words, 
     const href = String(url);
     if (href.startsWith(config.providerBaseUrls.primaryFree)) {
       const body = JSON.parse(init.body);
+      // Background memory extraction (every eligible message, from turn 1) shares this stage; it is not a rewrite.
+      if (body.model === config.memoryExtractionModel) return Response.json(completion('{"facts":[]}'));
       rewriterRequests.push(body);
       return Response.json(completion(REWRITE));
     }
@@ -186,6 +196,7 @@ async function chatApp(t, userId) {
   config.providerKeys.primaryFree = "fixture-primary-key";
   config.providerBaseUrls.primaryFree = "https://primary.fixture.invalid/v1";
   config.searchIntentModel = "fixture-small";
+  verifyRoutesForTests(); // this test sets the route config above, so verify the routes for it
   const { default: express } = await import("express");
   const { chatRouter } = await import("../src/chat/router.js");
   const calls = { rewriter: [], other: [], chat: [], images: [] };
@@ -206,7 +217,7 @@ async function chatApp(t, userId) {
     if (href.startsWith(config.providerBaseUrls.paid)) {
       if (href.endsWith("/images")) {
         calls.images.push(JSON.parse(init.body));
-        return Response.json({ data: [{ b64_json: Buffer.from("png").toString("base64") }], usage: {} });
+        return Response.json({ data: [{ b64_json: outputPng.toString("base64") }], usage: {} });
       }
       if (href.includes("/generation")) return new Response("{}", { status: 404 });
       calls.chat.push(JSON.parse(init.body));

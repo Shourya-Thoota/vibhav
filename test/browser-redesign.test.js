@@ -85,14 +85,16 @@ for (const [engine, launch] of ENGINES) describe(`Redesign in ${engine}`, { conc
     return { context, page };
   }
   const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  test("1. homepage: real destinations, skip link first, Features goes to the features, Pricing opens the Pricing page", async (t) => {
+  test("1. homepage: real destinations, skip link first, Study goes to its story, Pricing opens the Pricing page", async (t) => {
     if (!needBrowser(t)) return;
+    // The homepage since its redesign (2026-11-20): a slim header, the ember hero, the model showcase, the Study and Build stories.
     const { context, page } = await open("/");
     assert.equal(await page.locator("h1").count(), 1);
-    assert.equal(await page.locator("#nav-enroll").getAttribute("href"), "/signup");
-    assert.equal(await page.locator(".nav-links a", { hasText: "Pricing" }).getAttribute("href"), "/pricing", "Pricing opens the Pricing page; the homepage has no plans section to scroll to");
-    assert.equal(await page.locator("#plans, #features, #tour").count(), 0, "no leftover plans, features or tour anchors");
-    assert.equal(await page.locator(".cta .btn-primary").getAttribute("href"), "/signup");
+    assert.equal(await page.locator("#hero-start").getAttribute("href"), "/signup");
+    assert.equal(await page.locator("#nav-signin").getAttribute("href"), "/app");
+    assert.equal(await page.locator(".site-nav a", { hasText: "Pricing" }).getAttribute("href"), "/pricing", "Pricing opens the Pricing page; the homepage has no plans section to scroll to");
+    assert.equal(await page.locator("#plans, #features, #tour, #showcase").count(), 0, "no leftover plans, features, tour or slideshow anchors");
+    assert.equal(await page.locator("#closing-start").getAttribute("href"), "/signup");
     if (engine === "WebKit") {
       // WebKit, like Safari by default, leaves links out of the Tab order.
       assert.equal(await page.evaluate(() => document.querySelector("a")?.className), "skip");
@@ -100,10 +102,10 @@ for (const [engine, launch] of ENGINES) describe(`Redesign in ${engine}`, { conc
       await page.keyboard.press("Tab");
       assert.equal(await page.evaluate(() => document.activeElement?.className), "skip");
     }
-    await page.locator('.nav-links a[href="#showcase"]').click();
-    await page.waitForFunction(() => { const r = document.getElementById("showcase-title").getBoundingClientRect(); return r.top > 0 && r.top < 220; }, null, { timeout: 15000 }).catch(() => {});
-    const features = await page.evaluate(() => { const r = document.getElementById("showcase-title").getBoundingClientRect(); return { top: r.top, h: innerHeight, atEnd: Math.abs(scrollY + innerHeight - document.documentElement.scrollHeight) < 2 }; });
-    assert.ok(features.top > 0 && (features.top < 220 || features.atEnd) && features.top < features.h / 2, `Features lands on the features (${JSON.stringify(features)})`);
+    await page.locator('.site-nav a[href="#study"]').click();
+    await page.waitForFunction(() => { const r = document.getElementById("study-title").getBoundingClientRect(); return r.top > 0 && r.top < 260; }, null, { timeout: 15000 }).catch(() => {});
+    const study = await page.evaluate(() => { const r = document.getElementById("study-title").getBoundingClientRect(); return { top: r.top, h: innerHeight }; });
+    assert.ok(study.top > 72 && study.top < study.h / 2, `Study lands on its story, below the header (${JSON.stringify(study)})`);
     assert.equal(await overflow(page), 0);
     await context.close();
   });
@@ -112,56 +114,46 @@ for (const [engine, launch] of ENGINES) describe(`Redesign in ${engine}`, { conc
     if (!needBrowser(t)) return;
     const { context, page } = await open("/", { width: 390, height: 844 });
     assert.equal(await overflow(page), 0);
-    assert.ok(await page.evaluate(() => Number.parseFloat(getComputedStyle(document.querySelector(".slide__copy p")).fontSize)) >= 14, "the feature text is readable");
+    assert.ok(await page.evaluate(() => Number.parseFloat(getComputedStyle(document.querySelector(".story__copy > p:not(.story__eyebrow)")).fontSize)) >= 16, "the story text is readable");
     const toggle = page.locator(".menu-toggle");
     assert.ok((await toggle.boundingBox()).height >= 44);
     await toggle.click();
-    for (const link of await page.locator("#site-sheet a").all()) assert.ok((await link.boundingBox()).height >= 44);
-    const label = await page.locator("#site-sheet .btn-primary").evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]);
+    for (const link of await page.locator("#site-menu a").all()) assert.ok((await link.boundingBox()).height >= 44);
+    const label = await page.locator("#menu-start").evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]);
     assert.notEqual(label[0], label[1], "Get started is readable in the menu");
     await page.keyboard.press("Escape");
     assert.equal(await toggle.getAttribute("aria-expanded"), "false");
     assert.equal(await page.evaluate(() => document.activeElement?.classList.contains("menu-toggle")), true);
-    for (const target of await page.locator(".site-footer a, .showcase .btn").all()) assert.ok((await target.boundingBox()).height >= 32);
+    for (const target of await page.locator(".site-footer a, .story__link, .hero__cta, .btn-solid, #nav-signin").all()) assert.ok((await target.boundingBox()).height >= 32);
     await context.close();
   });
 
-  test("7. glass: a translucent material with its backdrop under the labels, and solid when asked or required", async (t) => {
+  test("7. homepage header: a solid bar, white by day and the dark paper at night, with no glass, whatever the effects setting", async (t) => {
     if (!needBrowser(t)) return;
-    const { context, page } = await open("/");
-    const material = await page.evaluate(() => { const nav = document.getElementById("top-nav"); const layer = getComputedStyle(nav, "::before"); return { tint: getComputedStyle(nav).backgroundColor, filter: layer.backdropFilter ?? layer.webkitBackdropFilter, z: layer.zIndex }; });
-    assert.match(material.tint, /rgba\(255, 255, 255, 0\.52\)/, "the regular-weight light tint (--lg-m), over a blurred backdrop");
-    if (engine === "WebKit" && material.filter === "none") t.diagnostic("WebKit for Windows does not render backdrop-filter; blur not verified in this engine");
-    else assert.match(material.filter, /blur\(14px\)/);
-    assert.equal(material.z, "-1", "the material sits behind the labels");
-    await context.close();
-    const solid = await open("/", { storage: { "vibhavgpt-effects": "solid" } });
-    assert.equal(await solid.page.evaluate(() => document.documentElement.dataset.effects), "solid");
-    assert.equal(await solid.page.evaluate(() => getComputedStyle(document.getElementById("top-nav")).backgroundColor), "rgb(255, 255, 255)");
-    assert.equal(await solid.page.evaluate(() => { const layer = getComputedStyle(document.getElementById("top-nav"), "::before"); return layer.backdropFilter ?? layer.webkitBackdropFilter; }), "none");
-    await solid.context.close();
-    if (engine === "Chromium") {
-      const reduced = await open("/");
-      const cdp = await reduced.context.newCDPSession(reduced.page);
-      await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] });
-      if (await reduced.page.evaluate(() => matchMedia("(prefers-reduced-transparency: reduce)").matches)) {
-        assert.equal(await reduced.page.evaluate(() => getComputedStyle(document.getElementById("top-nav")).backgroundColor), "rgb(255, 255, 255)", "reduced transparency gives a solid bar");
-      }
-      await reduced.context.close();
+    // The owner's brief (2026-11-20) replaced the floating glass pill on the homepage with a slim solid header. The shared glass material
+    // stays in the theme for the pages that use it.
+    for (const [theme, storage, colour] of [["light", {}, "rgb(255, 255, 255)"], ["dark", {}, "rgb(11, 15, 23)"], ["light", { "vibhavgpt-effects": "solid" }, "rgb(255, 255, 255)"]]) {
+      const { context, page } = await open("/", { theme, storage });
+      const bar = await page.evaluate(() => { const nav = document.getElementById("top-nav"); const s = getComputedStyle(nav); return { background: s.backgroundColor, filter: s.backdropFilter ?? s.webkitBackdropFilter, position: s.position, height: nav.getBoundingClientRect().height }; });
+      assert.equal(bar.background, colour, `${theme} ${JSON.stringify(storage)}: an opaque bar`);
+      assert.ok(!bar.filter || bar.filter === "none", "no backdrop blur");
+      assert.equal(bar.position, "sticky");
+      assert.ok(bar.height >= 70 && bar.height <= 74, `about 72px (${bar.height})`);
+      await context.close();
     }
+    const theme = fs.readFileSync(path.resolve("frontend/src/theme/vibhav.css"), "utf8");
+    for (const token of ["--lg-tint-m", "--lg-filter-m", "--lg-rim"]) assert.ok(theme.includes(`${token}:`), `the shared glass token ${token} is kept`);
   });
 
   test("8. dark appearance is applied before paint", async (t) => {
     if (!needBrowser(t)) return;
     const { context, page } = await open("/", { theme: "dark" });
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
-    // The root holds the flat paper colour (what shows before anything else paints, so nothing flashes
-    // light); the body is transparent over the page wash, which is one fixed gradient layer.
-    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), "rgb(0, 0, 0)");
-    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgba(0, 0, 0, 0)");
-    const wash = await page.evaluate(() => { const s = getComputedStyle(document.body, "::before"); return { position: s.position, image: s.backgroundImage }; });
-    assert.equal(wash.position, "fixed");
-    assert.match(wash.image, /radial-gradient/, "the wash is there on the first paint");
+    // The homepage paints one flat paper (its own, since the 2026-11-20 redesign) on the root and the body, so nothing flashes light
+    // before the rest paints; the theme's moving wash is turned off on this page.
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), "rgb(11, 15, 23)");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(11, 15, 23)");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body, "::before").display), "none", "no wash layer on this page");
     await context.close();
   });
 
@@ -169,7 +161,10 @@ for (const [engine, launch] of ENGINES) describe(`Redesign in ${engine}`, { conc
     if (!needBrowser(t)) return;
     const { context, page } = await open("/pricing", { width: 390, height: 844 });
     assert.equal(await overflow(page), 0);
-    assert.match(await page.locator("body").textContent(), /Choose Max/);
+    const max = page.locator("article").filter({ has: page.getByRole("heading", { name: "Max", exact: true }) });
+    const upgrade = max.getByRole("button", { name: "Upgrade", exact: true });
+    assert.equal(await upgrade.count(), 1);
+    assert.ok(await upgrade.isVisible() && await upgrade.isEnabled(), "Max has an available purchase control");
     const maxCells = await page.$$eval(".compare__table tbody tr:not(.compare__group)", (rows) => rows.map((row) => row.querySelectorAll("td")[3]?.textContent.trim() || (row.querySelectorAll("td")[3]?.querySelector("svg") ? "check" : "")));
     assert.ok(maxCells.length > 5);
     for (const cell of maxCells) assert.ok(cell && cell !== "–", `Max cell is filled (${cell})`);
@@ -181,24 +176,26 @@ for (const [engine, launch] of ENGINES) describe(`Redesign in ${engine}`, { conc
     if (!needBrowser(t)) return;
     const { context, page } = await open(`/app/chat?conversation=${CHAT_ID}`, { signedIn: true });
     await page.locator(".sidebar").waitFor();
-    const links = page.locator(".sidebar__nav .sidebar__link");
+    const links = page.getByRole("navigation", { name: "Main", exact: true }).getByRole("link");
     assert.ok(await links.count() >= 3);
     const iconColours = new Set();
     for (const link of await links.all()) {
       assert.ok((await link.innerText()).trim().length > 0, "every row has a visible label");
       const icon = await link.evaluate((el) => { const svg = el.querySelector("svg"); return svg && { display: getComputedStyle(svg).display, colour: getComputedStyle(svg).color, width: svg.getBoundingClientRect().width }; });
       assert.ok(icon && icon.display !== "none", "each row keeps its icon while expanded");
-      assert.equal(Math.round(icon.width), 17, "one icon size (the reference's 20px, scaled by 0.84)");
+      assert.equal(Math.round(icon.width), 18, "all workspace links use the 18px sidebar icon size");
       iconColours.add(icon.colour);
     }
     assert.equal(iconColours.size, 1, "one icon colour across the rows");
-    const current = page.locator('.sidebar__link[aria-current="page"]');
+    const current = page.locator('.sb-row[aria-current="page"]');
     assert.equal((await current.innerText()).trim(), "Chat");
     assert.notEqual(await current.evaluate((el) => getComputedStyle(el).backgroundColor), "rgba(0, 0, 0, 0)", "the current page is tinted, not only coloured");
-    await page.locator(".sidebar__link", { hasText: "Memory" }).click();
+    await page.locator("button.account").click();
+    await page.getByRole("menuitem", { name: "Memory", exact: true }).click();
     await page.waitForURL(/\/app\/memory$/);
     assert.equal((await page.locator(".page__title").innerText()).trim(), "Memory");
-    assert.equal((await page.locator('.sidebar__link[aria-current="page"]').innerText()).trim(), "Memory");
+    await page.locator("button.account").click();
+    assert.equal((await page.locator('.account-menu [aria-current="page"]').innerText()).trim(), "Memory");
     await context.close();
   });
 
@@ -234,6 +231,6 @@ for (const [engine, launch] of ENGINES) describe(`Redesign in ${engine}`, { conc
       assert.doesNotMatch(html, /fixture|preview=catalog|Synthetic|lorem ipsum|Avery Sample/i, file);
     }
     const home = fs.readFileSync(path.join(dist, "home/index.html"), "utf8");
-    for (const tag of [/<title>VibhavGPT: Private AI Chat/, /rel="canonical" href="https:\/\/vibhavgpt\.com\/home"/, /application\/ld\+json/]) assert.match(home, tag);
+    for (const tag of [/<title>VibhavOS: Private AI Chat/, /rel="canonical" href="https:\/\/vibhavgpt\.com\/"/, /application\/ld\+json/]) assert.match(home, tag);
   });
 });

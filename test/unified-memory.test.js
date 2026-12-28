@@ -33,6 +33,8 @@ mock.module(new URL("../src/middleware/require-session.js", import.meta.url).hre
 
 const { config } = await import("../src/config.js");
 config.moderationApiKey = "";
+// The classifier falls back to the router key since moderation moved there (43fa86f); its approval is what keeps it off here.
+config.moderationDataPolicyApproved = false;
 config.providerKeys.paid = "fixture-key";
 Object.assign(config.chatModels, { study: "fixture-study" });
 // Nova and Nebula were retired on 2026-11-14. Nova's turns (the tool-capable default) run on Vulcan over the router, and Nebula's on
@@ -212,24 +214,28 @@ test("nothing from a Vulcan conversation ever reaches background extraction, eve
   const a = await person();
   const first = await say(a, { model: "vesper", message: `Remember that my ${VESPER_SENTINEL} code is in this Vulcan chat.` });
   assert.equal(first.extractionCalls, 0);
-  for (const model of ["lumen"]) {
-    const later = await say(a, { model, conversationId: first.done.conversationId, message: "Remember that I also like synthetic tea." });
-    assert.equal(later.error, undefined, JSON.stringify(later.error));
-    assert.equal(later.extractionCalls, 0, `a ${model} turn in a chat with Vulcan history is not sent to extraction`);
-  }
+  // A Vulcan conversation stays on Vulcan (Task 6b): a Lumen turn in it is refused outright, so it never reaches extraction; a later
+  // Vulcan turn is not sent to extraction either.
+  const later = await say(a, { model: "lumen", conversationId: first.done.conversationId, message: "Remember that I also like synthetic tea." });
+  assert.deepEqual([later.error?.status, later.error?.code], [403, "vesper_history_locked"], "a Lumen turn in a chat with Vulcan history is refused");
+  assert.equal(later.extractionCalls, 0);
+  const again = await say(a, { model: "vesper", conversationId: first.done.conversationId, message: "Remember that I also like synthetic tea." });
+  assert.equal(again.error, undefined, JSON.stringify(again.error));
+  assert.equal(again.extractionCalls, 0, "a later Vulcan turn is not sent to extraction");
   // A plain chat on the same account still uses extraction, so the check above is not vacuous.
   assert.equal((await say(a, { model: "lumen", message: "Remember that I like synthetic coffee." })).extractionCalls, 1);
   assert.ok(extractions.every((body) => !JSON.stringify(body).includes(VESPER_SENTINEL)), "no extraction request has ever carried Vulcan content");
 });
 
-test("switching tiers mid-chat keeps Vulcan's replies in the shared context: no stripping or redaction", async () => {
+test("a Vulcan conversation cannot move to another tier, and Vulcan keeps its own replies in context: no stripping or redaction", async () => {
   const a = await person();
   const first = await say(a, { model: "vesper", message: "Give me a synthetic answer." });
-  for (const model of ["lumen"]) {
-    const next = await say(a, { model, conversationId: first.done.conversationId, message: "Continue." });
-    assert.equal(next.error, undefined, JSON.stringify(next.error));
-    assert.match(next.sentText, new RegExp(VESPER_SENTINEL), `${model} is sent Vulcan's earlier reply`);
-  }
+  const down = await say(a, { model: "lumen", conversationId: first.done.conversationId, message: "Continue." });
+  assert.deepEqual([down.error?.status, down.error?.code], [403, "vesper_history_locked"], "Lumen is refused (Task 6b)");
+  assert.doesNotMatch(down.sentText ?? "", new RegExp(VESPER_SENTINEL), "nothing of the Vulcan reply was sent anywhere");
+  const next = await say(a, { model: "vesper", conversationId: first.done.conversationId, message: "Continue." });
+  assert.equal(next.error, undefined, JSON.stringify(next.error));
+  assert.match(next.sentText, new RegExp(VESPER_SENTINEL), "Vulcan is sent its earlier reply, unredacted");
 });
 
 test("the safer-saving guardrails hold in Vulcan exactly as elsewhere", async () => {

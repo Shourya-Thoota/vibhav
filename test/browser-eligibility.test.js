@@ -68,7 +68,7 @@ test("under 16: the account is blocked, with sign out and a way to delete it", {
   await dialog.getByRole("combobox", { name: "Year" }).selectOption("2013");
   await dialog.getByRole("checkbox").check();
   await dialog.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("heading", { name: "VibhavGPT is for people 16 and older" }).waitFor();
+  await page.getByRole("heading", { name: "VibhavOS is for people 16 and older" }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Sign out" }).count(), 1);
   assert.equal(await page.getByRole("link", { name: "Delete this account" }).getAttribute("href"), "/account-deletion");
   assert.equal(await page.locator("textarea").count(), 0, "no workspace behind it");

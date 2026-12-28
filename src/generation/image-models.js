@@ -11,7 +11,7 @@ export const AURA_ENGINE = AURA_IMAGE_ENGINE;
 export const IMAGE_MODELS = Object.freeze({
   prism: Object.freeze({
     id: "prism",
-    name: "VibhavGPT Prism",
+    name: "VibhavOS Prism",
     route: "image-generation",
     engine: () => config.imageGenerationModel,
     // Prism's request is unchanged: no provider routing fields are added to it.
@@ -23,7 +23,7 @@ export const IMAGE_MODELS = Object.freeze({
   }),
   aura: Object.freeze({
     id: "aura",
-    name: "VibhavGPT Aura",
+    name: "VibhavOS Aura",
     route: "image-aura",
     engine: () => AURA_ENGINE,
     providerRouting: Object.freeze({ allow_fallbacks: false, data_collection: "deny" }),

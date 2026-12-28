@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { verifyRoutesBeforeEachTest } from "./route-verification.js";
 
 process.env.DATABASE_URL ||= "postgresql://unused:unused@127.0.0.1:9/unused";
 process.env.BETTER_AUTH_SECRET ||= "test-only-auth-secret-not-used-for-anything-real";
@@ -91,6 +92,9 @@ const streamChunk = (content = "Hello from Lumen stream") =>
     { headers: { "Content-Type": "text/event-stream" } }
   );
 
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
+
 test("1. Endpoint restrictions and independent transport: Lumen sends primary to its independent host and key, without provider routing", async (t) => {
   const snap = snapshotConfig();
   t.after(() => restoreConfig(snap));
@@ -163,7 +167,7 @@ test("3. Independent fallback chain: primary failure falls back to gateway (Baza
   config.chatModels.lumenFallback1 = "candidate-gateway";
   config.lumenApprovals.gateway = { approved: true, model: "candidate-gateway" };
 
-  config.providerBaseUrls.paid = "https://router.openrouter.test/api/v1";
+  config.providerBaseUrls.paid = "https://openrouter.ai/api/v1";
   config.providerKeys.paid = "openrouter-paid-secret-never-use";
   config.providerBaseUrls.direct = "https://api.openai.com/v1";
   config.providerKeys.direct = "direct-project-key-never-use";
@@ -238,7 +242,7 @@ test("4. Exhaustion: when all free stages fail or quota is exceeded, Lumen retur
   config.chatModels.lumenFallback3 = "candidate-reserve";
   config.lumenApprovals.reserve = { approved: true, model: "candidate-reserve" };
 
-  config.providerBaseUrls.paid = "https://router.openrouter.test/api/v1";
+  config.providerBaseUrls.paid = "https://openrouter.ai/api/v1";
   config.providerKeys.paid = "router-paid-key";
   config.providerBaseUrls.direct = "https://api.openai.com/v1";
   config.providerKeys.direct = "direct-project-key";
@@ -259,7 +263,7 @@ test("4. Exhaustion: when all free stages fail or quota is exceeded, Lumen retur
       assert.ok(err instanceof InferenceUnavailableError);
       assert.equal(err.status, 503);
       assert.equal(err.code, "inference-unavailable");
-      assert.equal(err.message, "VibhavGPT is temporarily unavailable. Please try again shortly.");
+      assert.equal(err.message, "VibhavOS is temporarily unavailable. Please try again shortly.");
       return true;
     }
   );
@@ -479,7 +483,7 @@ test("8. Auxiliary features isolation: search intent continues to use primaryFre
 
   config.providerBaseUrls.primaryFree = "https://auxiliary.primary.test/v1";
   config.providerKeys.primaryFree = "aux-primary-key-123";
-  config.providerBaseUrls.paid = "https://router.paid.test/api/v1";
+  config.providerBaseUrls.paid = "https://openrouter.ai/api/v1";
   config.providerKeys.paid = "router-key-paid-456";
 
   config.searchIntentModel = "aux/search-intent-classifier";
@@ -507,9 +511,9 @@ test("9. Preserved Lumen text-only UI, branded identity, and streaming SSE behav
   assert.equal(MODEL_CONFIGS.lumen.supportsVision, false);
 
   const lumenPrompt = buildIdentitySystemPrompt("lumen", { query: "Who are you?" });
-  assert.ok(lumenPrompt.includes("You are VibhavGPT Lumen, the lightweight and quick VibhavGPT assistant"));
-  assert.ok(lumenPrompt.includes("VibhavGPT Lumen"));
-  assert.ok(lumenPrompt.includes("lightweight and quick VibhavGPT assistant"));
+  assert.ok(lumenPrompt.includes("You are VibhavOS Lumen, part of VibhavOS: the lightweight and quick VibhavOS assistant"));
+  assert.ok(lumenPrompt.includes("VibhavOS Lumen"));
+  assert.ok(lumenPrompt.includes("lightweight and quick VibhavOS assistant"));
   assert.ok(!lumenPrompt.includes("OpenAI"));
   assert.ok(!lumenPrompt.includes("Google"));
   assert.ok(!lumenPrompt.includes("Anthropic"));
@@ -632,7 +636,7 @@ test("11. Nova and Nebula router isolation: Nova and Nebula continue using OpenR
   const snap = snapshotConfig();
   t.after(() => restoreConfig(snap));
 
-  config.providerBaseUrls.paid = "https://router.paid.test/api/v1";
+  config.providerBaseUrls.paid = "https://openrouter.ai/api/v1";
   config.providerKeys.paid = "router-paid-key";
 
   config.chatModels.nova = "nova-test-model";
@@ -650,7 +654,7 @@ test("11. Nova and Nebula router isolation: Nova and Nebula continue using OpenR
 
   await callModelWithFallback("nova", [{ role: "user", content: "Nova test" }], undefined, { fetchImpl: novaFetch, maxRetries: 0 });
 
-  assert.equal(novaRequest.url, "https://router.paid.test/api/v1/chat/completions");
+  assert.equal(novaRequest.url, "https://openrouter.ai/api/v1/chat/completions");
   assert.equal(novaRequest.headers.Authorization, "Bearer router-paid-key");
   assert.deepEqual(novaRequest.body.provider, {
     only: ["nova-route-alpha", "nova-route-beta"],
@@ -667,7 +671,7 @@ test("11. Nova and Nebula router isolation: Nova and Nebula continue using OpenR
 
   await callModelWithFallback("nebula", [{ role: "user", content: "Nebula test" }], undefined, { fetchImpl: nebulaFetch, maxRetries: 0 });
 
-  assert.equal(nebulaRequest.url, "https://router.paid.test/api/v1/chat/completions");
+  assert.equal(nebulaRequest.url, "https://openrouter.ai/api/v1/chat/completions");
   assert.equal(nebulaRequest.headers.Authorization, "Bearer router-paid-key");
   assert.deepEqual(nebulaRequest.body.provider, {
     only: ["nebula-route-gamma"],

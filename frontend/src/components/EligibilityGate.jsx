@@ -46,8 +46,8 @@ export default function EligibilityGate({ onLegal, onSignOut, children }) {
     return (
       <main className="eligibility" aria-labelledby="eligibility-title">
         <section className="eligibility__card">
-          <h1 id="eligibility-title">VibhavGPT is for people {MINIMUM_AGE} and older</h1>
-          <p>Based on the date of birth you gave, you can&apos;t use VibhavGPT. We keep only the result of this check, not your date of birth.</p>
+          <h1 id="eligibility-title">VibhavOS is for people {MINIMUM_AGE} and older</h1>
+          <p>Based on the date of birth you gave, you can&apos;t use VibhavOS. We keep only the result of this check, not your date of birth.</p>
           <p>You can sign out, or ask us to delete this account and everything in it.</p>
           <div className="eligibility__actions">
             <button type="button" className="btn btn--secondary" onClick={() => void onSignOut?.()}>Sign out</button>

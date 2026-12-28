@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { DESKTOP_APP_CLASS, isDesktopApp, markDesktopApp, visibleAppLinks, WINDOWS_DOWNLOAD_PATH } from "../frontend/src/desktop-app.js";
+import { anchors, loadSidebar, withGlobals } from "./support/render-sidebar.js";
 
 // Inside the Windows app the sidebar drops its Apps and Merch Store links (the app
 // has its own installer, and loads every vibhavgpt.com address in its window), and
@@ -11,7 +12,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 const LINKS = [
   { href: "/android", label: "Android" },
   { href: WINDOWS_DOWNLOAD_PATH, label: "Windows" },
-  { href: "https://github.com/Shourya-Thoota/vibhavgpt", label: "Source code" },
+  { href: "https://github.com/Shourya-Thoota/vibhavos", label: "Source code" },
 ];
 
 test("the desktop app is recognised by its preload, and a browser is not", () => {
@@ -21,22 +22,30 @@ test("the desktop app is recognised by its preload, and a browser is not", () =>
   assert.equal(isDesktopApp({ desktop: { isDesktop: false } }), false);
 });
 
-test("the helper still hides the Windows page in the desktop app, and the sidebar lists one Apps link instead of the platform pages", () => {
+test("the helper still hides the Windows page in the desktop app, and the account menu lists one Apps link instead of the platform pages", async () => {
   assert.deepEqual(visibleAppLinks(LINKS, isDesktopApp({})).map((link) => link.label), ["Android", "Windows", "Source code"]);
   assert.deepEqual(visibleAppLinks(LINKS, isDesktopApp({ desktopAPI: {} })).map((link) => link.label), ["Android", "Source code"]);
-  const sidebar = read("frontend/src/components/Sidebar.jsx");
-  assert.match(sidebar, /\{visibleAppLinks\(RESOURCE_LINKS\)\.map\(\(link\) =>/);
-  assert.doesNotMatch(sidebar, /label: "Android"|label: "Windows"|WINDOWS_DOWNLOAD_PATH/, "no separate Android or Windows entry");
+  // What the sidebar and its account menu show (rendered, not their source): one Apps link and no platform pages, in a browser and in
+  // the desktop app.
+  const render = await loadSidebar();
+  for (const preload of [{}, { desktopAPI: {} }]) {
+    const hrefs = await withGlobals(preload, () => [...anchors(render({ variant: "chat" })), ...anchors(render.menu())].map((anchor) => anchor.href));
+    for (const gone of ["/android", WINDOWS_DOWNLOAD_PATH]) assert.equal(hrefs.includes(gone), false, `no ${gone} link (${Object.keys(preload)[0] ?? "browser"})`);
+  }
+  assert.equal([...anchors(render({ variant: "chat" })), ...anchors(render.menu())].filter((anchor) => anchor.href === "/apps").length, 1, "one Apps link in a browser");
   assert.equal(WINDOWS_DOWNLOAD_PATH, "/vibhavgpt-windows");
 });
 
-test("Source code and YouTube moved to the Sources page: the sidebar has one Sources link, and external links keep their protections", () => {
-  const sidebar = read("frontend/src/components/Sidebar.jsx");
-  const links = sidebar.slice(sidebar.indexOf("const RESOURCE_LINKS = ["), sidebar.indexOf("];", sidebar.indexOf("const RESOURCE_LINKS = [")));
-  assert.deepEqual([...links.matchAll(/label: "([^"]+)"/g)].map((match) => match[1]), ["Apps", "Sources", "Merch Store"]);
-  assert.match(links, /\{ href: SOURCES_PATH, label: "Sources", icon: <Code size=\{20\} strokeWidth=\{1\.6\} \/> \}/);
-  assert.doesNotMatch(sidebar, /YoutubeIcon|YOUTUBE_CHANNEL_URL|SOURCE_REPO_URL/, "the channel and repository addresses are no longer in the sidebar");
-  assert.match(sidebar, /\{\.\.\.\(link\.external \? \{ target: "_blank", rel: "noopener noreferrer" \} : \{\}\)\}/, "external links open in a new tab without an opener");
+test("Source code and YouTube moved to the Sources page: the sidebar has one Sources link, and external links keep their protections", async () => {
+  // The rendered sidebar and its account menu (not their source): one Sources link, no channel or repository link, and every external link opens in a new tab
+  // without an opener.
+  const render = await loadSidebar();
+  const links = [...anchors(render({ variant: "chat" })), ...anchors(render.menu())];
+  assert.equal(links.filter((anchor) => anchor.href === "/sources").length, 1, "one Sources link");
+  assert.equal(links.some((anchor) => /youtube\.com|github\.com/.test(anchor.href ?? "")), false, "the channel and repository addresses are no longer in the sidebar");
+  const external = links.filter((anchor) => /^https?:/.test(anchor.href ?? ""));
+  assert.ok(external.length >= 1, "the store is an external link");
+  for (const anchor of external) assert.deepEqual([anchor.target, anchor.rel], ["_blank", "noopener noreferrer"], `${anchor.href} opens safely`);
   const sources = { href: "/sources", label: "Sources" };
   assert.deepEqual(visibleAppLinks([...LINKS, sources], isDesktopApp({ desktopAPI: {} })).map((link) => link.label), ["Android", "Source code", "Sources"], "an internal page with no webOnly flag stays in the desktop app");
 });

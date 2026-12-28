@@ -37,8 +37,8 @@ function files(dir) {
 // third-party catalog may name the approved makers and their models; nothing else may, and that file may name nothing else (in
 // particular, never what powers a house tier).
 const MARKETPLACE_FILE = "model-marketplace.js";
-// Gemini 4 joined the picker on Google's own API (owner request, 2026-11-16).
-const APPROVED_THIRD_PARTY = /^(?:z\.ai|glm-[0-9][\w.-]*|openai|gpt-6[\w.-]*|gemini(?:-4[\w.-]*)?)$/i;
+// Gemini 4 joined the picker on Google's own API (owner request, 2026-11-16); Anthropic Claude 5.5 joined via strict-ZDR OpenRouter routes (#43).
+const APPROVED_THIRD_PARTY = /^(?:z\.ai|glm-[0-9][\w.-]*|openai|gpt-6[\w.-]*|gemini(?:-4[\w.-]*)?|anthropic|claude(?:-(?:haiku|sonnet|opus)-5\.5)?)$/i;
 
 test("no shipped frontend source names another AI company or model", () => {
   const found = [];
@@ -84,7 +84,7 @@ test("the prerendered public pages name no other AI company or model", { skip: f
 test("the guard catches a vendor name, so it is not vacuous", () => {
   assert.match('description: "Powered by Gemini"', VENDOR);
   assert.doesNotMatch(stripComments('// Qwen3 chat templates\nconst a = 1;', ".js"), VENDOR);
-  assert.doesNotMatch("VibhavGPT Nova, Nebula, Vulcan, Lumen and Study", VENDOR);
+  assert.doesNotMatch("VibhavOS Nova, Nebula, Vulcan, Lumen and Study", VENDOR);
 });
 
 // Per-model privacy or compliance claims need documented per-model evidence (the model-lineup evaluation). Until then none are shown.

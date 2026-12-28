@@ -56,7 +56,7 @@ test("tier limits and filenames enforce the public upload policy", () => {
   assert.equal(UPLOAD_LIMITS.pro.fileBytes, 80 * 1024 * 1024);
   assert.equal(UPLOAD_LIMITS.pro.imageBytes, 20 * 1024 * 1024);
   assert.equal(UPLOAD_LIMITS.pro.messageBytes, 160 * 1024 * 1024);
-  assert.equal(UPLOAD_LIMITS.pro.accountBytes, 250 * 1024 * 1024);
+  assert.equal(UPLOAD_LIMITS.pro.accountBytes, 2048 * 1024 * 1024);
   assert.equal(safeOriginalName("../../unsafe:name?.txt"), "unsafe_name_.txt");
 });
 

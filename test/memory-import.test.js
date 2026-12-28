@@ -46,7 +46,7 @@ test("Study uses its independent server-selected route", () => {
   assert.match(router, /title: "Study session", model: STUDY_MODEL_KEY/);
   assert.doesNotMatch(router, /today's Study messages/);
   const app = readFileSync(new URL("../frontend/src/App.jsx", import.meta.url), "utf8");
-  assert.match(app, /const sentModel = studyMode \? STUDY_MODEL : model;/);
-  assert.match(app, /\{!studyMode && <ModelTrigger /, "Study hides the model picker");
-  assert.match(app, /studyMode \? "VibhavGPT" : modelLabel\(message\.model\)/);
+  // What Study actually sends is checked on the rendered app (test/browser-app-wiring.test.js: a Study message is sent with model "study").
+  // That Study hides the model picker is checked on the rendered app as well (test/browser-app-wiring.test.js).
+  assert.match(app, /studyMode \? "VibhavOS" : modelLabel\(message\.model\)/);
 });

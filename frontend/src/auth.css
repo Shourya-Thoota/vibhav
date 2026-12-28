@@ -333,8 +333,10 @@
 
 /* --- Motion ------------------------------------------------------------ */
 
+/* The card fades and rises into place without scaling: a scale on the card would shrink every 44px target inside it for the length of the
+   animation (scale(0.985) drew the sign-in buttons 43.34px tall on the first frame). */
 @keyframes auth-settle {
-  from { opacity: 0; transform: translateY(var(--space-sm)) scale(0.985); }
+  from { opacity: 0; transform: translateY(var(--space-sm)); }
   to { opacity: 1; transform: none; }
 }
 @keyframes auth-step {

@@ -1,8 +1,8 @@
 // The composer's Stop response button and the Tecton byline (owner requests, 2026-11-15), in a real browser against the built app. A small
 // server in front of the shared fixture streams a Build reply slowly and records stop requests, like the real API: the reply is named
 // "VibhavGPT Tecton" from its recorded model while it streams, after it completes and when history is reopened; while it runs, Send is
-// "Stop response" in the same place, the draft stays, Enter sends nothing; Stop asks the server to stop that exact reply and says so
-// honestly when the server refuses. Needs `npm run build` in frontend/ first.
+// "Stop response" in the same place, and Enter queues the message (P0 2026-12-15: queuing restored) instead of sending it; Stop asks the
+// server to stop that exact reply and says so honestly when the server refuses. Needs `npm run build` in frontend/ first.
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -70,7 +70,7 @@ test("Stop response: replaces Send while the Build reply runs, keeps the draft, 
   await box.fill("Build me a timer page");
   await box.press("Enter");
   await page.getByText("Here is the start of your timer page.").waitFor();
-  assert.match(await byline(page).innerText(), /VibhavGPT Tecton/, "named while it streams");
+  assert.match(await byline(page).innerText(), /VibhavOS Tecton/, "named while it streams");
   const stop = page.getByRole("button", { name: "Stop response" });
   assert.equal(await stop.count(), 1, "Send became Stop response");
   assert.equal(await page.getByRole("button", { name: "Send message" }).count(), 0);
@@ -79,8 +79,12 @@ test("Stop response: replaces Send while the Build reply runs, keeps the draft, 
   assert.ok(size.width >= 43.5 && size.height >= 43.5, "a 44px target");
   await box.fill("Make the buttons bigger next");
   await box.press("Enter");
-  assert.equal(state.streams, 1, "Enter sends nothing while the reply runs");
-  assert.equal(await box.inputValue(), "Make the buttons bigger next", "the draft stays");
+  await page.locator(".chat-queue__item", { hasText: "Make the buttons bigger next" }).waitFor();
+  assert.equal(state.streams, 1, "Enter queues the message: nothing more is sent while the reply runs");
+  assert.equal(await stop.count(), 1, "Stop stays while a message is queued");
+  await page.locator(".chat-queue__item").locator(".chat-queue__edit").click();
+  assert.equal(await box.inputValue(), "Make the buttons bigger next", "Edit brings the queued message back to the box");
+  assert.equal(await page.locator(".chat-queue__item").count(), 0);
   await stop.click();
   await page.getByText("You stopped this response.").waitFor();
   assert.deepEqual(state.stops, [REPLY], "the server was asked to stop that exact reply");
@@ -105,7 +109,7 @@ test("when the server refuses to stop, the page says so and the reply goes on; i
   await page.getByText("And the end.").waitFor();
   // On a phone Send shows only when there is text; what matters is that Stop is gone once the reply has ended.
   await page.getByRole("button", { name: "Stop response" }).waitFor({ state: "detached" });
-  assert.match(await byline(page).innerText(), /VibhavGPT Tecton/, "the saved reply keeps its name");
+  assert.match(await byline(page).innerText(), /VibhavOS Tecton/, "the saved reply keeps its name");
   assert.equal(state.streams, 1);
   await context.close();
 });
@@ -125,7 +129,7 @@ test("history: a reply recorded as Tecton reopens as VibhavGPT Tecton; one with 
   await page.goto(`${base}/app/build?conversation=${CONVERSATION}`, { waitUntil: "networkidle" });
   await page.getByText("A timer page.").waitFor();
   const bylines = (await page.locator(".turn__byline").allInnerTexts()).map((t) => t.trim());
-  assert.deepEqual(bylines, ["VibhavGPT Tecton", "VibhavGPT"], "named by the recorded model, never guessed");
+  assert.deepEqual(bylines, ["VibhavOS Tecton", "VibhavOS"], "named by the recorded model, never guessed");
   assert.doesNotMatch(await page.locator("body").innerText(), /qwen|cloudflare|openrouter/i);
   await context.close();
 });

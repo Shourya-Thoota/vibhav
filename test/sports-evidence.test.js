@@ -144,6 +144,6 @@ test("unrecognized teams never cause unrestricted retrieval; trusted previews re
       },
     });
     assert.equal(checked, true);
-    assert.deepEqual(result, { answer: null, results: [] });
+    assert.deepEqual(result, { answer: null, results: [], issue: "insufficient" });
   } finally { config.searchApiKey = previous; }
 });

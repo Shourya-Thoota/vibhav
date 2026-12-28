@@ -7,6 +7,7 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { answerRouterLocally, TEST_ROUTER_BASE, verifyRoutesBeforeEachTest } from "./route-verification.js";
 
 // Free accounts get 2 images per fixed UTC week (Monday 00:00 UTC). The server counts them under the same per-user lock the credits
 // code uses: a reservation is a row, a failed one is deleted, and two requests at once cannot both take the last slot. Paid limits and
@@ -56,9 +57,13 @@ const provider = http.createServer((req, res) => {
   });
 });
 await new Promise((resolve) => provider.listen(0, "127.0.0.1", resolve));
-config.providerBaseUrls.paid = `http://127.0.0.1:${provider.address().port}`;
+config.providerBaseUrls.paid = TEST_ROUTER_BASE;
+answerRouterLocally(`http://127.0.0.1:${provider.address().port}`);
 config.providerKeys.paid = "fixture-key";
 config.imageGenerationModel = "fixture/image";
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
+
 test.after(async () => { mock.timers.reset(); provider.closeAllConnections?.(); provider.close(); await client.close(); });
 
 let counter = 0;
@@ -308,8 +313,6 @@ test("a Free account asking for Vulcan is told it is Pro only; Nebula still says
   await assert.rejects(reserveUsage(free, "nebula", "normal", 1000), (error) => error.status === 403 && error.requiredPlan === "Plus or Pro" && /Plus or Pro/.test(error.message));
   const plus = await addUser("plus");
   await assert.rejects(reserveUsage(plus, "vesper", "normal", 1000), (error) => error.code === "plus_forbidden_extra_high" && error.status === 403);
-  // The chat router's own refusal says the same thing for Free.
-  const router = fs.readFileSync(new URL("../src/chat/router.js", import.meta.url), "utf8");
-  assert.ok(router.includes(`modelKey === "vesper" ? "Vulcan is available on Pro or Max." : "This model isn't included with your current plan. Available with Plus or Pro."`), "Vulcan says Pro only; every other model keeps its wording");
-  assert.match(router, /"free_restricted_to_green_dot"/, "same code, same status");
+  // The chat router has no refusal of its own any more: it passes on this one from the usage service (src/usage/service.js), which the
+  // checks above exercise directly, so there is no second wording to keep in step.
 });

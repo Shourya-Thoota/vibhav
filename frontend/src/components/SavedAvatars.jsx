@@ -49,7 +49,7 @@ export default function SavedAvatars({ onProfilePictureChanged }) {
     <div className="saved-avatars">
       <p className="saved-avatars__intro">
         Photos you keep to use as a reference when you make images. They are private to your account and used only when you pick one. Choose
-        photos of yourself, or of people who have agreed to it. VibhavGPT does not identify people from photos, and does not use them to train models.
+        photos of yourself, or of people who have agreed to it. VibhavOS does not identify people from photos, and does not use them to train models.
         When you use one, it is sent to the image model to make that image.
       </p>
       {state.loading && <p className="saved-avatars__note" role="status">Loading…</p>}

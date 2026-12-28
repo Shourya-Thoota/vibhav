@@ -15,7 +15,8 @@ test("evaluateModelPlanLock - respects plan eligibility and privacy status", () 
   const freeEval = evaluateModelPlanLock(miniFixture, "free");
   assert.equal(freeEval.locked, true);
   assert.equal(freeEval.lockType, "upgrade_plus");
-  assert.equal(freeEval.reason, "Available with Plus or Pro");
+  // Max joined the paid plans, so the eligible plans are named in full.
+  assert.equal(freeEval.reason, "Available with Plus, Pro, or Max");
 
   // Plus plan
   const plusEval = evaluateModelPlanLock(miniFixture, "plus");
@@ -36,7 +37,7 @@ test("evaluateModelPlanLock - extra high models locked for Plus users", () => {
   const plusEval = evaluateModelPlanLock(extraHighFixture, "plus");
   assert.equal(plusEval.locked, true);
   assert.equal(plusEval.lockType, "upgrade_pro");
-  assert.match(plusEval.reason, /(require a Pro subscription|Available with Pro plan only)/i);
+  assert.match(plusEval.reason, /^Available with Pro or Max plan$/);
 
   const proEval = evaluateModelPlanLock(extraHighFixture, "pro");
   assert.equal(proEval.locked, false);

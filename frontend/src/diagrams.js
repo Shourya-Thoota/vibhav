@@ -15,6 +15,10 @@ export const MERMAID_CONFIG = Object.freeze({
   flowchart: {
     htmlLabels: false,
   },
+  // A huge diagram source must fall back to the code block instead of freezing the tab. Mermaid 12 itself does not throw past this size
+  // (its render swaps in a "Maximum text size in diagram exceeded" placeholder, and parse does not check it), so drawDiagram
+  // (components/DiagramViewer.jsx) refuses a longer source before loading mermaid, and the DiagramFailed fallback shows the code block.
+  maxTextSize: 20000,
 });
 
 // The theme's own colours, resolved to real colour values (mermaid can't

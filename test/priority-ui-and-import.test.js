@@ -34,11 +34,13 @@ test("Track 1: Public navigation is compact on desktop and menu sheet is strictl
     "[hidden] rule uses display: none !important to prevent class specificity override"
   );
 
-  // 3. Home HTML initializes site-sheet with hidden attribute
-  assert.match(homeHtml, /<div class="sheet[^"]*"\s+id="site-sheet"[^>]*hidden/, "site-sheet has hidden attribute in home/index.html");
+  // 3. The homepage's phone menu (redesigned 2026-11-20: a nav#site-menu under the header) starts hidden, and is strictly hidden on a
+  //    desktop by the same breakpoint its links appear at.
+  assert.match(homeHtml, /<nav class="site-menu" id="site-menu"[^>]*hidden>/, "the homepage menu starts hidden");
+  assert.match(homeHtml, /@media \(min-width:861px\)\{\.site-menu\{display:none!important\}\}/, "the homepage menu is strictly hidden on a desktop");
 
-  // 4. Resize listener to close sheet when resizing to desktop (>= 768px)
-  assert.match(homeHtml, /window\.innerWidth\s*>=\s*768/, "home/index.html has resize listener closing sheet at 768px");
+  // 4. Resize listener closes the homepage menu when the window reaches the desktop layout (above 860px)
+  assert.match(homeHtml, /window\.innerWidth\s*>\s*860/, "home/index.html has a resize listener closing the menu at the desktop breakpoint");
   assert.match(publicNavJsx, /window\.innerWidth\s*>=\s*768/, "PublicNav.jsx has resize listener closing sheet at 768px");
 
   // 5. Escape and outside click listeners in PublicNav.jsx
@@ -57,13 +59,11 @@ test("Track 2: Chat controls consolidated in composer only (no floating duplicat
   assert.equal((appJsx.match(/<ModelTrigger /g) || []).length, 1, "Exactly one model trigger in App.jsx");
   assert.doesNotMatch(appJsx, /className=\"composer__model\"/, "the old dropdown selector is gone");
 
-  // 3. Exactly one effort selector in composer, gated by effortApplies
-  const effortSelectMatches = appJsx.match(/className=\"composer__effort\"/g) || [];
-  assert.equal(effortSelectMatches.length, 1, "Exactly one composer__effort selector in App.jsx");
-  assert.match(appJsx, /\{effortApplies && \(\s*<Select[^>]*className=\"composer__effort\"/, "composer__effort is gated by effortApplies");
+  // 3. Exactly one thinking control shows in the composer: checked on the rendered app (test/browser-app-wiring.test.js), since the house
+  //    models' control and the marketplace models' control are two elements in the source that never show together.
 });
 
-test("Track 3: no cyan/blue cloud background; the light sky is plain white and the dark ground stays warm charcoal", () => {
+test("Track 3: no cyan/blue cloud background; the light sky is plain white and the dark ground is navy", () => {
   const cosmosCss = fs.readFileSync(path.join(FIXES_ROOT, "frontend/src/cosmos.css"), "utf8");
   const vibhavCss = fs.readFileSync(path.join(FIXES_ROOT, "frontend/src/theme/vibhav.css"), "utf8");
 
@@ -80,32 +80,19 @@ test("Track 3: no cyan/blue cloud background; the light sky is plain white and t
     assert.doesNotMatch(vibhavCss, new RegExp(warm), `vibhav.css has no ${warm}`);
   }
 
-  // 3. The dark page-wash keeps its deep charcoal base.
-  assert.match(vibhavCss, /#0d0d10/, "vibhav.css dark mode page-wash includes deep charcoal base");
+  // 3. The dark page-wash ends in deep navy (owner decision, 2026-12-26: a blue theme).
+  assert.match(vibhavCss, /#080a10/, "vibhav.css dark mode page-wash includes the deep navy base");
 });
 
 test("Track 4 & 5: Skills import UI labels and copy", () => {
-  const extJsx = fs.readFileSync(path.join(FIXES_ROOT, "frontend/src/components/extensions/Extensions.jsx"), "utf8");
+  // The importer (SkillImport.jsx) and the editor (SkillEditor.jsx) are their own files since the redesign of 2026-12-12.
+  const extJsx = ["Extensions.jsx", "SkillImport.jsx", "SkillEditor.jsx"].map((file) => fs.readFileSync(path.join(FIXES_ROOT, "frontend/src/components/extensions", file), "utf8")).join("\n");
 
-  // 1. User-facing labels
-  assert.match(extJsx, /<span>New skill<\/span>/, "New skill button label");
-  assert.match(extJsx, /<span>Import skill<\/span>/, "Import skill button label");
-  assert.match(extJsx, /<span className="field-label">Name \*<\/span>/, "Clean 'Name *' field label");
-  assert.match(extJsx, /<span className="field-label">Description<\/span>/, "Clean 'Description' field label");
-  assert.match(extJsx, /<span className="field-label">Instructions \*<\/span>/, "Clean 'Instructions *' field label");
-
-  // 2. Clear copy without jargon
-  assert.match(
-    extJsx,
-    /Skills are reusable instructions\. Connected actions still require your approval\./,
-    "Clear approval copy present"
-  );
+  // 1 to 3. The buttons, the form's field labels, the approval copy and the accepted file types are checked on the rendered page
+  //    (test/browser-app-wiring.test.js). Only the jargon check stays here, because it must hold for every string in the file.
   assert.doesNotMatch(extJsx, /New Declarative Skill/, "Purged 'New Declarative Skill' jargon");
   assert.doesNotMatch(extJsx, /consequential external mutations/, "Purged 'consequential external mutations' jargon");
-
-  // 3. Dropzone and file input supports .md and .zip
-  assert.match(extJsx, /accept=["']\.md,\.zip,\.markdown["']/, "File input accepts .md and .zip");
-  assert.match(extJsx, /className=\{`skill-dropzone/, "Dropzone element present");
+  assert.match(extJsx, /className="ext-drop"/, "Dropzone element present");
   assert.match(extJsx, /Confirm import/, "Confirm import button present in preview stage");
 });
 

@@ -33,7 +33,7 @@ function verify(id, { pricing = { prompt: "0.0000012", completion: "0.000004", i
   resetRoutePolicyStateForTests(marketplaceRoute(id), {
     status, reason: status === "verified" ? "verified" : "retains-prompts", model: candidate.model, hosts: candidate.hosts.join("|"), checkedAt,
     evidence: { endpoint: { provider_name: candidate.hosts[0], pricing, context_length: context, supported_parameters: supported }, inputModalities, dataPolicy: { training: false, retainsPrompts: false } },
-    allowedHosts: status === "verified" ? [...candidate.hosts] : [], positiveEvidence: status !== "verified",
+    allowedHosts: status === "verified" ? [...candidate.hosts] : [], verifiedHosts: status === "verified" ? [...candidate.hosts] : [], positiveEvidence: status !== "verified",
   });
 }
 const clearGuards = () => { resetRoutePolicyStateForTests(); resetMarketplacePricesForTests(); };
@@ -137,7 +137,7 @@ test("entitlement matrix: Zenith is Max only; each third-party model is open fro
       else assert.throws(() => assertModelPlanAccess(plan, model.id), (error) => error.reason === "plan", `${plan}: ${model.id} is below its floor`);
     }
   }
-  const floors = { "glm-5.3": [0, 1, 1, 1], "glm-5.3-flash": [0, 1, 1, 1], "gpt-6-luna": [0, 1, 1, 1], "gpt-6.1-terra": [0, 0, 1, 1], "gpt-6.2-sol": [0, 0, 0, 1], "gpt-6.2-astra": [0, 0, 0, 1] };
+  const floors = { "glm-5.3": [0, 1, 1, 1], "glm-5.3-flash": [0, 1, 1, 1], "gpt-6-luna": [0, 1, 1, 1], "gpt-6.1-terra": [0, 0, 1, 1], "gpt-6.2-sol": [0, 0, 0, 1], "gpt-6.3-astra": [0, 0, 0, 1] };
   for (const [model, row] of Object.entries(floors)) assert.deepEqual(PLANS.map((plan) => Number(planIncludesThirdPartyModel(plan, model))), row, model);
 });
 
@@ -164,7 +164,7 @@ test("the picker lineup: house models first with intelligence labels and no Reco
 
   for (const model of ROUTER_MARKETPLACE_CANDIDATES) verify(model.id, { context: 1_048_576 });
   const full = buildPickerLineup({ plan: "plus" });
-  assert.deepEqual(full.providers.map((p) => p.name), ["GLM"], "the router models' provider; GPT-6 lists only with its direct terms attested");
+  assert.deepEqual(full.providers.map((p) => p.name), ["GLM", "Anthropic"], "the router models' providers; GPT-6 lists only with its direct terms attested");
   assert.deepEqual(full.providers[0].models.map((m) => [m.name, m.intelligenceLabel, m.providerLabel, m.allowed]), [
     ["GLM 5.3", "Smart", "GLM", true], ["GLM 5.3 Flash", "Balanced", "GLM", true],
   ]);
@@ -187,9 +187,14 @@ test("the intelligence scale is one ordered scale and the house ladder climbs it
 
 // ---- Routes and privacy ----------------------------------------------------------------------------------------------------------------
 
-test("Zenith and every third-party model run on pinned, no-fallback, zero-retention routes held strictly by the guard; Vulcan is unchanged", () => {
+test("Zenith and every third-party model run on pinned, no-fallback, zero-retention routes held strictly by the guard; Vulcan is unchanged", (t) => {
+  const prevZenithTransport = config.zenithTransport;
+  t.after(() => { config.zenithTransport = prevZenithTransport; });
+  const directZenith = getModelConfig("zenith").chain[0];
+  assert.deepEqual([directZenith.provider, directZenith.transport, directZenith.api, directZenith.store], ["direct", "direct", "responses", false]);
+  config.zenithTransport = "router";
   const router = "https://openrouter.ai/api/v1";
-  const cfg = { ...config, providerBaseUrls: { ...config.providerBaseUrls, paid: router }, chatModels: { ...config.chatModels, vesper: config.chatModels.vesper || "vendor/vesper-test" }, vesperTransport: "router" };
+  const cfg = { ...config, providerBaseUrls: { ...config.providerBaseUrls, paid: router }, chatModels: { ...config.chatModels, vesper: config.chatModels.vesper || "vendor/vesper-test" }, vesperTransport: "router", zenithTransport: "router" };
   const routes = Object.fromEntries(routeInventory(cfg).map((r) => [r.route, r]));
   for (const name of ["zenith", ...ROUTER_MARKETPLACE_CANDIDATES.map((c) => marketplaceRoute(c.id))]) {
     const route = routes[name];
@@ -218,11 +223,14 @@ test("Zenith and every third-party model run on pinned, no-fallback, zero-retent
     assert.equal(routing.data_collection, "deny", key);
     assert.deepEqual(routing.only, routing.order, `${key}: only its pinned hosts`);
   }
-  // Vulcan's strict flags are exactly as they were.
+  // Vulcan on the router now enforces strict ZDR pinning to verified hosts, matching Zenith and paid-ZDR Lumen.
   const vesper = getModelConfig("vesper").chain[0];
-  if (vesper.providerRouting) assert.deepEqual(vesper.providerRouting, { allow_fallbacks: false, data_collection: "deny" });
-  assert.equal(routes.vesper.mode, "deny", "Vulcan: data_collection deny, guarded as before");
-  assert.equal(routes.vesper.requireZeroRetention, undefined, "and its route definition is untouched");
+  assert.equal(routes.vesper.mode, "pinned", "Vulcan: pinned strict ZDR");
+  assert.equal(routes.vesper.requireZeroRetention, true, "Vulcan: strict ZDR enforced");
+  assert.equal(routes.vesper.gate, "strict", "Vulcan: closed until verified");
+  if (vesper.providerRouting) {
+    assert.deepEqual(vesper.providerRouting, { order: [], only: [], allow_fallbacks: false, data_collection: "deny" });
+  }
 });
 
 test("Vulcan traffic still never reaches background memory extraction; third-party chats are held the same way (fail closed)", async () => {
@@ -244,16 +252,17 @@ test("a third-party chat is protected from its first turn: no background memory 
   const idAt = router.indexOf("conversationId = req.chatUserMessage.conversationId;");
   const extractAt = router.indexOf("extractAndSaveFacts(userId, content");
   assert.ok(flagAt > 0 && idAt > flagAt && extractAt > idAt, "flag first, then the new conversation's id, then extraction");
-  assert.match(router.slice(extractAt - 200, extractAt), /if \(memoryTarget && shouldUpdateMemory && !protectedChat\) \{/);
+  // shouldExtractMemory (runtime-context.js) is false for a protected chat; its own test covers that.
+  assert.match(router.slice(extractAt - 200, extractAt), /if \(!req\.chatBraveTransient && !synthesisFailed && shouldExtractMemory\(\{ memoryTarget, protectedChat, userMessage: content \}\)\) \{/);
   assert.equal((router.match(/extractAndSaveFacts\(/g) ?? []).length, 1, "no other extraction call");
 });
 
 test("a third-party model says truthfully what it is, and does not speak for the house models", () => {
   const prompt = buildIdentitySystemPrompt("glm-5.3");
   assert.match(prompt, /^You are GLM 5\.3, a model made by Z\.AI/);
-  assert.match(prompt, /You are not one of VibhavGPT's own models/);
+  assert.match(prompt, /You are not one of VibhavOS's own models/);
   assert.doesNotMatch(prompt.split("\n")[0], /Never name any AI company/);
-  assert.match(buildIdentitySystemPrompt("zenith"), /^You are VibhavGPT Zenith, the flagship/);
+  assert.match(buildIdentitySystemPrompt("zenith"), /^You are VibhavOS Zenith, part of VibhavOS: the flagship/);
   assert.doesNotMatch(buildIdentitySystemPrompt("zenith"), /mistral/i, "Zenith's engine is never in its prompt");
 });
 

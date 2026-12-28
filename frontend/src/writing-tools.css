@@ -1,8 +1,9 @@
 /* Writing Tools in Study mode (StudyWritingTools.jsx): Clever AI's Detector
-   and Humanizer in sandboxed frames. The header follows the app's theme
-   tokens; the card around each frame is white in both skies because the
-   widgets use their light theme. Nothing clips the frame, so the widget's
-   own footer and attribution always show. */
+   in a sandboxed frame. The header follows the app's theme
+   tokens, and so does the card around each frame (the app's paper surface,
+   --color-paper-2). The card's overflow: hidden only rounds the frame's
+   corners: nothing limits the card's height, so the whole frame shows,
+   including the widget's own footer and attribution. */
 
 .writing-tools {
   width: 100%;

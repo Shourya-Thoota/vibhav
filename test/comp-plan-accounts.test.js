@@ -183,7 +183,7 @@ test("billing's paid-plan test agrees with the plan resolver for every tier, sta
   assert.equal(paidPlanIsCurrent(null), false);
 });
 
-test("the boot line reports a count, never an address", () => {
+test("the boot line reports counts, never an address: unlimited and limited complimentary accounts", () => {
   const server = readFileSync("src/server.js", "utf8");
-  assert.match(server, /console\.info\(JSON\.stringify\(\{ event: "comp_accounts", configured: compPlanAccountCount\(\) \}\)\);/);
+  assert.match(server, /console\.info\(JSON\.stringify\(\{ event: "comp_accounts", configured: compPlanAccountCount\(\), limited: config\.compLimitedAccounts\.size \}\)\);/);
 });

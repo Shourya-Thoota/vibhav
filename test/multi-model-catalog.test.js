@@ -31,7 +31,7 @@ test("Multi-Model Catalog: Exactly 9 requested families + VibhavGPT native prese
     "Provider G",
     "Provider H",
     "Provider I",
-    "VibhavGPT",
+    "VibhavOS",
   ];
 
   for (const expected of expectedBrands) {
@@ -101,8 +101,8 @@ test("Customer catalog exposes only VibhavGPT tiers with no vendor leakage", asy
   assert.deepEqual(ids.sort(), ["lumen", "vesper"]);
 
   for (const model of catalog.models) {
-    assert.equal(model.developer, "VibhavGPT");
-    assert.equal(model.group?.displayName, "VibhavGPT");
+    assert.equal(model.developer, "VibhavOS");
+    assert.equal(model.group?.displayName, "VibhavOS");
     assert.equal(model.group?.id, "vibhavgpt");
     assert.ok(model.selectability, `Model ${model.id} missing selectability`);
     assert.equal(/openai|anthropic|claude|gpt-|gemini|grok|qwen|kimi|nvidia|zhipu|xiaomi/i.test(JSON.stringify(model)), false);

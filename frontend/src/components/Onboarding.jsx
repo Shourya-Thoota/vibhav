@@ -10,6 +10,10 @@ import {
   personalityHeadline,
 } from "../onboarding.js";
 import "../onboarding.css";
+import { OnboardingIcon, tileHue } from "./OnboardingIcons.jsx";
+import BuddyCustomizer from "../buddy/BuddyCustomizer.jsx";
+import { DEFAULT_BUDDY, normalizeBuddy } from "../buddy/buddy-model.js";
+import { buddyChanges } from "../buddy/BuddyContext.jsx";
 
 /* -- Slider ---------------------------------------------------------------- */
 
@@ -103,6 +107,54 @@ function ListChoices({ options, value, onSelect, noteFor, label }) {
   );
 }
 
+/* -- Use-case tiles ---------------------------------------------------------- */
+
+// "What will you use VibhavGPT for?" (2026-11-20): a grid of tiles, each a toggle button (aria-pressed) with its own mark and label. Up
+// to `limit` can be chosen. At the limit the others read as unavailable (aria-disabled, dimmed) rather than silently ignoring a press:
+// pressing one says why, in the status line under the grid, which also counts the picks. Tab reaches every tile; Enter and Space toggle.
+function TileChoices({ options, selected, limit, onToggle, label }) {
+  const [notice, setNotice] = useState("");
+  const full = selected.length >= limit;
+  return (
+    <>
+      <div className="survey-tiles" role="group" aria-label={label} aria-describedby="survey-tiles-status">
+        {options.map((option) => {
+          const on = selected.includes(option.value);
+          const blocked = full && !on;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              className="survey-tile"
+              data-value={option.value}
+              aria-pressed={on}
+              aria-disabled={blocked || undefined}
+              style={{ "--tile-hue": tileHue(option.value) }}
+              onClick={() => {
+                if (blocked) {
+                  setNotice(`You can pick up to ${limit}. Unselect one to choose ${option.label}.`);
+                  return;
+                }
+                setNotice("");
+                onToggle(option.value);
+              }}
+            >
+              <span className="survey-tile__icon"><OnboardingIcon value={option.value} /></span>
+              <span className="survey-tile__label">{option.label}</span>
+              <span className="survey-tile__check" aria-hidden="true">
+                <svg viewBox="0 0 16 16" width="12" height="12"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="survey-tiles__status" id="survey-tiles-status" role="status" aria-live="polite" data-warn={notice ? "" : undefined}>
+        {notice || `${selected.length} of ${limit} chosen`}
+      </p>
+    </>
+  );
+}
+
 /* -- Sky and universe ------------------------------------------------------ */
 
 function SkyChoices({ value, onSelect }) {
@@ -172,10 +224,21 @@ function UniversePreview({ option }) {
  * The survey. `initial` seeds a re-run from Settings; `onPreviewTheme` and
  * `onPreviewSky` let the last step apply live, so the final screen is already
  * wearing the answer before Continue is pressed.
+ *
+ * `initialBuddy` is the account's buddy and `buddyStatus` whether it has
+ * arrived ("loading", "ready" or "error", from BuddyContext). The buddy step
+ * keeps only what the person changes on top of it, so the account's record
+ * shows as soon as it arrives and anything left alone is never written over.
+ * Those changes alone go to `onFinish` as its second argument (empty when
+ * nothing was changed; a skip saves nothing).
  */
-export default function Onboarding({ initial, tier = "free", onFinish, onSkip, onPreviewTheme, onPreviewSky }) {
+export default function Onboarding({ initial, initialBuddy = DEFAULT_BUDDY, buddyStatus = "ready", onRetryBuddy, tier = "free", onFinish, onSkip, onPreviewTheme, onPreviewSky }) {
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState(() => ({ ...defaultOnboarding(), ...initial, onboarding_completed: false }));
+  const [buddyEdits, setBuddyEdits] = useState({});
+  const accountBuddy = normalizeBuddy(initialBuddy);
+  const buddy = normalizeBuddy({ ...accountBuddy, ...buddyEdits });
+  const buddyLoading = buddyStatus === "loading";
   const step = ONBOARDING_STEPS[index];
   const columnRef = useRef(null);
   const nameRef = useRef(null);
@@ -192,8 +255,8 @@ export default function Onboarding({ initial, tier = "free", onFinish, onSkip, o
 
   const advance = useCallback(() => {
     if (index + 1 < ONBOARDING_STEP_COUNT) setIndex(index + 1);
-    else onFinish({ ...answers, onboarding_completed: true });
-  }, [answers, index, onFinish]);
+    else onFinish({ ...answers, onboarding_completed: true }, buddyEdits);
+  }, [answers, buddyEdits, index, onFinish]);
 
   const back = useCallback(() => {
     if (index === 0) return;
@@ -222,24 +285,30 @@ export default function Onboarding({ initial, tier = "free", onFinish, onSkip, o
   }, [index, step.kind]);
 
   const continueLabel = step.cta ?? "Continue";
-  const progress = Math.round(((index + 1) / ONBOARDING_STEP_COUNT) * 100);
   const summary = useMemo(() => personalityHeadline(answers.personality), [answers.personality]);
 
   const toggleRole = (value) => setAnswers((current) => ({
     ...current,
-    role: current.role.includes(value) ? current.role.filter((item) => item !== value) : [...current.role, value],
+    role: current.role.includes(value)
+      ? current.role.filter((item) => item !== value)
+      : current.role.length < (step.limit ?? Infinity) ? [...current.role, value] : current.role,
   }));
 
   return (
     <main className="survey" data-step={step.id}>
-      <div className="survey__progress" aria-hidden="true"><span style={{ width: `${progress}%` }} /></div>
+      {/* One segment per step, across the top: done and current are solid, the rest muted. */}
+      <div className="survey__steps" aria-hidden="true">
+        {ONBOARDING_STEPS.map((item, at) => <span key={item.id} data-state={at < index ? "done" : at === index ? "current" : "next"} />)}
+      </div>
 
       <header className="survey__bar">
-        <button type="button" className="btn btn--quiet survey__back" onClick={back} hidden={index === 0}>Back</button>
-        <span className="survey__count">Step {index + 1} of {ONBOARDING_STEP_COUNT}</span>
-        <button type="button" className="btn btn--quiet survey__skip" onClick={() => { restorePreview(); onSkip(); }}>
-          Skip
-        </button>
+        <span className="survey__brand"><img src="/brand/vibhavgpt-icon-64.png" width="24" height="24" alt="" /><span>VibhavOS</span></span>
+        <span className="survey__meta">
+          <span className="survey__count">Step {index + 1} of {ONBOARDING_STEP_COUNT}</span>
+          <button type="button" className="btn btn--quiet survey__skip" onClick={() => { restorePreview(); onSkip(); }}>
+            Skip
+          </button>
+        </span>
       </header>
 
       <div className="survey__column" ref={columnRef}>
@@ -270,6 +339,10 @@ export default function Onboarding({ initial, tier = "free", onFinish, onSkip, o
               placeholder="Your name"
               onChange={(event) => setField("preferred_name", event.target.value)}
             />
+          )}
+
+          {step.kind === "tiles" && (
+            <TileChoices label={step.headline} options={step.options} selected={answers.role} limit={step.limit} onToggle={toggleRole} />
           )}
 
           {step.kind === "pills" && step.multi && (
@@ -303,6 +376,26 @@ export default function Onboarding({ initial, tier = "free", onFinish, onSkip, o
             </div>
           )}
 
+          {step.kind === "buddy" && (
+            <div className="survey__buddy">
+              {buddyStatus === "loading" && <p className="survey__buddy-note" role="status">Getting your buddy…</p>}
+              {buddyStatus === "error" && (
+                <p className="survey__buddy-note" role="status">
+                  Your saved buddy couldn't be loaded. Anything you change here is still saved, and anything you leave alone stays as it was.
+                  {onRetryBuddy && <> <button type="button" className="survey__buddy-retry" onClick={onRetryBuddy}>Try again</button></>}
+                </p>
+              )}
+              <BuddyCustomizer
+                value={buddy}
+                onChange={(next) => setBuddyEdits(buddyChanges(accountBuddy, next))}
+                disabled={buddyLoading}
+                toggleLabel="Your buddy"
+                enabledLabels={{ on: "Bring it along", off: "No buddy" }}
+                hint="You can turn it off or change it any time in Settings › Appearance."
+              />
+            </div>
+          )}
+
           {step.kind === "themes" && (
             <div className="survey__universe">
               <SkyChoices value={answers.sky} onSelect={(value) => { setField("sky", value); onPreviewSky?.(value); }} />
@@ -319,6 +412,7 @@ export default function Onboarding({ initial, tier = "free", onFinish, onSkip, o
       </div>
 
       <footer className="survey__foot">
+        <button type="button" className="btn btn--quiet survey__back" onClick={back} hidden={index === 0}>Back</button>
         <button type="button" className="btn btn--primary btn--lg survey__cta" onClick={advance}>{continueLabel}</button>
       </footer>
     </main>

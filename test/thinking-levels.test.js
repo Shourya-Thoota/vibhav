@@ -22,10 +22,13 @@ test("every third-party model: Low, Medium and High map to its own levels, High 
     "gpt-6-luna": ["low", "medium", "max"],
     "gpt-6.1-terra": ["low", "medium", "max"],
     "gpt-6.2-sol": ["low", "medium", "max"],
-    "gpt-6.2-astra": ["low", "medium", "max"],
-    "gemini-4-hydrogen": ["low", "medium", "xhigh"],
-    "gemini-4-argon": ["low", "medium", "high"],
+    "gpt-6.3-astra": ["low", "medium", "max"],
+    "gemini-helium": ["low", "medium", "xhigh"],
+    "gemini-4-neon": ["low", "medium", "xhigh"],
     "gemini-4-carbon": ["low", "medium", "high"],
+    "claude-haiku-5.5": ["low", "medium", "max"],
+    "claude-sonnet-5.6": ["low", "medium", "max"],
+    "claude-opus-5.5": ["low", "medium", "max"],
     // GLM documents only low and high here: Medium takes the next level up.
     "glm-5.3": ["low", "high", "high"],
     "glm-5.3-flash": ["low", "high", "high"],
@@ -40,12 +43,14 @@ test("every third-party model: Low, Medium and High map to its own levels, High 
   }
 });
 
-test("provider levels stay supported underneath: an older client's exact level is accepted, an undocumented one refused", () => {
+test("provider levels stay supported underneath: an older client's exact level is accepted, an undocumented one mapped to the nearest", () => {
   assert.deepEqual(catalog.resolveMarketplaceThinking("gpt-6-luna", "none"), { level: "none", valid: true });
   assert.deepEqual(catalog.resolveMarketplaceThinking("gpt-6.2-sol", "xhigh"), { level: "xhigh", valid: true });
-  assert.deepEqual(catalog.resolveMarketplaceThinking("gemini-4-carbon", "xhigh"), { level: null, valid: false }, "Carbon has no xhigh");
-  assert.deepEqual(catalog.resolveMarketplaceThinking("gemini-4-hydrogen", "minimal"), { level: null, valid: false });
-  assert.deepEqual(catalog.resolveMarketplaceThinking("gpt-6-luna", "banana"), { level: null, valid: false });
+  // 2026-11-21: a level a model does not document is mapped to the nearest one it does, never refused (no level the model lacks is sent).
+  assert.deepEqual(catalog.resolveMarketplaceThinking("gemini-4-carbon", "xhigh"), { level: "high", valid: true }, "Carbon has no xhigh: its highest");
+  assert.deepEqual(catalog.resolveMarketplaceThinking("gemini-4-neon", "minimal"), { level: "low", valid: true }, "no minimal: its lowest");
+  assert.deepEqual(catalog.resolveMarketplaceThinking("gemini-helium", "minimal"), { level: "minimal", valid: true }, "Helium accepts minimal");
+  assert.deepEqual(catalog.resolveMarketplaceThinking("gpt-6-luna", "banana"), { level: "medium", valid: true }, "unknown: the default");
 });
 
 test("stored and older values are read as the nearest of the three", () => {

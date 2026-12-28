@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { verifyRoutesBeforeEachTest } from "./route-verification.js";
 
 process.env.DATABASE_URL ||= "postgresql://unused:unused@127.0.0.1:9/unused";
 process.env.BETTER_AUTH_SECRET ||= "test-only-auth-secret-not-used-for-anything-real";
@@ -29,6 +30,8 @@ mock.module(new URL("../src/middleware/require-session.js", import.meta.url).hre
 
 const { config } = await import("../src/config.js");
 config.moderationApiKey = "";
+// The classifier falls back to the router key since moderation moved there (43fa86f); its approval is what keeps it off here.
+config.moderationDataPolicyApproved = false;
 config.providerKeys.primaryFree = "";
 config.providerKeys.paid = "fixture-key";
 // Lumen on its production route type (the router's paid zero-retention route), Vulcan on the router, both with fixture engines.
@@ -71,6 +74,9 @@ app.use(express.json());
 app.use((req, _res, next) => { if (signedIn) req.authSession = { user: { id: signedIn } }; next(); });
 app.use("/api/chat", chatRouter);
 const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
+
 test.after(async () => { globalThis.fetch = realFetch; await new Promise((resolve) => server.close(resolve)); await client.close(); });
 
 let n = 0;
@@ -93,7 +99,9 @@ async function say(userId, model, message, conversationId) {
   return { status: response.status, error, done, sent, sentText: sent ? JSON.stringify(sent.messages) : "" };
 }
 
-test("Lumen -> Vulcan -> Lumen -> Vulcan: one conversation, and each tier is sent the same saved history including the later correction", async () => {
+// Owner decision (Task 6b): a conversation that has used Vulcan stays on Vulcan. Moving up to Vulcan is allowed; moving back down is
+// refused before any model is called (test/vesper-no-downgrade.test.js has the guard itself).
+test("Lumen -> Vulcan, then Lumen is refused: one conversation, Vulcan sees the saved history and the later correction", async () => {
   const a = await person();
   const t1 = await say(a, "lumen", "My favourite colour is teal.");
   assert.equal(t1.error, undefined, JSON.stringify(t1.error));
@@ -104,18 +112,15 @@ test("Lumen -> Vulcan -> Lumen -> Vulcan: one conversation, and each tier is sen
   assert.equal(t2.done.conversationId, conversationId, "switching to Vulcan does not start a new conversation");
   assert.match(t2.sentText, /teal/, "Vulcan is sent the earlier turn");
   const t3 = await say(a, "lumen", "What is my favourite colour?", conversationId);
-  assert.equal(t3.error, undefined, JSON.stringify(t3.error));
-  assert.equal(t3.done.conversationId, conversationId);
-  assert.ok(t3.sentText.indexOf("amber") > t3.sentText.indexOf("teal"), "Lumen sees the correction after the original");
+  assert.deepEqual([t3.error?.status, t3.error?.code], [403, "vesper_history_locked"], "back to Lumen is refused");
+  assert.equal(t3.sent, undefined, "and no model is called for it");
   const t4 = await say(a, "vesper", "And remind me again?", conversationId);
   assert.equal(t4.error, undefined, JSON.stringify(t4.error));
-  assert.ok(t4.sentText.indexOf("amber") > t4.sentText.indexOf("teal"), "switching back to Vulcan does not resurrect the stale value as current");
-  // Not asserted either way: whether a Vulcan reply may be sent to a later non-Vulcan tier is an open owner decision (see PR).
-  for (const turn of [t2, t3, t4]) assert.doesNotMatch(turn.sentText, new RegExp(REASONING), "hidden reasoning from an earlier tier is never sent to another");
-  const models = [t1, t2, t3, t4].map((t) => t.sent.model);
-  assert.deepEqual(models, ["fixture-lumen", "fixture-vesper", "fixture-lumen", "fixture-vesper"], "each turn went to the tier that was chosen");
+  assert.ok(t4.sentText.indexOf("amber") > t4.sentText.indexOf("teal"), "Vulcan sees the correction after the original");
+  for (const turn of [t2, t4]) assert.doesNotMatch(turn.sentText, new RegExp(REASONING), "hidden reasoning from an earlier tier is never sent to another");
+  assert.deepEqual([t1, t2, t4].map((t) => t.sent.model), ["fixture-lumen", "fixture-vesper", "fixture-vesper"], "each answered turn went to the tier that was chosen");
   const saved = (await client.query("SELECT role, count(*)::int AS n FROM messages WHERE conversation_id = $1 GROUP BY role ORDER BY role", [conversationId])).rows;
-  assert.deepEqual(saved, [{ role: "assistant", n: 4 }, { role: "user", n: 4 }], "one user and one assistant message per turn, no duplicates");
+  assert.deepEqual(saved, [{ role: "assistant", n: 3 }, { role: "user", n: 3 }], "the refused turn saved nothing; no duplicates");
 });
 
 test("another person's history never reaches a request, and their conversation cannot be continued", async () => {

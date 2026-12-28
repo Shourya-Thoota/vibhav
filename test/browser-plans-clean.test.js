@@ -46,16 +46,16 @@ for (const [width, height] of WIDTHS) {
     for (const sky of ["light", "dark"]) {
       const { context, page, errors } = await open({ width, height, sky });
       assert.equal(await page.locator("main.pricing h1").count(), 1);
-      assert.match(await text(page.locator("main.pricing h1")), /^Plans$/);
+      assert.match(await text(page.locator("main.pricing h1")), /^Explore plans$/);
       const plans = page.locator("main.pricing .plans .plan");
       assert.equal(await plans.count(), 4);
       assert.deepEqual((await page.locator("main.pricing .plan__name").allInnerTexts()).map((t) => t.trim()), ["Free", "Plus", "Pro", "Max"]);
-      // Each plan: a price, a purpose, a principal allowance, and one action (or a plain statement).
+      // Each plan: a price, a purpose, what it includes, and one button (or a plain statement).
       for (let i = 0; i < 4; i += 1) {
         const plan = plans.nth(i);
         assert.ok(await plan.locator(".plan__price").count(), `plan ${i} has a price`);
         assert.ok((await text(plan.locator(".plan__blurb"))).length > 10, `plan ${i} says what it is for`);
-        assert.ok((await text(plan.locator(".plan__allowance"))).length > 10, `plan ${i} states its principal allowance`);
+        assert.ok((await text(plan.locator(".plan__features"))).length > 10, `plan ${i} lists what it includes`);
         assert.equal(await plan.locator("button").count() + await plan.locator(".plan__current").count(), 1, `plan ${i} has exactly one action or statement`);
         assert.equal(await plan.locator(".tag").count(), 0, "no Popular or Current chips: one marker at most");
       }
@@ -103,13 +103,15 @@ test("the Monthly and Yearly choice changes the price and shows the annual total
   const yearly = { plus: await priceOf("Plus"), pro: await priceOf("Pro"), max: await priceOf("Max") };
   assert.match(yearly.plus, /\$49\.99.*per year/, "the annual total is the price shown");
   assert.match(yearly.pro, /\$129\.99.*per year/);
-  assert.match(yearly.max, /\$499\.90.*per year/, "and $499.90 a year");
-  assert.match(await text(page.locator("main.pricing .plan__equivalent").first()), /About \$\d+\.\d\d a month/, "the monthly equivalent is a smaller second line");
+  assert.match(yearly.max, /\$499\.99.*per year/, "and $499.99 a year");
+  assert.match(await text(page.locator("main.pricing .plan__equivalent:not(:empty)").first()), /About \$\d+\.\d\d a month/, "the monthly equivalent is a smaller second line");
   // Upgrade actions say "Upgrade", never a plan's name; Free states what it is.
   const buttons = (await page.locator("main.pricing .plan button").allInnerTexts()).map((t) => t.trim());
   assert.ok(buttons.length >= 1);
   assert.ok(buttons.every((label) => label === "Upgrade"), `every action says Upgrade: ${buttons.join(", ")}`);
-  assert.match(await text(page.locator("main.pricing .plan", { has: page.locator(".plan__name", { hasText: /^Free$/ }) })), /Included with every account/);
+  const free = page.locator("main.pricing .plan", { has: page.locator(".plan__name", { hasText: /^Free$/ }) });
+  assert.match(await text(free), /Included with every account/);
+  assert.equal(await free.getByRole("link", { name: "Start free" }).getAttribute("href"), "/signup", "a visitor can start from the Free card");
   await context.close();
 });
 
@@ -117,7 +119,7 @@ test("the Guarantee keeps its approved words, and the page keeps its restriction
   const { context, page } = await open({ width: 1280, height: 900 });
   const body = await text(page.locator("main.pricing"));
   assert.match(body, /We never train on your chats\. We never sell your data\. We never show ads\. Export everything or delete your account whenever you like\./);
-  assert.match(body, /Every plan comes with the VibhavGPT Guarantee/);
+  assert.match(body, /Every plan comes with the VibhavOS Guarantee/);
   await page.locator("main.pricing details.compare > summary").click();
   assert.match(await text(page.locator("main.pricing .compare__footnote")), /\w+(?:\s+\w+){10,}/, "the allowance and restriction footnote is a real sentence, not empty");
   await context.close();

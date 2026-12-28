@@ -13,7 +13,7 @@ import { SEED_MODEL_REFERENCE_MATRIX } from "../models/seed-catalog.js";
 import { isModelEligibleForPlan } from "../usage/plan-throttle-policy.js";
 import { estimateChatPromptTokens, estimateChatMessageTokens } from "./context-window.js";
 import { logUpstreamFailure } from "./upstream-telemetry.js";
-import { AUTO_CLASSIFIER_MODEL, routeAllowed } from "./route-inventory.js";
+import { AUTO_CLASSIFIER_MODEL, routeAllowed, routeHostsToSend } from "./route-inventory.js";
 
 export const CLASSIFICATION_COMPLEXITY = Object.freeze({
   LIGHTWEIGHT: "lightweight",
@@ -92,8 +92,8 @@ export function analyzePromptLayout(promptText = "") {
 
 /**
  * Step 1 & 2: Orchestration Scan & Intent/Complexity Classification.
- * Attempts low-latency classifier `openrouter/google/gemini-2.5-flash:free` if reachable;
- * falls back cleanly to deterministic local layout analysis.
+ * Attempts the low-latency remote classifier (AUTO_CLASSIFIER_MODEL, pinned to verified zero-retention hosts) when its route is
+ * open; falls back cleanly to deterministic local layout analysis.
  */
 export async function scanAndClassifyPrompt(
   promptText,
@@ -103,7 +103,9 @@ export async function scanAndClassifyPrompt(
 
   // If no external key or testing offline, return local classification immediately
   // The prompt is only sent while the classifier's route may receive text (route-inventory.js); otherwise the local analysis decides.
-  if (!apiKey || !routeAllowed("auto-classifier")) {
+  // Only the hosts the guard verified (zero retention, no training) are sent; none verified means the local analysis decides.
+  const hosts = apiKey && routeAllowed("auto-classifier") ? routeHostsToSend("auto-classifier") : [];
+  if (!hosts.length) {
     return localAnalysis;
   }
 
@@ -129,6 +131,7 @@ export async function scanAndClassifyPrompt(
           { role: "user", content: String(promptText).slice(0, 500) },
         ],
         max_tokens: 25,
+        provider: { order: hosts, only: [...hosts], allow_fallbacks: false, data_collection: "deny" },
       }),
       signal: controller.signal,
     }).finally(() => clearTimeout(timer));
@@ -143,7 +146,7 @@ export async function scanAndClassifyPrompt(
           complexity: parsed.complexity,
           intent: `upstream_${parsed.complexity}`,
           confidence: 0.98,
-          classifierModel: "openrouter/google/gemini-2.5-flash:free",
+          classifierModel: AUTO_CLASSIFIER_MODEL,
         };
       }
     }
@@ -438,9 +441,9 @@ export function slidingWindowSemanticTruncation({
         summaryLines.push(`Tool Output [${msg.tool_call_id || "call"}]: ${cleanContent}`);
       } else if (msg.role === "assistant" && Array.isArray(msg.tool_calls) && msg.tool_calls.length) {
         const toolNames = msg.tool_calls.map((c) => c.function?.name || c.name || "tool").join(", ");
-        summaryLines.push(`VibhavGPT: [Called tools: ${toolNames}]`);
+        summaryLines.push(`VibhavOS: [Called tools: ${toolNames}]`);
       } else {
-        const roleName = msg.role === "user" ? "User" : "VibhavGPT";
+        const roleName = msg.role === "user" ? "User" : "VibhavOS";
         const cleanContent = String(msg.content || "").replace(/\s+/g, " ").trim().slice(0, 150);
         if (cleanContent) summaryLines.push(`${roleName}: ${cleanContent}`);
       }

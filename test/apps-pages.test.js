@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { PUBLIC_PAGES, pageStructuredData, SITE_ORIGIN } from "../frontend/src/public-pages.js";
 import { SOURCE_REPO_URL } from "../frontend/src/source-repo.js";
-import { SOCIAL_LINKS, sourcesSocialHtml } from "../frontend/src/social-links.js";
+import { SOCIAL_ACCOUNTS, sourcesSocialHtml } from "../frontend/src/social-links.js";
 import { detailsHtml, updateMetadata } from "../frontend/scripts/public-html.js";
 
 // The Apps hub (/apps) and the refreshed Android and Windows pages.
@@ -35,7 +35,7 @@ const visibleWords = (html) => body(html).replace(/<(script|style)\b[^>]*>[\s\S]
 test("/apps is a registered public page with accurate, length-checked metadata and real FAQs", () => {
   const page = PUBLIC_PAGES["/apps"];
   assert.ok(page);
-  assert.equal(page.title, "VibhavGPT Apps: Official Android and Windows Downloads");
+  assert.equal(page.title, "VibhavOS Apps: Official Android and Windows Downloads");
   assert.ok(page.description.length >= 150 && page.description.length <= 160, `description is ${page.description.length} characters`);
   assert.ok(page.description.endsWith("Made by Vibhav Thoota."));
   assert.ok(page.faq.length >= 3);
@@ -51,14 +51,14 @@ test("the hub composes like the prerender step: one title, canonical, h1, schema
   assert.ok(html.includes(`<title>${PUBLIC_PAGES["/apps"].title}</title>`));
   assert.ok(html.includes(`<link rel="canonical" href="${SITE_ORIGIN}/apps">`));
   assert.equal(body(html).match(/<h1(\s|>)/g).length, 1);
-  assert.match(body(html), /<h1>VibhavGPT apps<\/h1>/);
+  assert.match(body(html), /<h1>VibhavOS apps<\/h1>/);
   const [graph] = [...html.matchAll(/<script id="vibhavgpt-structured-data" type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
   const types = graph["@graph"].map((node) => node["@type"]);
   for (const type of ["Organization", "WebSite", "SoftwareApplication", "BreadcrumbList", "FAQPage"]) assert.ok(types.includes(type), type);
-  assert.match(body(html), /Questions and answers/);
+  assert.match(body(html), /Frequently asked questions/);
   assert.equal(body(html).match(/<h3>/g).length, PUBLIC_PAGES["/apps"].faq.length);
   assert.ok(visibleWords(html) >= 300, `${visibleWords(html)} visible words`);
-  assert.match(body(html), /<footer\b[^>]*>[\s\S]*?Made by Vibhav Thoota[\s\S]*?<\/footer>/);
+  assert.match(body(html), /<footer\b[^>]*>[\s\S]*?© 2026 Vibhav Thoota[\s\S]*?<\/footer>/);
   assert.doesNotMatch(html, /(?:src|href)\s*=\s*["']http:\/\//i);
 });
 
@@ -82,7 +82,7 @@ test("the hub offers Windows and Android with a direct download first and the in
   assert.deepEqual(steps.sort(), ["/android", "/vibhavgpt-windows"], "each platform's steps page, which carries the checksum");
   const byText = Object.fromEntries(links.map((link) => [link.text, link]));
   assert.equal(byText["Open workspace"].href, "/app");
-  assert.equal(byText["Open VibhavGPT in the browser"].href, "/app", "other phones are offered the website, not an app");
+  assert.equal(byText["Open VibhavOS in the browser"].href, "/app", "other phones are offered the website, not an app");
   // The same two addresses the platform pages download from.
   assert.equal(anchors(android).find((link) => link.className === "download").href, APK);
   assert.equal(anchors(windows).find((link) => link.className === "download").href, EXE);
@@ -188,7 +188,7 @@ test("source: /apps is registered in the build, dev server, preview, crawler fil
   const prerender = read("frontend/scripts/prerender-public.js");
   assert.match(prerender, /\["\/apps", "apps\/index\.html"\]/);
   assert.match(prerender, /\["src\/apps-pages\.css", "theme\/apps-pages\.css"\]/, "the stylesheet is copied into dist/theme");
-  assert.match(read("frontend/scripts/verify-public.js"), /\["\/home", "\/apps", "\/sources", "\/android", "\/vibhavgpt-windows"\]\.includes\(path\)/);
+  assert.match(read("frontend/scripts/verify-public.js"), /path === "\/" \? HOME_DOCUMENT : \["\/apps", "\/sources", "\/android", "\/vibhavgpt-windows"\]\.includes\(path\)/);
   const vite = read("frontend/vite.config.js");
   for (const piece of ['"/theme/apps-pages.css": "src/apps-pages.css"', '"/apps": "apps/index.html"', '"/apps/": "apps/index.html"', 'path.startsWith("/apps") ? "/apps"', '"/apps", "/apps/"']) assert.ok(vite.includes(piece), piece);
   assert.ok(read("frontend/public/llms.txt").includes("https://vibhavgpt.com/apps"));
@@ -242,12 +242,11 @@ test("css: visible focus, 44px controls, tokens only, and no horizontal-scroll t
 // --- The Sources page ---------------------------------------------------------------
 
 const sources = read("frontend/public/sources/index.html");
-const YOUTUBE = "https://www.youtube.com/@vibhavthoota";
 
 test("/sources is a registered public page with accurate, length-checked metadata and real FAQs", () => {
   const page = PUBLIC_PAGES["/sources"];
   assert.ok(page);
-  assert.equal(page.title, "VibhavGPT Sources: Public Source Code and Social Links");
+  assert.equal(page.title, "VibhavOS Sources: Public Source Code and Social Links");
   assert.ok(page.description.length >= 150 && page.description.length <= 160, `description is ${page.description.length} characters`);
   assert.ok(page.description.endsWith("Made by Vibhav Thoota."));
   assert.ok(page.faq.length >= 3);
@@ -264,17 +263,17 @@ test("the Sources page composes like the prerender step: one title, canonical, h
   assert.ok(html.includes(`<title>${PUBLIC_PAGES["/sources"].title}</title>`));
   assert.ok(html.includes(`<link rel="canonical" href="${SITE_ORIGIN}/sources">`));
   assert.equal(body(html).match(/<h1(\s|>)/g).length, 1);
-  assert.match(body(html), /<h1>VibhavGPT sources<\/h1>/);
+  assert.match(body(html), /<h1>VibhavOS sources<\/h1>/);
   const [graph] = [...html.matchAll(/<script id="vibhavgpt-structured-data" type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
   const types = graph["@graph"].map((node) => node["@type"]);
   for (const type of ["Organization", "WebSite", "BreadcrumbList", "FAQPage"]) assert.ok(types.includes(type), type);
   assert.equal(body(html).match(/<h3>/g).length, PUBLIC_PAGES["/sources"].faq.length);
   assert.ok(visibleWords(html) >= 300, `${visibleWords(html)} visible words`);
-  assert.match(body(html), /<footer\b[^>]*>[\s\S]*?Made by Vibhav Thoota[\s\S]*?<\/footer>/);
+  assert.match(body(html), /<footer\b[^>]*>[\s\S]*?© 2026 Vibhav Thoota[\s\S]*?<\/footer>/);
   assert.doesNotMatch(html, /(?:src|href)\s*=\s*["']http:\/\//i);
 });
 
-test("the Sources page lists the public repository, the public releases, three public documents, the channel, the four social profiles, Threads and GitHub, each in a safe new tab", () => {
+test("the Sources page lists the public repository, the public releases, three public documents and the eight social accounts, each in a safe new tab", () => {
   const links = [...sources.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attributes, inner]) => ({
     href: attr(attributes, "href"), target: attr(attributes, "target"), rel: attr(attributes, "rel"), cls: attr(attributes, "class"),
     text: inner.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim(),
@@ -284,23 +283,22 @@ test("the Sources page lists the public repository, the public releases, three p
   const external = mainLinks.filter((link) => /^https?:/.test(link.href));
   const RELEASES = "https://github.com/Shourya-Thoota/vibhavgpt-releases/releases";
   const DOCS = ["LICENSE", "README.md", "SECURITY.md"].map((name) => `${SOURCE_REPO_URL}/blob/main/${name}`);
-  // The Social section: the existing YouTube channel first, then the four profiles, then Threads and GitHub (Slice 6.1), each exactly as
-  // the owner gave it, the same seven the footer shows.
-  assert.deepEqual(external.map((link) => link.href), [SOURCE_REPO_URL, RELEASES, ...DOCS, YOUTUBE, ...SOCIAL_LINKS.map((link) => link.href), "https://www.threads.net/@vibhavgpt.ai", "https://github.com/Shourya-Thoota"]);
+  // The Social section: the owner's eight accounts (2026-11-26), exactly as given, the same eight the footer shows.
+  assert.deepEqual(external.map((link) => link.href), [SOURCE_REPO_URL, RELEASES, ...DOCS, ...SOCIAL_ACCOUNTS.map((account) => account.href)]);
   assert.deepEqual(external.slice(0, 2).map((link) => link.text), ["View the source code", "See the releases"]);
-  for (const [link, platform] of external.slice(5).map((entry, index) => [entry, ["YouTube", "Instagram", "X", "Bluesky", "Reddit", "Threads", "GitHub"][index]])) assert.ok(link.text.startsWith(platform), `${link.href} is named ${platform}`);
+  for (const [link, platform] of external.slice(5).map((entry, index) => [entry, SOCIAL_ACCOUNTS.map((account) => account.label)[index]])) assert.ok(link.text.startsWith(platform), `${link.href} is named ${platform}`);
   for (const link of external) { assert.equal(link.target, "_blank", link.href); assert.equal(link.rel, "noopener noreferrer", link.href); }
-  assert.equal(SOURCE_REPO_URL, "https://github.com/Shourya-Thoota/vibhavgpt", "the repository address is the one the app already uses");
+  assert.equal(SOURCE_REPO_URL, "https://github.com/Shourya-Thoota/vibhavos", "the repository address is the one the app already uses");
   assert.ok(links.some((link) => link.href === "/app" && link.text === "Open workspace"), "workspace navigation");
   assert.ok(mainLinks.some((link) => link.href === "/apps" && link.text === "See all apps"), "a way to the Apps page");
-  const footerSource = links.filter((link) => link.text === "Source code");
+  const footerSource = links.filter((link) => link.text === "Source code" && !/src-row/.test(link.cls ?? ""));
   assert.equal(footerSource.length, 1);
   assert.equal(footerSource[0].href, SOURCE_REPO_URL, "the footer link is the same existing destination, not a second one");
   assert.equal(footerSource[0].rel, "noopener noreferrer");
   // Every GitHub address is the public repository, the public releases repository or a file in the public repository.
   for (const link of links.filter((entry) => /github\.com/.test(entry.href))) {
-    // The owner's GitHub profile is one of the seven social destinations (Social section and footer).
-    assert.ok(link.href === SOURCE_REPO_URL || link.href === RELEASES || DOCS.includes(link.href) || link.href === "https://github.com/Shourya-Thoota", `an unexpected GitHub address: ${link.href}`);
+    // The GitHub social account is the public repository itself.
+    assert.ok(link.href === SOURCE_REPO_URL || link.href === RELEASES || DOCS.includes(link.href), `an unexpected GitHub address: ${link.href}`);
   }
 });
 
@@ -313,8 +311,8 @@ test("the Sources page embeds nothing, tracks nothing, runs no script of its own
   assert.match(sources, /<link rel="stylesheet" href="\/theme\/apps-pages\.css">/);
   assert.equal(/<style[\s>]/.test(sources), false, "no inline style block");
   assert.equal(sources.split("<!-- public-faq -->").length - 1, 1);
-  for (const [label, href] of [["Source code", SOURCE_REPO_URL], ["YouTube", YOUTUBE]]) assert.ok(sources.includes(href), `${label} destination present`);
-  assert.equal(hub.includes("/sources"), false, "the Apps page is unchanged by this");
+  for (const [label, href] of [["Source code", SOURCE_REPO_URL], ["YouTube", SOCIAL_ACCOUNTS.find((account) => account.id === "youtube").href]]) assert.ok(sources.includes(href), `${label} destination present`);
+  assert.equal(hub.slice(0, hub.indexOf("<footer")).includes("/sources"), false, "above its footer, the Apps page is unchanged by this");
 });
 
 test("source: /sources is registered in the build, dev server, preview, crawler files and not in the app shell", () => {

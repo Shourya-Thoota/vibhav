@@ -3,6 +3,8 @@
 
 export function serviceName(toolName) {
   const tool = String(toolName || "");
+  if (tool.startsWith("onedrive")) return "OneDrive";
+  if (tool.startsWith("outlook")) return "Outlook";
   if (tool.startsWith("google_drive")) return "Google Drive";
   if (tool === "gmail_send_email" || tool === "draft_email" || tool.startsWith("gmail")) return "Gmail";
   if (tool.startsWith("github")) return "GitHub";
@@ -31,7 +33,7 @@ export function failureText(action) {
 /** What kind of operation an action is, so a card can describe it in its own words. */
 export function operationKind(action) {
   const tool = String(action?.toolName || "");
-  if (tool === "gmail_send_email") return "email_send";
+  if (tool === "gmail_send_email" || tool === "outlook_send_mail") return "email_send";
   if (tool === "draft_email") return "email_draft";
   if (tool.startsWith("google_drive")) return "file_upload";
   return "other";
@@ -59,7 +61,7 @@ export function failureTitle(action) {
 export function unknownOutcomeText(action) {
   switch (operationKind(action)) {
     case "email_send":
-      return { title: "Email status unknown", body: "We couldn't confirm whether the email was sent. It was not sent again. Check your Gmail Sent folder before asking again, so it isn't sent twice." };
+      return { title: "Email status unknown", body: `We couldn’t confirm whether the email was sent. It was not sent again. Check your ${serviceName(action.toolName)} Sent folder before asking again, so it isn’t sent twice.` };
     case "email_draft":
       return { title: "Draft status unknown", body: "We couldn't confirm whether the draft was saved. It was not created again. Check your Gmail Drafts before asking again, so there isn't a duplicate." };
     default:
@@ -78,11 +80,11 @@ export function operationFailureText(action) {
   const result = action?.result || {};
   const before = result.dispatchStatus === "pre_dispatch_failure";
   if ((kind === "email_send" || kind === "email_draft") && result.code === "tool_unavailable") {
-    return `Gmail can't do this right now: that email action isn't available. ${NEXT_STEP[kind]}`;
+    return `${serviceName(action.toolName)} can't do this right now: that email action isn't available. ${NEXT_STEP[kind]}`;
   }
   if (kind === "email_send" || kind === "email_draft") {
-    const reason = scrubInternalNames(result.error) || "Gmail did not complete this.";
-    return before ? `${reason} ${NEXT_STEP[kind]}` : `${reason} Check your Gmail before asking again.`;
+    const reason = scrubInternalNames(result.error) || `${serviceName(action.toolName)} did not complete this.`;
+    return before ? `${reason} ${NEXT_STEP[kind]}` : `${reason} Check your ${serviceName(action.toolName)} before asking again.`;
   }
   return null;
 }

@@ -16,9 +16,9 @@ const docs = {
   providersHtml: `<script>self.__next_f.push([1,"[${JSON.stringify({ model_variant_slug: PAID, provider_name: "Crusoe", data_policy: policy }).replace(/"/g, "\\\"")}]"])</script>`,
 };
 const fetchImpl = async (url) => (String(url).endsWith("/endpoints") ? Response.json(docs.endpointsJson) : new Response(docs.providersHtml));
-const saved = { route: config.lumenChatRoute, hosts: config.lumenPaidZdrProviders, fb: config.chatModels.lumenFallback1, base: config.providerBaseUrls.paid, key: config.providerKeys.paid };
+const saved = { route: config.lumenChatRoute, paidModel: config.lumenPaidZdrModel, hosts: config.lumenPaidZdrProviders, fb: config.chatModels.lumenFallback1, base: config.providerBaseUrls.paid, key: config.providerKeys.paid };
 afterEach(() => {
-  Object.assign(config, { lumenChatRoute: saved.route, lumenPaidZdrProviders: saved.hosts });
+  Object.assign(config, { lumenChatRoute: saved.route, lumenPaidZdrModel: saved.paidModel, lumenPaidZdrProviders: saved.hosts });
   config.chatModels.lumenFallback1 = saved.fb;
   config.providerBaseUrls.paid = saved.base;
   config.providerKeys.paid = saved.key;
@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 test("paid-zdr: lumenAvailable follows the paid route's guard, not the unused free gateway stage", async () => {
-  Object.assign(config, { lumenChatRoute: "paid-zdr", lumenPaidZdrProviders: ["crusoe/bf16"] });
+  Object.assign(config, { lumenChatRoute: "paid-zdr", lumenPaidZdrModel: PAID, lumenPaidZdrProviders: ["crusoe/bf16"] });
   config.chatModels.lumenFallback1 = `${PAID}:free`;
   config.providerBaseUrls.paid = "https://openrouter.ai/api/v1";
   config.providerKeys.paid = "fixture-key";
@@ -42,4 +42,25 @@ test("paid-zdr: lumenAvailable follows the paid route's guard, not the unused fr
   assert.equal(after.lumenStages.find((s) => s.stage === "gatewayFree").approved, false, "the free stage is reported as it is, and does not decide availability");
   assert.equal(lines.info.length, 1, "logged at info, not as a warning");
   assert.doesNotMatch(lines.info[0], /fixture-key|https?:\/\//, "names and yes/no only");
+});
+
+test("paid-zdr: inferencePolicyReport follows lumenPaidZdrModel even when the free fallback differs", async () => {
+  Object.assign(config, { lumenChatRoute: "paid-zdr", lumenPaidZdrModel: PAID, lumenPaidZdrProviders: ["crusoe/bf16"] });
+  config.chatModels.lumenFallback1 = "fixture/unrelated-free-model:free";
+  config.providerBaseUrls.paid = "https://openrouter.ai/api/v1";
+  config.providerKeys.paid = "fixture-key";
+
+  const lumenEntry = guardedRoutes().find((r) => r.route === "lumen");
+  assert.equal(lumenEntry.model, PAID);
+  await guard.verifyRoutePolicy({ ...lumenEntry, fetchImpl, log: { info() {}, warn() {} } });
+
+  const withDifferentFallback = inferencePolicyReport();
+  assert.equal(withDifferentFallback.lumenAvailable, true);
+  assert.deepEqual(withDifferentFallback.lumenActiveRoute, { route: "paid-zdr", configured: true, approved: true, reason: "verified" });
+
+  // Changing the paid-ZDR model away from the verified PAID model closes the report even with the same free fallback.
+  config.lumenPaidZdrModel = "fixture/other-paid-model";
+  const mismatchedPaid = inferencePolicyReport();
+  assert.equal(mismatchedPaid.lumenAvailable, false);
+  assert.deepEqual(mismatchedPaid.lumenActiveRoute, { route: "paid-zdr", configured: true, approved: false, reason: "policy-unverified" });
 });

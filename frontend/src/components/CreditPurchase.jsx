@@ -1,7 +1,8 @@
 import { useState } from "react";
 import {
-  CREDIT_PURCHASE, CREDIT_SPEND, FLEX_FORMER_NAME, FLEX_NAME, creditUnits, creditsForCents, formatCreditCount, formatDollars, parsePurchaseAmount, purchaseButtonLabel,
+  CREDIT_PURCHASE, CREDIT_SPEND, USAGE_CREDITS_FORMER_NAME, USAGE_CREDITS_NAME, creditUnits, creditsForCents, formatCreditCount, formatDollars, parsePurchaseAmount, purchaseButtonLabel,
 } from "../flex-credits.js";
+import { ProviderMark } from "./PaymentMarks.jsx";
 import "./usage-overview.css";
 
 // The purchased balance: what it is for, what a purchase gets, and the history. It starts with nothing chosen, never charges until the
@@ -12,7 +13,7 @@ const when = (value) => {
   const date = value ? new Date(value) : null;
   return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "Date unavailable";
 };
-const STATUS = { paid: "Paid", recorded: "Recorded" };
+const STATUS = { paid: "Paid", recorded: "Recorded", "partially refunded": "Partially refunded", refunded: "Refunded", reversed: "Reversed" };
 
 export function CreditHistory({ purchases, loading }) {
   return (
@@ -26,7 +27,7 @@ export function CreditHistory({ purchases, loading }) {
             <li key={purchase.id}>
               <span className="uo-history__date">{when(purchase.purchasedAt)}</span>
               <span className="uo-history__paid">{Number.isFinite(purchase.amountCents) ? formatDollars(purchase.amountCents) : "Amount unavailable"}</span>
-              <span className="uo-history__units">{creditUnits(purchase.creditsGranted)} added</span>
+              <span className="uo-history__units">{creditUnits(purchase.creditsGranted)} {["refunded", "reversed"].includes(purchase.status) ? "reversed" : "added"}</span>
               <span className="uo-history__status">{STATUS[purchase.status] ?? "Recorded"}</span>
               {purchase.receiptUrl && <a className="link" href={purchase.receiptUrl} target="_blank" rel="noreferrer">Receipt</a>}
             </li>
@@ -37,7 +38,7 @@ export function CreditHistory({ purchases, loading }) {
   );
 }
 
-export function CreditPurchase({ flex, balance, purchases = [], purchasesLoading = false, busy = false, error = "", native = false, onBuy, onSeePlans }) {
+export function CreditPurchase({ flex, balance, purchases = [], purchasesLoading = false, busy = false, error = "", native = false, paypalAvailable = false, onBuy, onSeePlans }) {
   const [choice, setChoice] = useState({ kind: null, value: "" }); // nothing is chosen until the person chooses
   const terms = flex?.terms ?? CREDIT_PURCHASE;
   const parsed = choice.kind === null ? null : parsePurchaseAmount(choice.value);
@@ -45,10 +46,10 @@ export function CreditPurchase({ flex, balance, purchases = [], purchasesLoading
 
   return (
     <section className="uo-section" aria-labelledby="uo-extra-title" data-uo-section="extra" data-uo-state={flex?.canBuy ? "can-buy" : "cannot-buy"}>
-      <h2 id="uo-extra-title" className="uo-title">{FLEX_NAME}</h2>
-      <p className="uo-former">Previously called {FLEX_FORMER_NAME}.</p>
+      <h2 id="uo-extra-title" className="uo-title">{USAGE_CREDITS_NAME}</h2>
+      <p className="uo-former">Previously called {USAGE_CREDITS_FORMER_NAME}.</p>
 
-      <div className="uo-headline" aria-label={`${formatCreditCount(balance)} ${FLEX_NAME} available`}>
+      <div className="uo-headline" aria-label={`${formatCreditCount(balance)} ${USAGE_CREDITS_NAME.toLowerCase()} available`}>
         <p className="uo-headline__label">Available</p>
         <p className="uo-headline__value" data-uo-value>{creditUnits(balance)}</p>
       </div>
@@ -57,7 +58,7 @@ export function CreditPurchase({ flex, balance, purchases = [], purchasesLoading
       {!flex ? (
         <p className="uo-text" role="status">Purchases are unavailable right now.</p>
       ) : native ? (
-        <p className="uo-text">Purchases are available on VibhavGPT web.</p>
+        <p className="uo-text">Purchases are available on VibhavOS web.</p>
       ) : !flex.canBuy ? (
         <div className="uo-ineligible" data-uo-ineligible>
           <p className="uo-text">{flex.reason}</p>
@@ -90,7 +91,26 @@ export function CreditPurchase({ flex, balance, purchases = [], purchasesLoading
           <p className="uo-preview" id="uo-preview" role="status" aria-live="polite" data-uo-preview>
             {choice.kind === null ? "Choose an amount to see what you get." : ready ? `You pay ${formatDollars(parsed.cents)} and get ${creditUnits(parsed.credits)}.` : parsed.error}
           </p>
-          <button type="submit" className="btn btn--primary uo-buy__button" disabled={!ready || busy} aria-busy={busy || undefined}>{busy ? "Opening checkout…" : ready ? purchaseButtonLabel(parsed.cents) : "Choose an amount"}</button>
+          {paypalAvailable ? (
+            <div className="pay-choice" role="group" aria-label="Choose how to pay">
+              {["stripe", "paypal"].map((provider) => (
+                <button
+                  key={provider}
+                  type={provider === "stripe" ? "submit" : "button"}
+                  className={`btn ${provider === "stripe" ? "btn--primary" : "btn--secondary"} uo-buy__button pay-choice__button`}
+                  data-provider={provider}
+                  disabled={!ready || busy}
+                  aria-busy={busy || undefined}
+                  aria-label={busy ? undefined : `${ready ? `Pay ${formatDollars(parsed.cents)}` : "Pay"} with ${provider === "paypal" ? "PayPal" : "Stripe"}`}
+                  onClick={provider === "paypal" ? () => onBuy(parsed.dollars, "paypal") : undefined}
+                >
+                  {busy ? "Opening checkout…" : <><span>{ready ? `Pay ${formatDollars(parsed.cents)} with` : "Pay with"}</span><ProviderMark provider={provider} /></>}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <button type="submit" className="btn btn--primary uo-buy__button" disabled={!ready || busy} aria-busy={busy || undefined}>{busy ? "Opening checkout…" : ready ? purchaseButtonLabel(parsed.cents) : "Choose an amount"}</button>
+          )}
           <p className="uo-caption">You are charged only when you press the button, once, on a secure payment page. Amounts are $1 to $500 in $0.10 steps.</p>
         </form>
       )}

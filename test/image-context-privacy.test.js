@@ -1,3 +1,4 @@
+import { outputPng } from "./support/image-output.js";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -27,17 +28,20 @@ const imagePrompts = [];
 mock.module(new URL("../src/generation/service.js", import.meta.url).href, {
   namedExports: {
     ...real,
-    generateImage: async ({ prompt, preparePrompt }) => { imagePrompts.push(preparePrompt ? await preparePrompt(prompt) : prompt); return { buffer: Buffer.from("png") }; },
-    createStoredAttachment: async () => ({ id: "00000000-0000-4000-8000-000000000003" }),
+    generateImage: async ({ prompt, preparePrompt }) => { imagePrompts.push(preparePrompt ? await preparePrompt(prompt) : prompt); return { buffer: outputPng }; },
   },
 });
 const { IMAGE_PROMPT_REWRITER } = await import("../src/generation/image-handoff.js");
 const { saveExchange } = await import("../src/chat/repository.js");
 const { config } = await import("../src/config.js");
 const { default: express } = await import("express");
-const { chatRouter } = await import("../src/chat/router.js");
+const { chatRouter, chatAbuseGuard } = await import("../src/chat/router.js");
 
 config.moderationApiKey = "";
+
+// The classifier falls back to the router key since moderation moved there (43fa86f); its approval is what keeps it off here.
+
+config.moderationDataPolicyApproved = false;
 config.providerKeys.paid = "fixture-key";
 // Lumen on its production route type (the router's paid zero-retention route) with the fixture engine. (Nova, which this suite
 // used before, was retired on 2026-11-14.)
@@ -63,6 +67,7 @@ for (const userId of [USER_ONE, USER_TWO]) {
 // reached it shows up in the image prompt too. `rewrite: false` leaves its
 // route unapproved, so the plain handoff is used instead.
 async function chatApp(t, userId, { rewrite = true } = {}) {
+  chatAbuseGuard.reset();
   config.lumenPrimaryApproved = rewrite;
   t.after(() => { config.lumenPrimaryApproved = true; });
   const outbound = [];
@@ -100,6 +105,21 @@ async function chatApp(t, userId, { rewrite = true } = {}) {
 }
 
 const FOREIGN = /OKAPI-B|LYNX-C/;
+
+// Owner decision (Task 6b): a conversation that has used Vulcan is never answered by a lower-privacy tier. An image request on Lumen in
+// such a conversation is refused before the image shortcut, the rewriter or any provider: nothing is generated, sent or saved.
+async function assertLockedOut(app, result, canary, conversationId, label = "") {
+  const at = label ? `${label}: ` : "";
+  assert.equal(result.complete, null, `${at}no reply`);
+  assert.deepEqual([result.error?.status, result.error?.code], [403, "vesper_history_locked"], `${at}refused with the Vulcan lock`);
+  assert.equal(app.rewriter.length, 0, `${at}rewriter not called`);
+  assert.equal(app.outbound.length, 0, `${at}no outbound call of any kind`);
+  assert.equal(imagePrompts.length, 0, `${at}no image generated`);
+  const { rows } = await client.query("SELECT content, metadata FROM messages WHERE conversation_id = $1", [conversationId]);
+  assert.ok(rows.every((row) => !row.metadata?.imageContext), `${at}no image turn was saved`);
+  assert.doesNotMatch(JSON.stringify(result), new RegExp(canary), `${at}the canary is nowhere in the response`);
+  return rows.length;
+}
 
 test("a rewritten image prompt draws on its own conversation and on no other chat or user", async (t) => {
   imagePrompts.length = 0;
@@ -196,7 +216,7 @@ test("owner receives imagePrompt via API, but another user's request never recei
   assert.equal(dataTwo.history, undefined);
 });
 
-test("switching Vulcan -> Nova disables image rewriting and excludes historical canary from image prompt", async (t) => {
+test("an image request on Lumen in a Vulcan conversation is refused: no rewriting, no prompt, no historical canary anywhere", async (t) => {
   imagePrompts.length = 0;
   const SWITCH_CANARY = "CANARY-VESPER-SWITCH-ALPHA";
   const conv = await saveExchange({
@@ -208,30 +228,12 @@ test("switching Vulcan -> Nova disables image rewriting and excludes historical 
   });
 
   const app = await chatApp(t, USER_ONE);
-  const userRequest = "Make an image of that system you described";
-  const result = await app.send({
-    message: userRequest,
-    conversationId: conv.conversationId,
-    model: "lumen",
-  });
-
-  assert.equal(result.complete?.reply, "I created this image for you.");
-  assert.equal(app.rewriter.length, 0, "rewriter must not be called when conversation previously used Vulcan");
-  for (const payload of app.outbound) {
-    assert.doesNotMatch(payload, new RegExp(SWITCH_CANARY), "no outbound payload contains historical Vulcan canary");
-  }
-
-  assert.equal(imagePrompts.length, 1);
-  const expectedPrompt = real.composeImagePrompt(userRequest, "");
-  assert.equal(imagePrompts[0], expectedPrompt, "image prompt contains literal request and style only");
-  assert.doesNotMatch(imagePrompts[0], new RegExp(SWITCH_CANARY), "image prompt carries no historical canary");
-
-  const { rows } = await client.query("SELECT metadata FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC", [conv.conversationId]);
-  const lastRow = rows[rows.length - 1];
-  assert.equal(lastRow.metadata.imageContext?.source, "none", "imageContext.source must be 'none'");
+  const before = (await client.query("SELECT count(*)::int AS n FROM messages WHERE conversation_id = $1", [conv.conversationId])).rows[0].n;
+  const result = await app.send({ message: "Make an image of that system you described", conversationId: conv.conversationId, model: "lumen" });
+  assert.equal(await assertLockedOut(app, result, SWITCH_CANARY, conv.conversationId), before, "nothing was saved");
 });
 
-test("a Vulcan turn older than the 8-message context window still protects the conversation on Nova", async (t) => {
+test("a Vulcan turn older than the 8-message context window still locks the conversation against a Lumen image request", async (t) => {
   imagePrompts.length = 0;
   const OLD_CANARY = "CANARY-VESPER-OLD-BETA";
   const conv = await saveExchange({
@@ -253,30 +255,11 @@ test("a Vulcan turn older than the 8-message context window still protects the c
   }
 
   const app = await chatApp(t, USER_ONE);
-  const userRequest = "Make an image illustrating the reactor you described earlier";
-  const result = await app.send({
-    message: userRequest,
-    conversationId: conv.conversationId,
-    model: "lumen",
-  });
-
-  assert.equal(result.complete?.reply, "I created this image for you.");
-  assert.equal(app.rewriter.length, 0, "rewriter is never called even when Vulcan turn is beyond 8-turn window");
-  for (const payload of app.outbound) {
-    assert.doesNotMatch(payload, new RegExp(OLD_CANARY), "no outbound payload carries old Vulcan canary");
-  }
-
-  assert.equal(imagePrompts.length, 1);
-  assert.doesNotMatch(imagePrompts[0], new RegExp(OLD_CANARY), "image prompt carries no old canary");
-  const expectedPrompt = real.composeImagePrompt(userRequest, "");
-  assert.equal(imagePrompts[0], expectedPrompt);
-
-  const { rows } = await client.query("SELECT metadata FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC", [conv.conversationId]);
-  const lastRow = rows[rows.length - 1];
-  assert.equal(lastRow.metadata.imageContext?.source, "none");
+  const result = await app.send({ message: "Make an image illustrating the reactor you described earlier", conversationId: conv.conversationId, model: "lumen" });
+  await assertLockedOut(app, result, OLD_CANARY, conv.conversationId);
 });
 
-test("plain-handoff fallback cannot include protected history when rewriter is unavailable", async (t) => {
+test("with the rewriter unavailable, a Lumen image request in a Vulcan conversation is still refused, with no plain handoff", async (t) => {
   imagePrompts.length = 0;
   const FALLBACK_CANARY = "CANARY-VESPER-FALLBACK-GAMMA";
   const conv = await saveExchange({
@@ -288,24 +271,8 @@ test("plain-handoff fallback cannot include protected history when rewriter is u
   });
 
   const app = await chatApp(t, USER_ONE, { rewrite: false });
-  const userRequest = "Make an image of that telescope you described";
-  const result = await app.send({
-    message: userRequest,
-    conversationId: conv.conversationId,
-    model: "lumen",
-  });
-
-  assert.equal(result.complete?.reply, "I created this image for you.");
-  assert.equal(app.rewriter.length, 0, "rewriter was not called");
-  assert.equal(imagePrompts.length, 1);
-  assert.doesNotMatch(imagePrompts[0], new RegExp(FALLBACK_CANARY), "plain handoff did not leak Vulcan canary");
-  assert.doesNotMatch(imagePrompts[0], /The request refers to this/, "plain handoff prefix is absent");
-  const expectedPrompt = real.composeImagePrompt(userRequest, "");
-  assert.equal(imagePrompts[0], expectedPrompt, "image prompt has literal request only");
-
-  const { rows } = await client.query("SELECT metadata FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC", [conv.conversationId]);
-  const lastRow = rows[rows.length - 1];
-  assert.equal(lastRow.metadata.imageContext?.source, "none", "source is none, never handoff");
+  const result = await app.send({ message: "Make an image of that telescope you described", conversationId: conv.conversationId, model: "lumen" });
+  await assertLockedOut(app, result, FALLBACK_CANARY, conv.conversationId);
 });
 
 test("cross-account access to a Vulcan conversation remains 404 with no generation or provider calls", async (t) => {
@@ -318,7 +285,7 @@ test("cross-account access to a Vulcan conversation remains 404 with no generati
   assert.equal(imagePrompts.length, 0, "no image generated");
 });
 
-test("guard-query failure never falls back to history expansion and generates from literal prompt only", async (t) => {
+test("a failed history check fails closed: the request is refused, never expanded from history and never generated", async (t) => {
   imagePrompts.length = 0;
   const GUARD_CANARY = "CANARY-GUARD-FAILURE-DELTA";
   const conv = await saveExchange({
@@ -339,23 +306,10 @@ test("guard-query failure never falls back to history expansion and generates fr
   t.after(() => { client.query = originalQuery; });
 
   const app = await chatApp(t, USER_ONE);
-  const userRequest = "Make an image of that cavern you described";
-  const result = await app.send({
-    message: userRequest,
-    conversationId: conv.conversationId,
-    model: "lumen",
-  });
-
-  assert.equal(result.complete?.reply, "I created this image for you.");
-  assert.equal(app.rewriter.length, 0, "rewriter must not be called on guard query failure");
-  assert.equal(imagePrompts.length, 1);
-  assert.doesNotMatch(imagePrompts[0], new RegExp(GUARD_CANARY), "canary is not expanded");
-  const expectedPrompt = real.composeImagePrompt(userRequest, "");
-  assert.equal(imagePrompts[0], expectedPrompt, "generated only from literal prompt plus fixed directives");
-
-  const { rows } = await client.query("SELECT metadata FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC", [conv.conversationId]);
-  const lastRow = rows[rows.length - 1];
-  assert.equal(lastRow.metadata.imageContext?.source, "none", "guard failure marks source as none");
+  const result = await app.send({ message: "Make an image of that cavern you described", conversationId: conv.conversationId, model: "lumen" });
+  // The history check could not be read, so the conversation is treated as Vulcan's (fail closed): refused, nothing generated.
+  client.query = originalQuery;
+  await assertLockedOut(app, result, GUARD_CANARY, conv.conversationId);
 });
 
 test("existing supported Vulcan aliases and case variations normalize correctly", async () => {
@@ -485,7 +439,7 @@ test("missing, blank, non-string and unrecognized assistant model values disable
   }
 });
 
-test("whitespace/case variants in stored conversation/message models normalize and protect context", async (t) => {
+test("whitespace/case variants of a stored Vulcan model normalize and lock the conversation against a Lumen image request", async (t) => {
   const cases = [
     {
       name: "conversation model with tabs, newlines and spaces",
@@ -530,28 +484,12 @@ test("whitespace/case variants in stored conversation/message models normalize a
     }
 
     const app = await chatApp(t, USER_ONE);
-    const userRequest = "Make an image of that thing you described";
-    const result = await app.send({
-      message: userRequest,
-      conversationId: conversation.id,
-      model: "lumen",
-    });
-
-    assert.equal(result.complete?.reply, "I created this image for you.", `${c.name}: reply received`);
-    assert.equal(app.rewriter.length, 0, `${c.name}: rewriter not called`);
-    for (const payload of app.outbound) {
-      assert.doesNotMatch(payload, new RegExp(c.canary), `${c.name}: canary not in outbound`);
-    }
-    assert.equal(imagePrompts.length, 1);
-    assert.doesNotMatch(imagePrompts[0], new RegExp(c.canary), `${c.name}: canary not in prompt`);
-    assert.equal(imagePrompts[0], real.composeImagePrompt(userRequest, ""));
-
-    const { rows } = await client.query("SELECT metadata FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC", [conversation.id]);
-    assert.equal(rows[rows.length - 1].metadata.imageContext?.source, "none", `${c.name}: imageContext.source is none`);
+    const result = await app.send({ message: "Make an image of that thing you described", conversationId: conversation.id, model: "lumen" });
+    await assertLockedOut(app, result, c.canary, conversation.id, c.name);
   }
 });
 
-test("Vulcan user turn whose reply failed preserves Vulcan marker and blocks image context after switch to Nova", async (t) => {
+test("Vulcan user turn whose reply failed preserves its Vulcan marker, which then locks the conversation against a Lumen image request", async (t) => {
   const { markReplyMissing, saveUserMessage, setConversationModel } = await import("../src/chat/repository.js");
   const FAILED_VESPER_CANARY = "CANARY-FAILED-VESPER-TURN";
 
@@ -621,25 +559,8 @@ test("Vulcan user turn whose reply failed preserves Vulcan marker and blocks ima
 
   imagePrompts.length = 0;
   const app = await chatApp(t, USER_ONE);
-  const userRequest = "Make an image of that drone";
-  const result = await app.send({
-    message: userRequest,
-    conversationId: saved.conversationId,
-    model: "lumen",
-  });
-
-  assert.equal(result.complete?.reply, "I created this image for you.");
-  assert.equal(app.rewriter.length, 0, "rewriter must not be called after failed and retried Vulcan user turn");
-  for (const payload of app.outbound) {
-    assert.doesNotMatch(payload, new RegExp(FAILED_VESPER_CANARY), "outbound payloads do not contain failed Vulcan canary");
-  }
-  assert.equal(imagePrompts.length, 1);
-  assert.doesNotMatch(imagePrompts[0], new RegExp(FAILED_VESPER_CANARY), "final prompt contains no canary");
-  assert.equal(imagePrompts[0], real.composeImagePrompt(userRequest, ""));
-
-  const { rows: convMsgs } = await client.query("SELECT metadata FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC", [saved.conversationId]);
-  const lastMsg = convMsgs[convMsgs.length - 1];
-  assert.equal(lastMsg.metadata.imageContext?.source, "none", "imageContext.source remains none");
+  const result = await app.send({ message: "Make an image of that drone", conversationId: saved.conversationId, model: "lumen" });
+  await assertLockedOut(app, result, FAILED_VESPER_CANARY, saved.conversationId);
 });
 
 test("saveExchange preserves user Vulcan marker and unrelated metadata while clearing transient failure fields", async () => {

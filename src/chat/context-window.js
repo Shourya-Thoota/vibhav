@@ -115,13 +115,13 @@ function historySummary(groups, maxTokens) {
     take(message, `User: ${clipLine(message.content, KEY_LINE_CHARS)}`);
   }
   for (const message of [...omitted].reverse()) {
-    const label = message.role === "user" ? "User" : "VibhavGPT (earlier reply; may be outdated)";
+    const label = message.role === "user" ? "User" : "VibhavOS (earlier reply; may be outdated)";
     if (!take(message, `${label}: ${clipLine(message.content, RECENT_LINE_CHARS)}`)) break;
   }
   // A very small budget where no whole line fits: keep the newest abridged message, shortened to what fits.
   if (!chosen.size) {
     const message = omitted.at(-1);
-    const label = message.role === "user" ? "User" : "VibhavGPT (earlier reply; may be outdated)";
+    const label = message.role === "user" ? "User" : "VibhavOS (earlier reply; may be outdated)";
     const room = Math.floor((budget - 4) * 3) - label.length - 8;
     if (room >= 40) take(message, `${label}: ${clipLine(message.content, room)}`);
   }
@@ -145,6 +145,7 @@ function fitReferences(references, maxTokens) {
     const reference = references[index];
     const remainingTokens = maxTokens - usedTokens;
     if (remainingTokens < 40) {
+      if (typeof reference?.fit === "function") reference.fit(() => false);
       truncated = true;
       break;
     }
@@ -156,6 +157,15 @@ function fitReferences(references, maxTokens) {
     if (tokens <= allowance) {
       kept.push(candidate);
       usedTokens += tokens;
+      continue;
+    }
+    if (typeof reference?.fit === "function") {
+      const content = reference.fit(value => estimateChatMessageTokens({content:value}) <= allowance);
+      if (content && estimateChatMessageTokens({content}) <= allowance) {
+        kept.push({ role:"user", content });
+        usedTokens += estimateChatMessageTokens({content});
+      }
+      truncated = true;
       continue;
     }
     const clipped = truncateText(candidate.content, Math.max(0, allowance - 8));

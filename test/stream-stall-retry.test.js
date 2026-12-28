@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { approveLumenStages } from "./lumen-approvals.js";
+import { verifyRoutesForTests } from "./route-verification.js";
 
 // A streamed reply that stalls or fails before any output is tried again, and
 // only the try that answers is counted. The usage tracker is the real one, on
@@ -70,12 +71,15 @@ beforeEach(() => {
   config.providerKeys.direct = "fixture-key";
   config.vesperDataPolicyVerified = true;
   config.chatModels.nova = "fixture-nova";
+  config.vesperTransport = "router";
   config.chatModels.vesper = "fixture-vesper";
+  config.vesperProviders = ["fixture-host"];
   config.routeProviders.nova = ["fixture-route"];
   config.lumenPrimaryApproved = true;
   for (const key of ["primaryFree", "gatewayFree", "secondaryFree", "reserveFree"]) config.providerKeys[key] = "fixture-key";
   for (const key of ["lumen", "lumenFallback1", "lumenFallback2", "lumenFallback3"]) config.chatModels[key] = `fixture-${key}`;
   approveLumenStages(config);
+  verifyRoutesForTests(["vesper"]);
 });
 
 test("a stall before any output is retried, and the reply that answers counts exactly once", async (t) => {

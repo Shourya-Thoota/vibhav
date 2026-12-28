@@ -11,6 +11,7 @@ import { randomBytes } from "node:crypto";
 import { and, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { connectorAccountOwners } from "../db/schema.js";
+import { safeErrorSummary } from "./log-safe.js";
 
 let activeDb = db;
 export function setOwnershipDbForTest(client) {
@@ -45,8 +46,14 @@ export async function recordConnectAliases(userId, toolkit, apps) {
 export async function claimAccountsByAlias(userId, accounts) {
   if (!userId || !Array.isArray(accounts)) return 0;
   const byAlias = new Map();
+  const ambiguous = new Set();
   for (const account of accounts) {
-    if (account && typeof account.id === "string" && account.id && isConnectAlias(account.alias)) byAlias.set(account.alias, account.id);
+    if ([account?.user_id, account?.entity_id, account?.userId, account?.metadata?.userId, account?.metadata?.user_id]
+      .some(owner => owner != null && owner !== userId)) continue;
+    if (account && typeof account.id === "string" && account.id && isConnectAlias(account.alias)) {
+      if (byAlias.has(account.alias) && byAlias.get(account.alias).id !== account.id) ambiguous.add(account.alias);
+      byAlias.set(account.alias, account);
+    }
   }
   if (!byAlias.size) return 0;
   let claimed = 0;
@@ -61,10 +68,13 @@ export async function claimAccountsByAlias(userId, accounts) {
         gt(connectorAccountOwners.createdAt, new Date(Date.now() - CLAIM_WINDOW_MS)),
       ));
     for (const row of rows) {
+      const account = byAlias.get(row.alias);
+      const app = account.listedApp || account.toolkit?.slug || account.toolkit;
+      if (ambiguous.has(row.alias) || (app && row.app !== app)) continue;
       try {
         const updated = await activeDb
           .update(connectorAccountOwners)
-          .set({ accountId: byAlias.get(row.alias), claimedAt: new Date() })
+          .set({ accountId: account.id, claimedAt: new Date() })
           .where(and(eq(connectorAccountOwners.alias, row.alias), eq(connectorAccountOwners.userId, userId), isNull(connectorAccountOwners.accountId)))
           .returning({ alias: connectorAccountOwners.alias });
         claimed += updated.length;
@@ -73,22 +83,29 @@ export async function claimAccountsByAlias(userId, accounts) {
       }
     }
   } catch (err) {
-    console.warn(JSON.stringify({ event: "connector_ownership_claim_failed", reason: String(err?.message || err).slice(0, 120) }));
+    console.warn(JSON.stringify({ event: "connector_ownership_claim_failed", ...safeErrorSummary(err) }));
   }
   return claimed;
 }
 
 /** The connected account ids recorded as this person's. A lookup that fails returns an empty set, so nothing is treated as theirs. */
-export async function ownedAccountIds(userId) {
+export async function ownedAccountIds(userId, grants = []) {
   if (!userId) return new Set();
   try {
     const rows = await activeDb
       .select({ accountId: connectorAccountOwners.accountId })
       .from(connectorAccountOwners)
       .where(and(eq(connectorAccountOwners.userId, userId), isNotNull(connectorAccountOwners.accountId)));
-    return new Set(rows.map((row) => row.accountId));
+    const ids = new Set(rows.map(row => row.accountId));
+    // Operator grants may supplement the ledger but never override another owner.
+    if (grants.length) {
+      const conflicts = await activeDb.select({ accountId: connectorAccountOwners.accountId })
+        .from(connectorAccountOwners).where(inArray(connectorAccountOwners.accountId, grants));
+      for (const id of grants) if (!conflicts.some(row => row.accountId === id)) ids.add(id);
+    }
+    return ids;
   } catch (err) {
-    console.warn(JSON.stringify({ event: "connector_ownership_lookup_failed", reason: String(err?.message || err).slice(0, 120) }));
+    console.warn(JSON.stringify({ event: "connector_ownership_lookup_failed", ...safeErrorSummary(err) }));
     return new Set();
   }
 }

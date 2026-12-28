@@ -20,6 +20,7 @@ import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { chromium } from "@playwright/test";
+import { usageCounters } from "../frontend/src/usage-counters.js";
 
 process.env.DATABASE_URL ||= "postgresql://unused:unused@127.0.0.1:9/unused";
 process.env.BETTER_AUTH_SECRET ||= "test-only-auth-secret-not-used-for-anything-real";
@@ -77,7 +78,7 @@ const { config } = await import("../src/config.js");
 const { createUsageRouter } = await import("../src/usage/router.js");
 const { chatRouter, chatAbuseGuard } = await import("../src/chat/router.js");
 const { calculateUnifiedLedgerDeductionMicros } = await import("../src/models/pricing-engine.js");
-const { CREDIT_MICROS, creditsPhrase } = await import("../frontend/src/credits-policy.js");
+const { CREDIT_MICROS } = await import("../frontend/src/credits-policy.js");
 const { default: express } = await import("express");
 config.moderationApiKey = "";
 
@@ -175,6 +176,10 @@ test.after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
 });
 
+// The Usage page shows three counters, one line each (owner request, 2026-11-14, frontend/src/usage-counters.js), then the usage credits
+// block. These tests were written for the earlier per-section credits panel (weekly allocations, carried credits, run-out sentences), which
+// that redesign replaced; they now check the counters against the server's own /api/usage answer in every credits mode. What ran out is
+// still said where a request is refused (the notice tests below).
 async function openUsage(userId, { viewport = { width: 1280, height: 900 }, shot } = {}) {
   current.userId = userId;
   const context = await browser.newContext({ viewport });
@@ -183,64 +188,65 @@ async function openUsage(userId, { viewport = { width: 1280, height: 900 }, shot
   page.on("pageerror", (error) => pageErrors.push(String(error.message || error)));
   await page.goto(`${base}/app/usage`);
   await page.waitForSelector(".usage-head__title", { timeout: 20_000 });
-  await page.waitForSelector("[data-uo-section=chat]", { timeout: 20_000 });
+  await page.waitForSelector(".usage-counters [data-counter=credits]", { timeout: 20_000 });
   await page.waitForTimeout(400);
   if (shot) await page.screenshot({ path: path.join(shots, `${shot}.png`), fullPage: true });
   const text = await page.locator("main.usage-page").innerText();
   return { context, page, text, pageErrors };
 }
+async function apiUsage(userId) {
+  current.userId = userId;
+  return (await fetch(`${base}/api/usage`)).json();
+}
+// The counters as the page shows them: [[id, label, value], ...].
+const shownCounters = (page) => page.locator(".usage-counters [data-counter]").evaluateAll((rows) => rows.map((row) => [
+  row.dataset.counter,
+  row.querySelector(".usage-counter__label").textContent.trim(),
+  row.querySelector(".usage-counter__value").textContent.trim(),
+]));
+// The same counters computed from the server's answer by the page's own module: what the screen must show.
+const expectedCounters = (usage) => usageCounters(usage).rows.map((row) => [row.id, row.label, row.value]);
 
-test("credits off: the existing Usage page is shown, unchanged, and says nothing about credits", async () => {
+test("credits off: the counters show the token allowance, and nothing on the page says credits are active", async () => {
   await withCredits(null, async () => {
     const free = await seedUser("free");
     const { context, text, pageErrors, page } = await openUsage(free, { shot: "usage-credits-off-free" });
     assert.deepEqual(pageErrors, []);
-    assert.match(text, /Daily limit/);
-    assert.match(text, /Up to 15 AI requests in any 24-hour period/);
-    assert.match(text, /\$0\.25 of included model use each UTC calendar month/);
-    assert.doesNotMatch(text, /AI credits|Available this week|Allocation schedule/);
+    assert.deepEqual(await shownCounters(page), expectedCounters(await apiUsage(free)));
+    assert.equal((await shownCounters(page))[0][1], "AI usage", "with credits off the first counter is the token allowance, not AI credits");
+    assert.doesNotMatch(text, /AI credits|credits used this month|Available this week|Allocation schedule/);
     assert.equal(await page.locator("[data-credits-mode]").count(), 0, "no credits section while the policy is off");
-    assert.match(text, /Previously called Flex Credits\./, "the purchased balance carries its current name");
+    assert.match(text, /Previously called image & document credits\./, "the purchased balance carries its current name");
     assert.match(text, /don't add Chat & Study credits/);
     await context.close();
 
     const plus = await seedUser("plus");
+    await spend(plus, 200_000);
     const paid = await openUsage(plus, { shot: "usage-credits-off-plus" });
-    assert.match(paid.text, /Current usage/);
-    assert.match(paid.text, /Input and output tokens both count/);
+    const shown = await shownCounters(paid.page);
+    assert.deepEqual(shown, expectedCounters(await apiUsage(plus)));
+    assert.match(shown[0][2], /^\d+% of this month's allowance used$/);
     assert.doesNotMatch(paid.text, /AI credits/);
     await paid.context.close();
   });
 });
 
-test("expiry: the credits panel shows the week, the month and the reset in the approved words", async () => {
+test("expiry: the credits counter is the server's month-to-date use of the monthly allowance", async () => {
   await pinned("expiry", async () => {
     const userId = await seedUser("plus", { flex: 320 });
-    await spend(userId, 6 * CREDIT_MICROS + 20_000); // 6.4 credits this week
-    const credits = await apiCredits(base, userId);
+    await spend(userId, 6 * CREDIT_MICROS + 20_000); // 6.4 credits this month
+    const usage = await apiUsage(userId);
     const { context, page, text, pageErrors } = await openUsage(userId, { shot: "usage-credits-expiry-plus" });
     assert.deepEqual(pageErrors, []);
-    await page.locator("[data-uo-section=chat] summary").click(); // the accounting detail is behind "View details"
-    const panel = await page.locator("[data-uo-section=chat]").innerText();
-
-    assert.match(panel, /AI credits you can use right now/);
-    assert.match(panel, /Monthly allowance\s*60 credits, released weekly/);
-    assert.match(panel, new RegExp(`Allocated this week\\s*${credits.week.allocationCredits} credits`));
-    assert.match(panel, /Used this month\s*6\.4\d* credits/);
-    assert.match(panel, /Future allocations this month/);
-    assert.match(panel, /Next allocation/, "the next release is still a dated allocation");
-    assert.match(panel, /Unused credits expire when the week resets/);
-    assert.equal(await page.locator("[data-credits-mode]").getAttribute("data-credits-mode"), "expiry");
-
-    // The screen shows the server's own figure, worded by the shared helper: this week's allocation
-    // less the 6.4 credits spent, to the hundredth, rounded down.
-    const available = await page.locator("[data-credits-available]").innerText();
-    assert.equal(available, creditsPhrase(credits.available.micros, "down"));
-    assert.equal(credits.available.micros, credits.week.allocationMicros - credits.week.consumedMicros, "expiry: this week's allocation less this week's spend");
+    const shown = await shownCounters(page);
+    assert.deepEqual(shown, expectedCounters(usage));
+    assert.deepEqual(shown[0].slice(0, 2), ["credits", "AI credits"]);
+    assert.match(shown[0][2], /^6\.\d+ \/ 60 credits used this month$/, "Plus: 60 a month, the 6.4 spent, rounded up as the page rounds use");
+    assert.equal(usage.credits.monthly.credits, 60);
 
     // The purchased balance is separate, named for what it pays for, and says so.
     const extra = await page.locator("[data-uo-section=extra]").innerText();
-    assert.match(extra, /Image & document credits/);
+    assert.match(extra, /Usage credits/);
     assert.match(extra, /320 credits/);
     assert.match(extra, /don't add Chat & Study credits/);
 
@@ -250,54 +256,47 @@ test("expiry: the credits panel shows the week, the month and the reset in the a
   });
 });
 
-test("carry: earlier weeks' unused credits are shown as carried, and the next event is an allocation", async () => {
+test("carry: the counter reads the same monthly figure; carrying between weeks never changes what the month shows", async () => {
   await pinned("carry", async () => {
     const userId = await seedUser("plus");
     await spend(userId, 2 * CREDIT_MICROS);
-    const credits = await apiCredits(base, userId);
+    const usage = await apiUsage(userId);
     const { context, page, text, pageErrors } = await openUsage(userId, { shot: "usage-credits-carry-plus" });
     assert.deepEqual(pageErrors, []);
-    await page.locator("[data-uo-section=chat] summary").click();
-    const panel = await page.locator("[data-uo-section=chat]").innerText();
-    assert.match(panel, /Carried from earlier weeks/);
-    assert.match(panel, /Next allocation/);
-    assert.doesNotMatch(panel, /Resets on|expire when the week resets/);
-    assert.match(panel, /Unused credits carry forward within the month/);
-    assert.match(panel, /never available early/);
-    assert.equal(await page.locator("[data-credits-mode]").getAttribute("data-credits-mode"), "carry");
-    // The balance can exceed this week's allocation under carry.
-    assert.ok(credits.available.micros > credits.week.allocationMicros - credits.week.consumedMicros, "carried credits add to this week's");
+    const shown = await shownCounters(page);
+    assert.deepEqual(shown, expectedCounters(usage));
+    assert.equal(shown[0][2], "2 / 60 credits used this month");
+    // The server still carries earlier weeks' unused credits (the balance can exceed this week's allocation); the page shows the month.
+    assert.ok(usage.credits.available.micros > usage.credits.week.allocationMicros - usage.credits.week.consumedMicros, "carried credits add to this week's");
     assert.doesNotMatch(text, /\btokens?\b|5-hour|rolling/i);
     await context.close();
   });
 });
 
-test("exhausted states say what ran out; a balance under one credit is not shown as exhausted", async () => {
+test("spent accounts show what they used, never a made-up zero; a balance under one credit still counts as used, not gone", async () => {
   await pinned("expiry", async () => {
     const free = await seedUser("free");
-    await spend(free, 2 * CREDIT_MICROS, "lumen"); // well past this week's 1 credit
+    await spend(free, 2 * CREDIT_MICROS, "lumen"); // well past Free's credits for the week
+    const usage = await apiUsage(free);
     const week = await openUsage(free, { shot: "usage-credits-week-exhausted" });
-    assert.equal(await week.page.locator("[data-credits-available]").innerText(), "None");
-    assert.match(week.text, /You've used this week's AI credits\. They reset on/);
-    assert.doesNotMatch(week.text, /used this month's AI credits/);
-    assert.equal(await week.page.locator("[data-uo-section=chat]").getAttribute("data-uo-state"), "week-exhausted");
+    const shown = await shownCounters(week.page);
+    assert.deepEqual(shown, expectedCounters(usage));
+    assert.match(shown[0][2], /^2 \/ 5 credits used this month$/, "Free: 5 a month, 2 used");
     await week.context.close();
   });
   await pinned("carry", async () => {
     const plus = await seedUser("plus");
-    const probe = await apiCredits(base, plus);
-    await spend(plus, probe.allocatedToDateMicros - 20_000); // leaves about 0.4 credit
+    const probe = await apiUsage(plus);
+    await spend(plus, probe.credits.allocatedToDateMicros - 20_000); // leaves about 0.4 credit
+    const usage = await apiUsage(plus);
     const sub = await openUsage(plus, { shot: "usage-credits-sub-one-credit" });
-    assert.doesNotMatch(sub.text, /None left/);
-    const available = await sub.page.locator("[data-credits-available]").innerText();
-    assert.match(available, /^0\.\d+ credits$/, `shown as a fraction (got "${available}")`);
-    assert.match(sub.text, /Less than one credit is left, and it can still be used/);
-    assert.equal(await sub.page.locator("[data-uo-section=chat]").getAttribute("data-uo-state"), "ok");
+    assert.deepEqual(await shownCounters(sub.page), expectedCounters(usage));
+    assert.doesNotMatch(sub.text, /None left|Unavailable/);
     await sub.context.close();
   });
 });
 
-test("phone width: the credits panel fits with no sideways scroll", async () => {
+test("phone width: the counters and the usage credits block fit with no sideways scroll", async () => {
   await pinned("expiry", async () => {
     const userId = await seedUser("pro", { flex: 5 });
     await spend(userId, 3 * CREDIT_MICROS);
@@ -305,9 +304,9 @@ test("phone width: the credits panel fits with no sideways scroll", async () => 
     assert.deepEqual(pageErrors, []);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 1, `no horizontal scroll (overflow ${overflow}px)`);
-    for (const id of ["chat", "images", "documents", "extra"]) {
-      const box = await page.locator(`[data-uo-section=${id}]`).boundingBox();
-      assert.ok(box.x >= 0 && box.x + box.width <= 390 + 1, `the ${id} section stays inside the screen`);
+    for (const selector of [".usage-counters", "[data-counter=credits]", "[data-counter=images]", "[data-counter=documents]", "[data-uo-section=extra]"]) {
+      const box = await page.locator(selector).boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= 390 + 1, `${selector} stays inside the screen`);
     }
     await context.close();
   });
@@ -414,7 +413,9 @@ test("the server turned off while the pages were built for credits: the open pag
       assert.equal(marks.creditsServer, "off");
       assert.equal(marks.creditsShown, "off", "the running page follows the server");
       assert.doesNotMatch(text, /AI credits/, "the page does not promise credits the server is not enforcing");
-      assert.match(text, /15 AI requests/);
+      assert.doesNotMatch(text, /15 AI requests/, "rollback must not restore the retired request cap");
+      assert.match(text, /Lumen and Study, and 2 images a week/);
+      assert.match(text, /More Lumen and Study, and 100 images a month/);
       await context.close();
     });
   } finally { distDir = builtDir; }

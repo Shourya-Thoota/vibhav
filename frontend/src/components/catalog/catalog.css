@@ -1453,10 +1453,11 @@
   gap: 12px;
 }
 
+/* The VibhavGPT loading mark (components/Loading.jsx), at the catalog's scale. */
 .catalog-spinner {
-  width: 32px;
-  height: 32px;
-  border: 3px solid rgba(255, 255, 255, 0.12);
+  width: 18px;
+  height: 18px;
+  border: 2px solid color-mix(in srgb, var(--accent, #38bdf8) 18%, transparent);
   border-top-color: var(--accent, #38bdf8);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -1601,13 +1602,26 @@
   font-weight: 600;
   margin: 0;
 }
+/* The whole content is shown (nothing is cut short); a long one scrolls inside the card. */
 .action-approval-card__payload-box {
   background: rgba(0, 0, 0, 0.25);
   padding: 8px 12px;
   border-radius: 6px;
-  max-height: 140px;
+  max-height: min(60vh, 420px);
   overflow-y: auto;
 }
+/* A destructive action (sends to other people, deletes, moves money, changes permissions): its own colour and a sentence saying what it does. */
+.action-approval-card--destructive {
+  background: color-mix(in srgb, #ef4444 6%, transparent);
+  border-color: color-mix(in srgb, #ef4444 45%, transparent);
+}
+.action-approval-card--destructive .action-approval-card__badge { color: #ef4444; }
+.action-approval-card__risk,
+.action-approval-card__note {
+  margin: 0;
+  font-size: 0.85rem;
+}
+.action-approval-card__risk { font-weight: 600; }
 .action-approval-card__code {
   margin: 0;
   font-size: 0.78rem;
@@ -1644,3 +1658,24 @@
   font-size: 0.85rem;
   color: var(--text-muted);
 }
+/* Approval and receipt share the conversation surface. */
+.action-approval-card.action-approval-card {
+  max-width: 38rem; min-width: 0; padding: 12px 14px; gap: 8px;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 16px; overflow-wrap: anywhere;
+}
+.action-approval-card .action-approval-card__payload-box { background: var(--surface-2); border-radius: 10px; padding: 12px; }
+.action-approval-card .action-approval-card__badge,
+.action-approval-card .action-approval-card__risk,
+.action-approval-card .action-approval-card__drive dt,
+.action-approval-card .action-approval-card__result-text,
+.action-approval-card .action-approval-card__tool-tag { color: var(--ink-2); background: transparent; text-transform: none; letter-spacing: normal; }
+.action-approval-card .action-approval-card__title { color: var(--ink); font-size: 1.05rem; }
+.action-approval-card .action-approval-card__drive { gap: 10px; }
+.action-approval-card__drive div { min-width: 0; }
+.action-approval-card__drive dd { font-size: .9rem; line-height: 1.5; }
+.action-approval-card__actions { flex-wrap: wrap; }
+.action-approval-card summary { cursor: pointer; }
+.action-approval-card summary svg { vertical-align: middle; margin-inline: 4px; }
+.action-approval-card details[open] summary { margin-bottom: .65rem; }
+.action-approval-card time { display: block; color: var(--ink-2); font-size: .8rem; margin-bottom: .7rem; }

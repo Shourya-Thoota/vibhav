@@ -60,9 +60,11 @@ export function auditContrast() {
     return results;
   };
   const failures = [];
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+  // No acceptNode callback: Chromium cannot run one on a page with script turned off, where this audit is also used.
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const seen = new Set();
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.nodeValue.trim()) continue;
     const el = node.parentElement;
     if (!el || seen.has(el)) continue;
     seen.add(el);

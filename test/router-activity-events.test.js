@@ -1,3 +1,4 @@
+process.env.COMPOSIO_API_KEY = "ck_test_fixture_only";
 /**
  * The real /api/chat/stream route, end to end, for a connector read.
  * Doubles: the model upstream (scripted SSE, in-process) and the connector
@@ -39,6 +40,7 @@ mock.module(adapterHref, {
     checkComposioFilesAccess: adapter.checkComposioFilesAccess,
     accountBelongsToUser: adapter.accountBelongsToUser,
     accountGrantedToUser: adapter.accountGrantedToUser,
+    verifiedAccountIds: adapter.verifiedAccountIds,
     TOOLKIT_METADATA: adapter.TOOLKIT_METADATA,
     TOOL_SLUG_MAP: adapter.TOOL_SLUG_MAP,
     COMPOSIO_AUTH_TRUSTED_HOSTS: adapter.COMPOSIO_AUTH_TRUSTED_HOSTS,
@@ -60,6 +62,8 @@ mock.module(adapterHref, {
 
 const { config } = await import("../src/config.js");
 config.moderationApiKey = "";
+// The classifier falls back to the router key since moderation moved there (43fa86f); its approval is what keeps it off here.
+config.moderationDataPolicyApproved = false;
 config.providerKeys.primaryFree = "";
 config.providerKeys.paid = "fixture-key";
 // Connector turns need a tool-capable tier, and Lumen runs no tools: they run on Vulcan over the router with the fixture engine, for a

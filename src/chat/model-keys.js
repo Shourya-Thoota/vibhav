@@ -15,6 +15,17 @@ import {
 
 export const MODEL_ALIASES = { ...CUSTOMER_MODEL_ALIASES };
 
+/** Published by a provider but not offered (none today). Gemini 4 Neon was listed here until its thinking values and price were
+ *  published; it is offered since Batch 3B #25 and replaces Gemini 4 Argon. */
+export const UNAVAILABLE_MARKETPLACE_IDS = new Set();
+
+export function unavailableMarketplaceModel(modelKey) {
+  const norm = String(modelKey ?? "").trim().toLowerCase();
+  if (!UNAVAILABLE_MARKETPLACE_IDS.has(norm)) return null;
+  // The message names no model: this one was never offered, so the person only meets it by asking for its id.
+  return { available: false, code: "model_unavailable", modelKey: norm, message: "That model isn't available right now. Choose another model." };
+}
+
 /** Full internal seed id map — used for history labels and retired detection only. */
 const INTERNAL_SEED_MODEL_ID_MAP = new Map();
 for (const m of SEED_MODEL_REFERENCE_MATRIX) {
@@ -77,6 +88,8 @@ export function isRetiredCustomerModel(modelKey) {
 export function resolveExecutableModelKey(value) {
   if (!value) return { available: true, modelKey: "lumen" };
   const norm = String(value).trim().toLowerCase();
+  const blocked = unavailableMarketplaceModel(norm);
+  if (blocked) return blocked;
   if (isRetiredHouseModel(norm)) return retiredModelUnavailable(norm);
   if (CUSTOMER_ROUTER_KEYS.includes(norm)) {
     return { available: true, modelKey: "lumen", routedFrom: "auto" };

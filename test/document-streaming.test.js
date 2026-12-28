@@ -85,7 +85,7 @@ test("a provider that goes quiet fails fast instead of holding the request", () 
   await assert.rejects(callModelStreaming("nebula", [{ role: "user", content: "doc" }], undefined, {
     idleTimeoutMs: 80,
     overallTimeoutMs: 5_000,
-    // A stall before any output is tried three times; no pause between them here.
+    // A stall before any output is retried once (maxRetries defaults to 1, so two tries in all); no pause between them here.
     startRetryDelaysMs: [0, 0],
     // Keep-alive comments are not progress.
     fetchImpl: async (_url, init) => (calls += 1, new Promise((resolve, reject) => {
@@ -93,7 +93,7 @@ test("a provider that goes quiet fails fast instead of holding the request", () 
       setTimeout(() => resolve(sse([{ line: ": ROUTER PROCESSING" }, { delay: 2_000, line: delta("late") }])), 10);
     }).then((response) => response)),
   }), (error) => error.stageCode === "provider-stalled" && error.exhausted === true);
-  assert.equal(calls, 3);
+  assert.equal(calls, 2);
   assert.ok(Date.now() - started < 1_500);
 }));
 

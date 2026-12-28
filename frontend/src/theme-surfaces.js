@@ -4,19 +4,19 @@
 //   it, and nobody's Chat changes.
 // - Study has vibhavgpt-theme-study. The first time it is read and absent, it is set to what Chat is right now: the migration. Until a
 //   reader changes one of them, the two are the same, so nobody's look changes when this ships.
-// - "Match system" counts only once the reader picked a sky themselves (vibhavgpt-theme-chosen), for both, as before.
+// - Daybreak (light) is the default (2026-12-22). "Match system" and Deep Space count only once the reader picked a sky themselves
+//   (vibhavgpt-theme-chosen): the app used to save "dark" for everyone who never opened the setting, so an unchosen "dark" is not a choice.
 export const THEME_KEYS = Object.freeze({ chat: "vibhavgpt-theme", study: "vibhavgpt-theme-study" });
 export const THEME_CHOSEN_KEY = "vibhavgpt-theme-chosen";
 export const THEME_IDS = Object.freeze(["system", "light", "dark"]);
 
-/** A stored value as the app resolves it: light or dark as saved; "system" only if chosen on purpose; anything else is Deep Space. */
+/** A stored value as the app resolves it: "dark" or "system" only if chosen on purpose; anything else is Daybreak. */
 export function savedTheme(storage, key) {
   try {
     const saved = storage.getItem(key);
-    if (saved === "light" || saved === "dark") return saved;
-    if (saved === "system" && storage.getItem(THEME_CHOSEN_KEY) === "1") return "system";
+    if ((saved === "dark" || saved === "system") && storage.getItem(THEME_CHOSEN_KEY) === "1") return saved;
   } catch { /* storage blocked: the default sky */ }
-  return "dark";
+  return "light";
 }
 
 /** { chat, study }, migrating Study from Chat the first time. Never throws. */

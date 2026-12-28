@@ -37,36 +37,36 @@ const pathname = (page) => page.evaluate(() => location.pathname + location.sear
 test("1280px: Ctrl+/ lists the shortcuts and Esc closes it; Ctrl+K, Ctrl+B, Ctrl+, and Ctrl+N each do their job", { skip }, async () => {
   const { context, page } = await open(1280, `/app/chat?conversation=${CONVERSATION_ID}`);
   await leaveFields(page);
-  await page.keyboard.press("Control+/");
+  await page.keyboard.press("ControlOrMeta+/");
   const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   await dialog.waitFor();
   assert.deepEqual(await dialog.locator(".shortcuts-list__row dt").allTextContents(), ["New chat", "Search chats", "Show or hide the sidebar", "Open Settings", "Keyboard shortcuts", "Close the dialog or picker on top"]);
-  assert.deepEqual(await dialog.locator('.shortcuts-list__row[data-action="settings"] kbd').allTextContents(), ["Ctrl", ","]);
+  assert.deepEqual(await dialog.locator('.shortcuts-list__row[data-action="settings"] kbd').allTextContents(), [process.platform === "darwin" ? "⌘" : "Ctrl", ","]);
   // Another shortcut does nothing behind the open dialog.
-  await page.keyboard.press("Control+b");
+  await page.keyboard.press("ControlOrMeta+b");
   assert.equal(await page.locator(".workspace").getAttribute("data-collapsed"), "false");
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
 
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("ControlOrMeta+k");
   await page.locator(".chat-search").waitFor();
   await page.keyboard.press("Escape");
   await page.locator(".chat-search").waitFor({ state: "detached" });
 
   await leaveFields(page);
-  await page.keyboard.press("Control+b");
+  await page.keyboard.press("ControlOrMeta+b");
   assert.equal(await page.locator(".workspace").getAttribute("data-collapsed"), "true", "the sidebar folds to its rail");
-  await page.keyboard.press("Control+b");
+  await page.keyboard.press("ControlOrMeta+b");
   assert.equal(await page.locator(".workspace").getAttribute("data-collapsed"), "false");
 
-  await page.keyboard.press("Control+,");
+  await page.keyboard.press("ControlOrMeta+,");
   await page.waitForFunction(() => location.pathname.startsWith("/app/settings/"));
   assert.match(await pathname(page), /^\/app\/settings\/profile$/);
 
   await page.goBack();
   await page.waitForFunction(() => location.search.includes("conversation="));
   await leaveFields(page);
-  await page.keyboard.press("Control+n");
+  await page.keyboard.press("ControlOrMeta+n");
   await page.waitForFunction(() => location.pathname === "/app/chat" && !location.search);
   assert.equal(await pathname(page), "/app/chat", "a new chat, with no conversation open");
   await context.close();
@@ -77,12 +77,12 @@ test("1280px: while typing in the composer the shortcuts wait (Ctrl+K still open
   const composer = page.locator(".composer textarea").first();
   await composer.click();
   await composer.fill("draft");
-  for (const combo of ["Control+n", "Control+b", "Control+,", "Control+/"]) await page.keyboard.press(combo);
+  for (const combo of ["ControlOrMeta+n", "ControlOrMeta+b", "ControlOrMeta+,", "ControlOrMeta+/"]) await page.keyboard.press(combo);
   assert.equal(await pathname(page), `/app/chat?conversation=${CONVERSATION_ID}`);
   assert.equal(await page.locator(".workspace").getAttribute("data-collapsed"), "false");
   assert.equal(await page.getByRole("dialog", { name: "Keyboard shortcuts" }).count(), 0);
   assert.equal(await composer.inputValue(), "draft", "the text is untouched");
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("ControlOrMeta+k");
   await page.locator(".chat-search").waitFor();
   await context.close();
 });
@@ -92,12 +92,12 @@ test("375px: Ctrl+B opens and closes the navigation drawer, and the shortcuts di
   await leaveFields(page);
   const scrim = page.locator(".scrim-mobile");
   assert.equal(await scrim.getAttribute("data-open"), null);
-  await page.keyboard.press("Control+b");
+  await page.keyboard.press("ControlOrMeta+b");
   await page.waitForFunction(() => document.querySelector(".scrim-mobile")?.dataset.open === "true");
-  await page.keyboard.press("Control+b");
+  await page.keyboard.press("ControlOrMeta+b");
   await page.waitForFunction(() => !document.querySelector(".scrim-mobile")?.dataset.open);
   await leaveFields(page);
-  await page.keyboard.press("Control+/");
+  await page.keyboard.press("ControlOrMeta+/");
   const box = await page.getByRole("dialog", { name: "Keyboard shortcuts" }).boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width <= 375.5, `inside the screen (${Math.round(box.x)}..${Math.round(box.x + box.width)})`);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);

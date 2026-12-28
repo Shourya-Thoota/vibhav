@@ -76,15 +76,15 @@ function creditsPlans(plans, mode) {
   });
 }
 
-const FLEX_TERMS = "Image & document credits (previously called Flex Credits) are optional, bought on the web in one payment, and do not renew as a subscription. $1 buys 100 credits, and they do not expire. They pay for documents beyond a plan's included number: on Plus, each document after the 20 a month uses 1 credit. They do not add Chat or Study usage, and images cannot be bought beyond a plan's image allowance. Credits held for a request are returned when that request fails.";
+const FLEX_TERMS = "Usage credits (previously called image & document credits) are optional, bought on the web in one payment, and do not renew as a subscription. $1 buys 100 credits, and they do not expire. They pay for documents beyond a plan's included number: on Plus, each document after the 20 a month uses 1 credit. They do not add Chat or Study usage, and images cannot be bought beyond a plan's image allowance. Credits held for a request are returned when that request fails.";
 
-const FLEX_PROMPT = "Image & document credits (previously called Flex Credits) can be bought on the web for $1 to $500 in $0.10 steps; $1 buys 100 credits, and they do not expire. On Plus, each document beyond the 20 a month uses 1 credit. They do not add Chat or Study usage, and images cannot be bought beyond a plan's image allowance. Pro and Max have unlimited documents and Free has none, so there is nothing for credits to pay for on those plans. Credits held for a request are returned when it fails.";
+const FLEX_PROMPT = "Usage credits (previously called image & document credits) can be bought on the web for $1 to $500 in $0.10 steps; $1 buys 100 credits, and they do not expire. On Plus, each document beyond the 20 a month uses 1 credit. They do not add Chat or Study usage, and images cannot be bought beyond a plan's image allowance. Pro and Max have unlimited documents and Free has none, so there is nothing for credits to pay for on those plans. Credits held for a request are returned when it fails.";
 
 /** The fields of the product facts that change under credits; the caller merges them over the base. */
 export function creditsKnowledgeOverrides(base, mode) {
   return {
     plans: creditsPlans(base.plans, mode),
-    terms: base.terms.map(([heading, body]) => (heading === "Image & document credits" ? [heading, FLEX_TERMS] : [heading, body])),
+    terms: base.terms.map(([heading, body]) => (heading === "Usage credits" ? [heading, FLEX_TERMS] : [heading, body])),
     credits: FLEX_PROMPT,
     thinkingEffort: "Pro provides thinking-effort controls for Vulcan, and Max for Vulcan and Zenith. Higher effort may use more AI credits. Study uses low-cost reasoning settings. All chat and Study usage is measured in AI credits.",
   };
@@ -116,7 +116,7 @@ export function creditsAllowanceGroup() {
 }
 
 export function creditsPricingFootnote(mode) {
-  return `AI credits are shared by every model your plan includes. ${creditsPolicySentence(mode)} Each message or action uses part of a credit, and larger models and longer conversations use more. On yearly billing, credits are still allocated month by month. Subscriptions and image & document credits are bought on the web, and image & document credits do not add AI credits. Max includes every model Pro has, plus Zenith, with our highest monthly AI credit allowance. ${THIRD_PARTY_BILLING_NOTE}`;
+  return `AI credits are shared by every model your plan includes. ${creditsPolicySentence(mode)} Each message or action uses part of a credit, and larger models and longer conversations use more. On yearly billing, credits are still allocated month by month. Subscriptions and usage credits are bought on the web, and usage credits do not add AI credits. Max includes every model Pro has, plus Zenith, with our highest monthly AI credit allowance. ${THIRD_PARTY_BILLING_NOTE}`;
 }
 
 // ---- Pricing FAQ ---------------------------------------------------------------
@@ -126,8 +126,8 @@ export function creditsPricingFaq(base, mode) {
     if (question === "How do allowances reset?") {
       return [question, `Each plan includes a monthly number of AI credits, allocated in weekly portions. ${creditsPolicySentence(mode)} Your Usage page shows what is available this week, your monthly allowance, and when the next allocation or reset happens.`];
     }
-    if (question === "Do image & document credits remove chat limits?") {
-      return [question, "No. Image & document credits (previously Flex Credits) only pay for extra documents on Plus, 1 credit each after the 20 a month. They don't add Chat or Study usage, and images can't be bought beyond your plan's allowance. Pro and Max have unlimited documents. Read the plans above before buying so you know which allowances are included."];
+    if (question === "Do usage credits remove chat limits?") {
+      return [question, "No. Usage credits (previously image & document credits) only pay for extra documents on Plus, 1 credit each after the 20 a month. They don't add Chat or Study usage, and images can't be bought beyond your plan's allowance. Pro and Max have unlimited documents. Read the plans above before buying so you know which allowances are included."];
     }
     return [question, answer];
   });
@@ -139,5 +139,5 @@ export const USAGE_NAV_DESCRIPTION_LEGACY = "Monthly usage limit, rolling limits
 export const usageNavDescription = (mode) => (mode ? "AI credits, weekly allocation, and monthly allowance" : USAGE_NAV_DESCRIPTION_LEGACY);
 export const USAGE_SETTINGS_ROW_LEGACY = "See how much of your plan's allowance you have used this period.";
 export const usageSettingsDescription = (mode) => (mode ? "See your AI credits available this week and this month." : USAGE_SETTINGS_ROW_LEGACY);
-export const FLEX_DASHBOARD_BLURB_LEGACY = "Image & document credits do not expire. On Plus, each document after the 20 a month uses 1 credit. They do not add Chat or Study usage, and images cannot be bought beyond your allowance.";
-export const FLEX_DASHBOARD_BLURB_CREDITS = "Image & document credits do not expire and are separate from AI credits. On Plus, each document after the 20 a month uses 1 credit. They do not add Chat or Study usage, and images cannot be bought beyond your allowance.";
+export const FLEX_DASHBOARD_BLURB_LEGACY = "Usage credits do not expire. On Plus, each document after the 20 a month uses 1 credit. They do not add Chat or Study usage, and images cannot be bought beyond your allowance.";
+export const FLEX_DASHBOARD_BLURB_CREDITS = "Usage credits do not expire and are separate from AI credits. On Plus, each document after the 20 a month uses 1 credit. They do not add Chat or Study usage, and images cannot be bought beyond your allowance.";

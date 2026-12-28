@@ -156,4 +156,22 @@ test("the Settings and Extensions rows say 'Verification required' and offer no 
     assert.match(source, /verification_required/, file);
     assert.match(source, /Verification required/, file);
   }
+  const ext = readFileSync(new URL("../frontend/src/components/extensions/Extensions.jsx", import.meta.url), "utf8");
+  assert.match(ext, /connector\.status === "verification_required"\) action = <button[^>]*aria-label=\{`Reconnect \$\{name\} to verify it`\}/, "the card offers only Reconnect to verify");
+  assert.match(ext, /connector\.status !== "verification_required" && <button type="button" className="ext-icon-btn" aria-label=\{`Manage/, "no Manage for an unverified account");
+});
+
+test("enable and disable replies never serialize cached account or token fields", async () => {
+  const user = await person();
+  grants({ [user]: ["acct_safe"] });
+  await attach(user, "acct_safe");
+  for (const path of ["/gmail/disable", "/gmail/enable"]) {
+    const response = await call(user, "POST", path, {});
+    assert.equal(response.status, 200);
+    assert.deepEqual(Object.keys(response.body.connector).sort(), ["enabled", "provider", "status"]);
+  }
+  await disconnectUserConnector(user, "gmail");
+  const row = (await getConnectorsSummary(user)).find(c => c.id === "gmail");
+  assert.deepEqual(row.metadata, {});
+  assert.equal(row.connectedAt, null);
 });

@@ -7,8 +7,9 @@ import { chromium } from "@playwright/test";
 import { startFixture } from "./support/extensions-fixture.js";
 import { auditContrast } from "../scripts/contrast-audit.mjs";
 
-// No pure white (#fff) surface anywhere on screen, in either sky, and no font outside the design system's three (the display face, the
-// platform's own text face, and the monospace). Surfaces use the off-white tokens; text on them stays at AA or better. Text colour on
+// No pure white (#fff) surface anywhere on screen in the dark sky, and no font outside the design system's (Inter, Source Serif 4, the platform's
+// own text face as their fallback, and the monospace) in either sky. The light sky is clean white by the owner's decision (2026-11-14, "Day side:
+// clean white ... No warm paper tint anywhere in the light theme", theme/vibhav.css), so white is its paper and is not reported there. Surfaces use the off-white tokens; text on them stays at AA or better. Text colour on
 // a filled accent button, a QR code's own white ground and a logo's own colours are not surfaces and are not part of this.
 function findChrome() {
   const explicit = process.env.BROWSER_PATH || process.env.CHROME_BIN || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
@@ -28,8 +29,9 @@ let browser; let fixture;
 test.before(async () => { if (skipReason) return; browser = await chromium.launch({ headless: true, executablePath: findChrome(), args: ["--no-sandbox"] }); fixture = await startFixture({}); });
 test.after(async () => { await browser?.close(); fixture?.close(); });
 
-const PAGES = ["/home/", "/pricing", "/apps", "/sources", "/android", "/vibhavgpt-windows", "/terms", "/app/chat", "/app/study", "/app/extensions", "/app/settings/appearance", "/app/library"];
-const ALLOWED_FONTS = new Set(["Google Sans", "-apple-system", "ui-monospace"]);
+const PAGES = ["/home/", "/pricing", "/guarantee", "/apps", "/sources", "/android", "/vibhavgpt-windows", "/terms", "/app/chat", "/app/study", "/app/extensions", "/app/settings/appearance", "/app/library"];
+// The homepage's two typefaces on every page (2026-12-26), the platform's own face as their fallback, and the monospace.
+const ALLOWED_FONTS = new Set(["Inter Variable", "Source Serif 4", "-apple-system", "ui-monospace"]);
 
 const whiteSurfaces = () => {
   const white = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return false; const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); const a = p.length > 3 ? p[3] : 1; return p[0] >= 253 && p[1] >= 253 && p[2] >= 253 && a >= 0.92; };
@@ -53,7 +55,7 @@ const whiteSurfaces = () => {
 };
 
 for (const sky of ["light", "dark"]) {
-  test(`${sky} sky: no pure white surface and only the design system's fonts, on every page`, { skip: skipReason }, async () => {
+  test(`${sky} sky: ${sky === "dark" ? "no pure white surface and " : ""}only the design system's fonts, on every page`, { skip: skipReason }, async () => {
     const problems = [];
     for (const route of PAGES) {
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", colorScheme: sky });
@@ -62,7 +64,7 @@ for (const sky of ["light", "dark"]) {
       await page.goto(`${fixture.url}${route}`, { waitUntil: "load" });
       await page.waitForTimeout(1200);
       const { found, fonts } = await page.evaluate(`(${whiteSurfaces.toString()})()`);
-      for (const item of found) problems.push(`${route}: pure white surface ${item}`);
+      if (sky === "dark") for (const item of found) problems.push(`${route}: pure white surface ${item}`);
       for (const family of Object.keys(fonts)) if (!ALLOWED_FONTS.has(family)) problems.push(`${route}: font "${family}" is not in the design system (${fonts[family]} elements)`);
       await context.close();
     }
@@ -70,9 +72,9 @@ for (const sky of ["light", "dark"]) {
   });
 }
 
-test("the open surfaces (+ menu, solid material) are not pure white either", { skip: skipReason }, async () => {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", colorScheme: "light" });
-  await context.addInitScript(() => { try { localStorage.setItem("vibhavgpt-theme", "light"); localStorage.setItem("vibhavgpt-theme-chosen", "1"); localStorage.setItem("vibhavgpt-effects", "solid"); } catch { /* none */ } });
+test("dark sky: the open surfaces (+ menu, solid material) are not pure white either", { skip: skipReason }, async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", colorScheme: "dark" });
+  await context.addInitScript(() => { try { localStorage.setItem("vibhavgpt-theme", "dark"); localStorage.setItem("vibhavgpt-theme-chosen", "1"); localStorage.setItem("vibhavgpt-effects", "solid"); } catch { /* none */ } });
   const page = await context.newPage();
   await page.goto(`${fixture.url}/app/chat`, { waitUntil: "domcontentloaded" });
   await page.locator(".composer__add-trigger").click({ timeout: 20000 });
@@ -108,10 +110,13 @@ test("the surfaces use the off-white tokens in the stylesheets, not a literal wh
   assert.match(read("frontend/src/theme/vibhav.css"), /--glass-solid: var\(--color-paper-2\);/);
   assert.doesNotMatch(read("frontend/src/theme/vibhav.css"), /--glass-solid: #ffffff;/);
   assert.match(read("frontend/src/writing-tools.css"), /background: var\(--color-paper-2\);\s*box-shadow: 0 4px 20px/);
-  assert.match(read("frontend/src/menus.css"), /\.ui-menu__switch::after \{[^}]*background: var\(--color-paper-2\)/);
+  // Menu rows draw the shared switch (components/ui/switch.css), whose knob is the off-white too.
+  assert.match(read("frontend/src/components/ui/switch.css"), /\.ui-switch__track::after \{[^}]*background: var\(--color-paper-2\)/);
   assert.match(read("frontend/src/compact.css"), /--ref-chip: color-mix\(in srgb, var\(--color-paper-2\) 72%, transparent\)/);
   assert.doesNotMatch(read("frontend/src/components/ui/orbit-showcase.tsx"), /Hanken Grotesk',var/, "the showcase uses the body face");
-  // The off-white itself is not white.
+  // The light sky's paper is clean white (owner decision, 2026-11-14); the dark sky's raised paper is never white.
   const tokens = read("frontend/src/theme/vibhav.css");
-  assert.match(tokens, /--color-paper-2: #fffaf4;/);
+  const light = tokens.slice(tokens.indexOf(':root[data-theme="light"] {'));
+  assert.match(light.slice(0, light.indexOf("}")), /--color-paper-2: #ffffff;/);
+  assert.match(tokens.slice(0, tokens.indexOf(':root[data-theme="light"] {')), /--color-paper-2: #121826;/);
 });

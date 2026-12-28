@@ -28,14 +28,19 @@ const LIVE = {
   "gpt-6-luna": { prompt: "0.00000005", completion: "0.00000025", input_cache_read: "0.000000005", overrides: [{ min_prompt_tokens: 272000, prompt: "0.0000001", completion: "0.000000375", input_cache_read: "0.00000001" }] },
   "gpt-6.1-terra": { prompt: "0.0000005", completion: "0.0000025", input_cache_read: "0.000000025", overrides: [{ min_prompt_tokens: 272000, prompt: "0.000001", completion: "0.00000375", input_cache_read: "0.00000005" }] },
   // GPT-6.2 Sol at OpenAI's standard tier (the row billed: the reference reads tag "openai", not the Flex row).
-  // GPT-6.2 Sol and Astra at OpenAI's standard row, as the router published them on 2026-11-17 (and OpenAI's model pages state), with
+  // GPT-6.2 Sol and GPT-6.3 Astra at OpenAI's standard row, as the router published them on 2026-11-17 (and OpenAI's model pages state), with
   // their prompt-cache write rates (1.25x input; doubled above 272K prompt tokens).
   "gpt-6.2-sol": { prompt: "0.000002", completion: "0.00001", input_cache_read: "0.0000001", input_cache_write: "0.0000025", overrides: [{ min_prompt_tokens: 272000, prompt: "0.000004", completion: "0.000015", input_cache_read: "0.0000002", input_cache_write: "0.000005" }] },
-  "gpt-6.2-astra": { prompt: "0.000008", completion: "0.00004", input_cache_read: "0.0000004", input_cache_write: "0.00001", overrides: [{ min_prompt_tokens: 272000, prompt: "0.000016", completion: "0.00006", input_cache_read: "0.0000008", input_cache_write: "0.00002" }] },
-  // Gemini 4 at Google AI Studio's standard tier (tag "google-ai-studio", read 2026-11-16; Carbon and Argon at their introductory rate).
-  "gemini-4-hydrogen": { prompt: "0.0000015", completion: "0.0000075", input_cache_read: "0.000000075" },
-  "gemini-4-argon": { prompt: "0.000002", completion: "0.00001", input_cache_read: "0.0000001" },
+  "gpt-6.3-astra": { prompt: "0.000008", completion: "0.00004", input_cache_read: "0.0000004", input_cache_write: "0.00001", overrides: [{ min_prompt_tokens: 272000, prompt: "0.000016", completion: "0.00006", input_cache_read: "0.0000008", input_cache_write: "0.00002" }] },
+  // Gemini 4 at Google AI Studio's standard tier (tag "google-ai-studio", read 2026-11-16; Carbon at its introductory rate). Neon (replaces
+  // Argon) read 2026-12-08. Helium (replaces Hydrogen) read 2026-12-18: the same standard price as Hydrogen.
+  "gemini-helium": { prompt: "0.0000015", completion: "0.0000075", input_cache_read: "0.000000075" },
+  "gemini-4-neon": { prompt: "0.000003", completion: "0.000015", input_cache_read: "0.00000015" },
   "gemini-4-carbon": { prompt: "0.000002", completion: "0.00001", input_cache_read: "0.0000001" },
+  "claude-haiku-5.5": { prompt: "0.000001", completion: "0.000005", input_cache_read: "0.0000001", input_cache_write: "0.00000125" },
+  // Sonnet 5.6 (replaces Sonnet 5.5) on both of its zero-retention hosts, read 2026-12-22: the same price as Sonnet 5.5.
+  "claude-sonnet-5.6": { prompt: "0.000002", completion: "0.00001", input_cache_read: "0.0000001", input_cache_write: "0.0000025" },
+  "claude-opus-5.5": { prompt: "0.000005", completion: "0.000025", input_cache_read: "0.0000005", input_cache_write: "0.00000625" },
 };
 assert.deepEqual(Object.keys(LIVE), THIRD_PARTY_MODELS.map((m) => m.id), "every shipped model is proven");
 
@@ -76,7 +81,7 @@ function listEverything() {
   for (const candidate of MARKETPLACE_CANDIDATES) {
     const evidence = { endpoint: { provider_name: candidate.transport === "direct" ? "OpenAI" : candidate.hosts[0], pricing: LIVE[candidate.id], context_length: 1_048_576, supported_parameters: ["tools"] }, inputModalities: ["image", "text"] };
     if (candidate.transport === "direct") setMarketplaceReferenceForTests(candidate.id, { ok: true, reason: "read", checkedAt: Date.now(), evidence });
-    else resetRoutePolicyStateForTests(marketplaceRoute(candidate.id), { status: "verified", reason: "verified", model: candidate.model, hosts: candidate.hosts.join("|"), checkedAt: Date.now(), evidence: { ...evidence, dataPolicy: { training: false, retainsPrompts: false } }, allowedHosts: [...candidate.hosts], positiveEvidence: false });
+    else resetRoutePolicyStateForTests(marketplaceRoute(candidate.id), { status: "verified", reason: "verified", model: candidate.model, hosts: candidate.hosts.join("|"), checkedAt: Date.now(), evidence: { ...evidence, dataPolicy: { training: false, retainsPrompts: false } }, allowedHosts: [...candidate.hosts], verifiedHosts: [...candidate.hosts], positiveEvidence: false });
   }
 }
 const usageFor = ({ inputTokens = 0, outputTokens = 0, cachedInputTokens = 0, cacheWriteInputTokens = 0 }) => ({ prompt_tokens: inputTokens, completion_tokens: outputTokens, prompt_tokens_details: { cached_tokens: cachedInputTokens, cache_write_tokens: cacheWriteInputTokens } });
@@ -113,7 +118,7 @@ test("every shipped model, every rate: a settled turn's charge is exactly the pr
       proven.push(label);
     }
   }
-  assert.equal(proven.length, 2 * 5 + 4 * 6 + 3 * 5, "49 settlements proven: GLM 5 cases each, GPT-6 6 (with long context), Gemini 4 5 each");
+  assert.equal(proven.length, 2 * 5 + 4 * 6 + 3 * 5 + 3 * 5, "64 settlements proven: GLM 5 cases each, GPT-6 6 (with long context), Gemini 4 5 each, Claude 5.5 5 each");
 });
 
 test("a cost the router reports is used as is, then x 1.10 the same way", () => {

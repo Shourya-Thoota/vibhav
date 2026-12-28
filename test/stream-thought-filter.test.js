@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { verifyRoutesBeforeEachTest } from "./route-verification.js";
 
 // A model's private reasoning, inside the reply text or in its own fields,
 // never reaches the user: not live, not in the saved reply.
@@ -55,6 +56,9 @@ const assertAllSplits = (input, expected) => {
   assert.equal(streamThrough([...input]), expected, "one character at a time");
   assert.equal(stripThoughts(input), expected, "whole reply");
 };
+
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
 
 test("normal text passes through unchanged, with no character dropped", () => {
   const text = "Hello, world. a < b and x<y>z, <3, 5 > 3, <div>ok</div>, <thinker> and <th alone, `code` and <|not a marker.";

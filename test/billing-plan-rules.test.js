@@ -272,7 +272,7 @@ test("Checkout notes are short, plain, and promise nothing the Terms do not", ()
       assert.ok(message.length > 0 && message.length <= 300, `${label} is ${message.length} characters`);
       assert.doesNotMatch(message, /\u2014|\u2013|!/, `${label} has no dashes or exclamation marks`);
       assert.doesNotMatch(message, /refund|uptime|never expire|do not expire|seamless|unlock|elevate|supercharge|leverage|delve|game-changer|journey/i, label);
-      assert.match(message, /VibhavGPT|vibhavgpt\.com/, `${label} names the product`);
+      assert.match(message, /VibhavOS|vibhavgpt\.com/, `${label} names the product`);
     }
   }
 });

@@ -30,7 +30,7 @@ test("Max checkout uses the explicitly configured price when STRIPE_PRICE_ID_MAX
     // A price as Stripe returns it. A configured id is used only when it is the active USD monthly price for this plan (test/checkout-price-guard.test.js).
     prices: { retrieve: async (id) => { retrieved.push(id); return { id, active: true, type: "recurring", currency: "usd", lookup_key: "vibhavgpt_max_monthly", recurring: { interval: "month", interval_count: 1 } }; }, list: async () => ({ data: [] }) },
     checkout: { sessions: { create: async (params) => ({ url: "https://checkout.test/session", params }) } },
-    subscriptions: { list: async () => ({ data: [] }) },
+    subscriptions: { list: async () => ({ data: [] }), search: async () => ({ data: [] }) },
   };
   const executor = { select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }) };
   const url = await createCheckoutSession(
@@ -49,7 +49,7 @@ test("Max annual checkout creates subscription session with annual lookup key", 
       list: async ({ lookup_keys }) => ({ data: [{ id: `price_for_${lookup_keys[0]}`, lookup_key: lookup_keys[0], active: true, type: "recurring", currency: "usd", recurring: { interval: lookup_keys[0].endsWith("yearly") ? "year" : "month", interval_count: 1 } }] }),
     },
     checkout: { sessions: { create: async (params) => { createdSessions.push(params); return { url: "https://checkout.test/annual-max" }; } } },
-    subscriptions: { list: async () => ({ data: [] }) },
+    subscriptions: { list: async () => ({ data: [] }), search: async () => ({ data: [] }) },
   };
   const executor = { select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }) };
   const result = await createCheckoutSession(
@@ -72,18 +72,18 @@ test("webhook and subscription mapping assigns Max tier for annual and monthly s
 test("assistant product knowledge reflects Max annual pricing without internal cost language", () => {
   const maxPlan = PRODUCT_KNOWLEDGE.plans.find((p) => p.id === "max");
   assert.equal(maxPlan.monthly, "$49.99");
-  assert.equal(maxPlan.yearly, "$499.90");
+  assert.equal(maxPlan.yearly, "$499.99");
   assert.doesNotMatch(maxPlan.description, /\$30/);
   assert.doesNotMatch(maxPlan.description, /actual AI cost/i);
 
   const prompt = buildProductKnowledgeSystemPrompt({ maxAvailable: true });
   assert.doesNotMatch(prompt, /null/);
-  assert.match(prompt, /Max: web \$49\.99\/month or \$499\.90\/year/);
+  assert.match(prompt, /Max: web \$49\.99\/month or \$499\.99\/year/);
   assert.doesNotMatch(prompt, /Max is not available to purchase yet\./);
   assert.match(prompt, /Plus: web \$4\.99\/month or \$49\.99\/year/);
 
   const addendum = buildProductKnowledgeAddendum("What does VibhavGPT Max cost compared with Pro?", { maxAvailable: true });
-  assert.match(addendum, /Max: \$49\.99\/month or \$499\.90\/year on the web/);
+  assert.match(addendum, /Max: \$49\.99\/month or \$499\.99\/year on the web/);
   assert.doesNotMatch(addendum, /Max is not available to purchase yet\./);
 });
 

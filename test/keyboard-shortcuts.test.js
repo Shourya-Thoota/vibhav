@@ -67,7 +67,8 @@ test("isTypingTarget and isMacPlatform", () => {
   assert.equal(isMacPlatform({ platform: "MacIntel" }), true);
   assert.equal(isMacPlatform({ platform: "iPhone" }), true);
   assert.equal(isMacPlatform({ platform: "Win32" }), false);
-  assert.equal(isMacPlatform(undefined), false);
+  // No platform information (an explicit empty navigator: undefined would read the host's own, and Node now has one).
+  assert.equal(isMacPlatform({}), false);
 });
 
 test("the help dialog lists every shortcut with its keys, and Esc", () => {

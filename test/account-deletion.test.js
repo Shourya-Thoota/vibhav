@@ -45,6 +45,7 @@ async function seed(client, id, email) {
   await client.query(`INSERT INTO user_profiles (user_id) VALUES ($1)`, [id]);
   await client.query(`INSERT INTO saved_avatars (user_id, name, content_type, width, height, byte_size, sha256, data) VALUES ($1, 'Me', 'image/jpeg', 64, 64, 3, $2, $3)`, [id, `av-${id}`, Buffer.from([1, 2, 3])]);
   await client.query(`INSERT INTO account_preferences (user_id, accent) VALUES ($1, 'pine')`, [id]);
+  await client.query(`INSERT INTO dictation_usage (user_id, day, clips, seconds) VALUES ($1, current_date, 2, 20)`, [id]);
   await client.query(`INSERT INTO account_agreements (user_id, terms_version, privacy_version, accepted_at, age_check, age_checked_at) VALUES ($1, '2026-11-16', '2026-11-16', now(), '16_plus', now())`, [id]);
   await client.query(`INSERT INTO profile_pictures (user_id, byte_size, sha256, data) VALUES ($1, 3, $2, $3)`, [id, `sha-${id}`, Buffer.from([1, 2, 3])]);
   const { rows: [group] } = await client.query(`INSERT INTO conversation_groups (user_id, kind, name) VALUES ($1, 'project', 'Thesis') RETURNING id`, [id]);
@@ -56,6 +57,9 @@ async function seed(client, id, email) {
   const { rows: [folder] } = await client.query(`INSERT INTO image_folders (user_id, name) VALUES ($1, 'Moodboard') RETURNING id`, [id]);
   await client.query(`INSERT INTO voice_live_sessions (user_id, tier, requested_model, actual_model, reserved_seconds) VALUES ($1, 'pro', 'x', 'x', 60)`, [id]);
   const { rows: [usage] } = await client.query(`INSERT INTO usage_events (user_id, model, input_tokens, output_tokens) VALUES ($1, 'nova', 10, 20) RETURNING id`, [id]);
+  // A reply's run and one usage reservation it took (drizzle/0063).
+  const { rows: [run] } = await client.query(`INSERT INTO chat_runs (id, user_id, conversation_id, instance_id) VALUES (gen_random_uuid(), $1, $2, 'test') RETURNING id`, [id, conversation.id]);
+  await client.query(`INSERT INTO chat_run_holds (usage_event_id, run_id, user_id, model) VALUES ($1, $2, $3, 'nova')`, [usage.id, run.id, id]);
   await client.query(`INSERT INTO credit_ledger (user_id, credits, kind, usage_event_id) VALUES ($1, -1, 'usage', $2)`, [id, usage.id]);
   await client.query(`INSERT INTO billing_customers (user_id, customer_id) VALUES ($1, $2)`, [id, `cus_${id}`]);
   await client.query(`INSERT INTO shadow_cost_ledger (user_id, idempotency_key, model_key, operation, status, pricing_version_id, pricing_source) VALUES ($1, $2, 'nova', 'chat_stream', 'measured', 'pricing_snapshot_2026_10', 'configured_provider_rates_v1')`, [id, `shadow-${id}`]);
@@ -65,6 +69,9 @@ async function seed(client, id, email) {
   await client.query(`INSERT INTO connector_account_owners (alias, user_id, toolkit, app, account_id) VALUES ($1, $2, 'gmail', 'gmail', $3)`, [`vgc_${id}`, id, `gmail_${id}`]);
   const { rows: [project] } = await client.query(`INSERT INTO build_projects (user_id, conversation_id, title, kind) VALUES ($1, $2, 'A build', 'web') RETURNING id`, [id, conversation.id]);
   await client.query(`INSERT INTO build_revisions (project_id, user_id, number, kind, entry, files, total_bytes) VALUES ($1, $2, 1, 'web', 'index.html', '[]'::jsonb, 0)`, [project.id, id]);
+  // PayPal (Batch 7): an ended subscription and a completed credit order. Both go with the account.
+  await client.query(`INSERT INTO paypal_subscriptions (id, user_id, price_lookup_key, plan_id, trial, amount_cents, provider_id, status) VALUES (gen_random_uuid(), $1, 'vibhavgpt_plus_monthly', 'P-TEST', false, 499, $2, 'EXPIRED')`, [id, `I-${id.toUpperCase()}`]);
+  await client.query(`INSERT INTO paypal_credit_orders (id, user_id, amount_cents, credits, order_id, capture_id, status) VALUES (gen_random_uuid(), $1, 500, 500, $2, $3, 'COMPLETED')`, [id, `ORDER${id.toUpperCase()}`, `CAPTURE${id.toUpperCase()}`]);
   await client.query(`INSERT INTO marketplace_charges (usage_event_id, user_id, model, provider, raw_cost_micros, upcharge_micros, charged_micros, credits, cost_source) VALUES ($1, $2, 'glm-5.3-flash', 'GLM', 1000, 100, 1100, '0.022', 'provider-reported')`, [usage.id, id]);
   await client.query(`INSERT INTO chat_capacity_leases (id, tier, user_id, state, instance_id, expires_at) VALUES (gen_random_uuid(), 'nova', $1, 'active', 'test', now() + interval '20 seconds')`, [id]);
   const files = [`${id}-notes.pdf`, `${id}-image.png`, `${id}-unsent.txt`];
@@ -82,13 +89,24 @@ async function seed(client, id, email) {
     `INSERT INTO attachments (user_id, original_name, stored_name, mime_type, size_bytes) VALUES ($1, 'unsent.txt', $2, 'text/plain', 10)`,
     [id, files[2]],
   );
+  // The Study library (drizzle/0071): one row in each table that names its owner.
+  const { rows: [subject] } = await client.query(`INSERT INTO study_subjects (user_id, name) VALUES ($1, 'Biology') RETURNING id`, [id]);
+  const { rows: [set] } = await client.query(`INSERT INTO study_sets (user_id, subject_id, kind, title, conversation_id) VALUES ($1, $2, 'flashcards', 'Cells', $3) RETURNING id`, [id, subject.id, conversation.id]);
+  const { rows: [entry] } = await client.query(`INSERT INTO study_entries (set_id, position, kind, content) VALUES ($1, 0, 'card', '{"prompt":"Q","answer":"A"}') RETURNING id`, [set.id]);
+  await client.query(`INSERT INTO study_progress (user_id, entry_id, step, due_on, answered_on, last_correct) VALUES ($1, $2, 1, '2027-01-02', '2027-01-01', true)`, [id, entry.id]);
+  await client.query(`INSERT INTO study_answers (user_id, entry_id, client_event_id, mode, correct, answered_on) VALUES ($1, $2, gen_random_uuid(), 'recall', true, '2027-01-01')`, [id, entry.id]);
+  await client.query(`INSERT INTO study_materials (attachment_id, user_id, subject_id) SELECT id, user_id, $2 FROM attachments WHERE user_id = $1 AND original_name = 'notes.pdf'`, [id, subject.id]);
+  await client.query(`INSERT INTO study_profiles (user_id, profile) VALUES ($1, '{"v":1,"enabled":true}')`, [id]);
   return files;
 }
 
 const OWNED = [
-  "user_profiles", "profile_pictures", "account_preferences", "account_agreements", "saved_avatars", "conversations", "conversation_groups", "memory_facts", "image_folders", "voice_live_sessions",
+  "user_profiles", "profile_pictures", "account_preferences", "account_agreements", "dictation_usage", "saved_avatars", "conversations", "conversation_groups", "memory_facts", "image_folders", "voice_live_sessions",
   "attachments", "usage_events", "credit_ledger", "billing_customers", "shadow_cost_ledger",
   "user_connectors", "pending_tool_actions", "user_skills", "chat_capacity_leases", "marketplace_charges", "connector_account_owners", "build_projects", "build_revisions",
+  "paypal_subscriptions", "paypal_credit_orders",
+  "chat_runs", "chat_run_holds",
+  "study_subjects", "study_sets", "study_progress", "study_answers", "study_materials", "study_profiles",
 ];
 
 async function count(client, table, where, value) {
@@ -167,9 +185,20 @@ test("every table that holds a user id is covered by deletion", async (t) => {
   t.after(() => client.close());
   await applyMigrations(client);
   const { rows } = await client.query(
-    `SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'user_id' ORDER BY table_name`,
+    `SELECT c.table_name FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+     WHERE c.table_schema = 'public' AND c.column_name = 'user_id' AND t.table_type = 'BASE TABLE' ORDER BY c.table_name`,
   );
   assert.deepEqual(rows.map((row) => row.table_name), [...OWNED, "subscriptions"].sort());
+  // A view stores nothing: it shows rows of the tables it reads. Every view with a user id must read only tables deletion already clears,
+  // so deleting the account empties the view too (usage_credit_balances, drizzle/0056, reads credit_ledger).
+  const views = await client.query(
+    `SELECT v.table_name, u.table_name AS reads FROM information_schema.views v
+     JOIN information_schema.columns c ON c.table_schema = v.table_schema AND c.table_name = v.table_name AND c.column_name = 'user_id'
+     JOIN information_schema.view_table_usage u ON u.view_schema = v.table_schema AND u.view_name = v.table_name
+     WHERE v.table_schema = 'public' ORDER BY v.table_name, u.table_name`,
+  );
+  assert.deepEqual(views.rows.map((row) => [row.table_name, row.reads]), [["usage_credit_balances", "credit_ledger"]]);
+  for (const { reads } of views.rows) assert.ok(OWNED.includes(reads), `${reads} is cleared by deletion`);
 });
 
 // Deletion is refused, and nothing deleted, while a plan could still renew or

@@ -6,6 +6,7 @@ import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { verifyRoutesBeforeEachTest } from "./route-verification.js";
 
 process.env.DATABASE_URL ||= "postgresql://unused:unused@127.0.0.1:9/unused";
 process.env.BETTER_AUTH_SECRET ||= "test-only-auth-secret-not-used-for-anything-real";
@@ -42,7 +43,7 @@ config.providerKeys.primaryFree = "fixture-primary-key";
 config.providerKeys.paid = "fixture-paid-key";
 config.providerKeys.direct = "fixture-direct-key";
 config.providerBaseUrls.primaryFree = "https://primary.test/v1";
-config.providerBaseUrls.paid = "https://paid.test/v1";
+config.providerBaseUrls.paid = "https://openrouter.ai/api/v1";
 config.providerBaseUrls.direct = "https://direct.test/v1";
 config.chatModels.lumen = "fixture-lumen";
 config.chatModels.nova = "fixture-nova";
@@ -131,6 +132,9 @@ async function freshFreeUser() {
 }
 const json = (body) => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const patch = (body) => ({ method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
 
 test("Free: Lumen can be saved as the fixed default and as the last-used model", async (t) => {
   const base = await startServer(t);

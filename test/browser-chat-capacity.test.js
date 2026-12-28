@@ -2,7 +2,7 @@
  * Real-browser check of the waiting state (PR 4, src/chat/capacity.js).
  *
  * The built frontend runs in a real browser against an in-process server that mounts the REAL chat router over a real Postgres
- * (PGlite) with the capacity layer on. "Another replica's reply" holding Nova's only slot is a lease row written into the shared
+ * (PGlite) with the capacity layer on. "Another replica's reply" holding Lumen's only slot is a lease row written into the shared
  * table. Doubles: the session and the model upstream. No network, no real account, no live model.
  *
  * Needs a built frontend (npm run build --prefix frontend) and a system browser. Run with: npm run test:browser
@@ -67,9 +67,17 @@ const { config } = await import("../src/config.js");
 config.moderationApiKey = "";
 config.providerKeys.primaryFree = "";
 config.providerKeys.paid = "fixture-key";
-config.chatModels.nova = "fixture-nova-upstream-id";
+// Lumen (the tier included with Free since Nova was retired) answers on its paid zero-retention route here.
+config.providerBaseUrls.paid = "https://openrouter.ai/api/v1";
+config.lumenChatRoute = "paid-zdr";
+config.lumenPaidZdrProviders = ["fixture-host"];
+config.chatModels.lumenFallback1 = "fixture-lumen-upstream-id";
 Object.assign(config.chatCapacity, { enabled: true, global: 0, perUser: 0, perGroup: 0, maxQueuedPerTier: 40, maxQueuedPerUser: 2, maxWaitMs: 30_000 });
-Object.assign(config.chatCapacity.tiers, { lumen: 0, nova: 1, nebula: 0, vesper: 0, study: 0 });
+Object.assign(config.chatCapacity.tiers, { lumen: 1, nova: 0, nebula: 0, vesper: 0, study: 0 });
+// The route is strict-gated on its live host policy; the fixture host is recorded as verified (training off, no retention).
+const { resetRoutePolicyStateForTests } = await import("../src/chat/route-policy-guard.js");
+resetRoutePolicyStateForTests("lumen", { status: "verified", reason: "verified", model: config.lumenPaidZdrModel, hosts: "fixture-host", checkedAt: Date.now(),
+  evidence: null, allowedHosts: ["fixture-host"], verifiedHosts: ["fixture-host"], positiveEvidence: false });
 const { chatRouter } = await import("../src/chat/router.js");
 const { default: express } = await import("express");
 
@@ -87,6 +95,9 @@ globalThis.fetch = async (url, init) => {
   const href = String(url);
   if (href.startsWith(config.providerBaseUrls.paid)) {
     if (href.includes("/generation")) return new Response("{}", { status: 404 });
+    // The content-safety check runs before any reply; only a request for the tier's own model is the reply being sent.
+    const body = JSON.parse(init?.body || "{}");
+    if (body.model !== config.lumenPaidZdrModel) return answer(ANSWER);
     upstreamCalls += 1;
     return answer(ANSWER);
   }
@@ -101,7 +112,7 @@ const app = express();
 app.use(express.json());
 app.use((req, _res, next) => { req.authSession = { user: { id: USER_ID } }; next(); });
 app.get("/api/me", (_req, res) => res.json({ user: { id: USER_ID, name: "Tester", email: "tester@example.com", surveyCompleted: true } }));
-app.get("/api/usage", (_req, res) => res.json({ monthly: { lumen: 100, nova: 100, nebula: 100, vesper: 100, study: 100 }, tier: "pro", plan: "pro" }));
+app.get("/api/usage", (_req, res) => res.json({ monthly: { lumen: 100, nebula: 100, vesper: 100, study: 100 }, tier: "pro", plan: "pro" }));
 app.get("/api/profile/preferences", (_req, res) => res.json({ theme: "dark", thinkingEffort: "low", productMode: "chat" }));
 app.patch("/api/profile/preferences", (_req, res) => res.json({ ok: true }));
 app.get("/api/uploads/limits", (_req, res) => res.json({ maxSizeBytes: 10485760, allowedMimeTypes: ["image/png", "image/jpeg"] }));
@@ -138,29 +149,29 @@ test.beforeEach(async () => {
 });
 
 const leases = async () => (await client.query("SELECT user_id, state FROM chat_capacity_leases ORDER BY enqueued_at")).rows;
-const otherReplicaHoldsNova = () => client.query("INSERT INTO chat_capacity_leases (id, tier, user_id, state, instance_id, accepted_at, expires_at) VALUES (gen_random_uuid(), 'nova', 'someone-else', 'active', 'other-replica', now(), now() + interval '120 seconds')");
-const WAITING = /Nova is in high demand\. Waiting for a free slot\.\.\. \((\d+) s\)/;
+const otherReplicaHoldsLumen = () => client.query("INSERT INTO chat_capacity_leases (id, tier, user_id, state, instance_id, accepted_at, expires_at) VALUES (gen_random_uuid(), 'lumen', 'someone-else', 'active', 'other-replica', now(), now() + interval '120 seconds')");
+const WAITING = /Lumen is in high demand\. Waiting for a free slot\.\.\. \((\d+) s\)/;
 
-async function openNovaChat() {
-  const created = await client.query("INSERT INTO conversations (user_id, title, model) VALUES ($1, 'Capacity', 'nova') RETURNING id", [USER_ID]);
+async function openLumenChat() {
+  const created = await client.query("INSERT INTO conversations (user_id, title, model) VALUES ($1, 'Capacity', 'lumen') RETURNING id", [USER_ID]);
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(String(error.message || error)));
   await page.goto(`${baseUrl}/?conversation=${created.rows[0].id}`);
   await page.waitForSelector(".composer__input", { timeout: 15_000 });
-  assert.ok((await page.locator(".composer__model .ui-select__trigger").textContent()).includes("Nova"));
+  assert.ok((await page.locator(".model-trigger").textContent()).includes("Lumen"));
   return { page, context, pageErrors };
 }
 const bodyText = (page) => page.evaluate(() => document.body.textContent);
 
 test("waiting state: an honest live label with a real wait counter; typing still works; the reply arrives when a slot frees", async () => {
-  await otherReplicaHoldsNova();
-  const { page, context, pageErrors } = await openNovaChat();
+  await otherReplicaHoldsLumen();
+  const { page, context, pageErrors } = await openLumenChat();
   await page.locator(".composer__input").fill("hello while it is busy");
   await page.locator(".composer__send").click();
   await page.waitForFunction((source) => new RegExp(source).test(document.body.textContent), WAITING.source, { timeout: 10_000 });
-  assert.equal(await page.locator(".chat__cancel-wait").isVisible(), true, "a Cancel control is offered while waiting");
+  assert.equal(await page.locator(".composer__send--stop").isVisible(), true, "a Cancel control is offered while waiting");
   // The counter is the real wait: it moves on.
   const firstSeconds = Number((await bodyText(page)).match(WAITING)[1]);
   await page.waitForFunction(([source, from]) => Number(document.body.textContent.match(new RegExp(source))?.[1] ?? -1) >= from + 2, [WAITING.source, firstSeconds], { timeout: 10_000 });
@@ -175,8 +186,9 @@ test("waiting state: an honest live label with a real wait counter; typing still
   await page.waitForFunction((text) => [...document.querySelectorAll(".turn")].at(-1)?.textContent.includes(text), ANSWER, { timeout: 15_000 });
   const text = await bodyText(page);
   assert.doesNotMatch(text, WAITING, "the waiting label is gone");
-  assert.equal(await page.locator(".chat__cancel-wait").count(), 0);
-  assert.doesNotMatch(text, /fixture-nova-upstream-id|provider/i, "no model id or provider wording");
+  await page.locator(".composer__send--stop").waitFor({ state: "detached", timeout: 5_000 });
+  assert.equal(await page.locator(".composer__send--stop").count(), 0, "the stop control is gone once the reply is done");
+  assert.doesNotMatch(text, /fixture-lumen-upstream-id|provider/i, "no model id or provider wording");
   assert.deepEqual(pageErrors, []);
   for (let i = 0; i < 20 && (await leases()).length; i += 1) await page.waitForTimeout(50);
   assert.deepEqual(await leases(), []);
@@ -184,12 +196,12 @@ test("waiting state: an honest live label with a real wait counter; typing still
 });
 
 test("cancel while waiting: the message goes back to the composer, no error, nothing sent, no place kept in line", async () => {
-  await otherReplicaHoldsNova();
-  const { page, context, pageErrors } = await openNovaChat();
+  await otherReplicaHoldsLumen();
+  const { page, context, pageErrors } = await openLumenChat();
   await page.locator(".composer__input").fill("cancel me please");
   await page.locator(".composer__send").click();
-  await page.waitForSelector(".chat__cancel-wait", { timeout: 10_000 });
-  await page.locator(".chat__cancel-wait").click();
+  await page.waitForSelector(".composer__send--stop", { timeout: 10_000 });
+  await page.locator(".composer__send--stop").click();
   await page.waitForFunction(() => document.querySelector(".composer__input")?.value === "cancel me please", null, { timeout: 5_000 });
   for (let i = 0; i < 40 && (await leases()).length > 1; i += 1) await page.waitForTimeout(50);
   assert.deepEqual((await leases()).map((l) => l.user_id), ["someone-else"], "the cancelled reply left the line");
@@ -200,23 +212,23 @@ test("cancel while waiting: the message goes back to the composer, no error, not
   await page.locator(".composer__input").fill("cancel me please, edited");
   await page.locator(".composer__send").click();
   await page.waitForFunction((source) => new RegExp(source).test(document.body.textContent), WAITING.source, { timeout: 10_000 });
-  await page.locator(".chat__cancel-wait").click();
+  await page.locator(".composer__send--stop").click();
   assert.deepEqual(pageErrors, []);
   await context.close();
 });
 
 test("saturation: the high-demand message by tier name, with Retry; nothing is invented and nothing was sent", async () => {
-  await otherReplicaHoldsNova();
+  await otherReplicaHoldsLumen();
   config.chatCapacity.maxQueuedPerTier = 0;
-  const { page, context, pageErrors } = await openNovaChat();
+  const { page, context, pageErrors } = await openLumenChat();
   await page.locator(".composer__input").fill("hello at the busiest moment");
   await page.locator(".composer__send").click();
   const banner = page.locator(".chat-banner");
   await banner.waitFor({ timeout: 10_000 });
-  assert.match(await banner.textContent(), /Nova is in high demand right now, so this reply didn't start and nothing was used\. Please try again in a minute\./);
+  assert.match(await banner.textContent(), /Lumen is in high demand right now, so this reply didn't start and nothing was used\. Please try again in a minute\./);
   assert.equal(await banner.getByRole("button", { name: /Retry/ }).count(), 1, "Retry is offered");
   assert.equal(upstreamCalls, 0);
-  assert.doesNotMatch(await bodyText(page), /fixture-nova-upstream-id|provider/i);
+  assert.doesNotMatch(await bodyText(page), /fixture-lumen-upstream-id|provider/i);
   // Room again: Retry goes through.
   config.chatCapacity.maxQueuedPerTier = 40;
   await client.exec("DELETE FROM chat_capacity_leases");

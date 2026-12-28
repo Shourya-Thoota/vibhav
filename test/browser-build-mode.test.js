@@ -34,7 +34,7 @@ test("Chat | Image | Build: Build is the Tecton coding workspace, gated to Pro a
   await page.waitForFunction(() => location.pathname === "/app/build");
   await page.locator(".opening__title", { hasText: "What are we building?" }).waitFor();
   const lede = await page.locator(".opening__lede").innerText();
-  assert.match(lede, /coding model for prototypes, powered by VibhavGPT Tecton/);
+  assert.match(lede, /coding model for prototypes, powered by VibhavOS Tecton/);
   const gate = page.locator(".build-gate");
   assert.match(await gate.innerText(), /Build is included with Pro and Max/);
   assert.equal(await gate.getByRole("button", { name: "See plans" }).count(), 1);
@@ -42,7 +42,7 @@ test("Chat | Image | Build: Build is the Tecton coding workspace, gated to Pro a
   assert.doesNotMatch(await page.locator("body").innerText(), /qwen|cloudflare|openrouter/i, "no vendor name on screen");
   await page.locator("textarea").first().fill("Build me a timer page");
   await page.keyboard.press("Enter");
-  await page.getByText("Build with VibhavGPT Tecton is available on Pro or Max.").waitFor();
+  await page.getByText("Build with VibhavOS Tecton is available on Pro or Max.").waitFor();
   assert.deepEqual(sent, [], "nothing was sent");
   const box = await page.locator(".mode-tabs--notch").first().boundingBox();
   assert.ok(Math.abs(box.width - 270) < 4, `three 90px segments (${Math.round(box.width)}px)`);

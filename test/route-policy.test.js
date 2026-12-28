@@ -68,6 +68,18 @@ test("a host-name mismatch or an unreadable page is 'could not tell', never evid
   assert.equal(Boolean(unreadable.positiveEvidence), false);
 });
 
+test("strict moderation route requires affirmative no-retention and no safety-retention evidence", () => {
+  const model = "openai/gpt-oss-safeguard-20b";
+  const zeroRetention = guard.evaluateRoutePolicy({ ...documents(model, [host("Amazon Bedrock", "amazon-bedrock/us-east-2", policy())]), model, mode: "pinned", hosts: ["amazon-bedrock/us-east-2"], requireZeroRetention: true });
+  assert.equal(zeroRetention.ok, true);
+  const missingEvidence = guard.evaluateRoutePolicy({ ...documents(model, [host("Amazon Bedrock", "amazon-bedrock/us-east-2", { training: false, retainsPrompts: false, canPublish: false })]), model, mode: "pinned", hosts: ["amazon-bedrock/us-east-2"], requireZeroRetention: true });
+  assert.equal(missingEvidence.ok, false, "unstated safety-retention policy fails closed");
+  assert.equal(missingEvidence.reason, "retention-not-zero");
+  const safetyRetention = guard.evaluateRoutePolicy({ ...documents(model, [host("Amazon Bedrock", "amazon-bedrock/us-east-2", policy({ safetyRetention: true }))]), model, mode: "pinned", hosts: ["amazon-bedrock/us-east-2"], requireZeroRetention: true });
+  assert.equal(safetyRetention.ok, false);
+  assert.equal(safetyRetention.reason, "retention-not-zero");
+});
+
 test("deny (Vulcan): a host that retains prompts does not count, matching what deny allows; one non-retaining, non-training host passes", () => {
   const model = "fixture/vesper-model";
   const retaining = guard.evaluateRoutePolicy({ ...documents(model, [host("Host R", "host-r", policy({ retainsPrompts: true, retentionDays: 30 }))]), model, mode: "deny" });
@@ -105,9 +117,10 @@ test("gates: an 'evidence' route closes only on policy evidence; a 'strict' rout
   const flipped = documents("fixture/nova-model", [host("Host A", "host-a", policy({ training: true })), host("Host B", "host-b", policy({ training: true }))]);
   await guard.verifyRoutePolicy({ route: "nova", model: "fixture/nova-model", mode: "pinned", hosts: ["host-a", "host-b"], fetchImpl: fetchFor(flipped), log: quiet });
   assert.equal(inventory.routeAllowed("nova"), false);
-  // The auto classifier (a free model, unpinned) is strict: closed until verified, and its current model has no endpoints at all.
+  // The auto classifier is strict (pinned to zero-retention hosts): closed until verified, and closed when its model has no endpoints.
   assert.equal(inventory.routeAllowed("auto-classifier"), false);
-  await guard.verifyRoutePolicy({ route: "auto-classifier", model: inventory.AUTO_CLASSIFIER_MODEL, mode: "unpinned", fetchImpl: fetchFor({ endpointsJson: { data: { endpoints: [] } }, providersHtml: "" }), log: quiet });
+  const classifierRoute = inventory.guardedRoutes().find((r) => r.route === "auto-classifier");
+  await guard.verifyRoutePolicy({ ...classifierRoute, fetchImpl: fetchFor({ endpointsJson: { data: { endpoints: [] } }, providersHtml: "" }), log: quiet });
   assert.equal(inventory.routeAllowed("auto-classifier"), false);
 });
 

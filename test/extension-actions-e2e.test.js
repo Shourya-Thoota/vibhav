@@ -40,7 +40,7 @@ const { TOOL_SLUG_MAP } = await import("../src/connectors/composio-adapter.js");
 const ACCOUNT = "googledocs_test-account";
 const executions = () => received.filter((r) => r.tool === "COMPOSIO_MULTI_EXECUTE_TOOL");
 const reset = () => { received.length = 0; gateway.delayMs = 0; };
-const created = () => ({ successful: true, data: { results: [{ tool_slug: "GOOGLEDOCS_CREATE_DOCUMENT", response: { successful: true, data: { id: "doc_123", title: "Roadmap" } } }] }, log_id: "log_ok" });
+const created = () => ({ successful: true, data: { results: [{ tool_slug: TOOL_SLUG_MAP.google_docs_create_document, response: { successful: true, data: { id: "doc_123", title: "Roadmap" } } }] }, log_id: "log_ok" });
 
 async function userWithDocs(email) {
   const fixture = await createIsolatedAuthFixture({ email });

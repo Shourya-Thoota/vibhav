@@ -4,10 +4,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { declarations } from "./support/css-rules.js";
 
-// The corrected sidebar: the previous structure (Chat/Memory/Plan, then a Resources
-// section, then the history in its previous order), three links instead of five, no
-// group at the bottom, and the accessibility and scrolling fixes kept.
+// The sidebar since the redesign of 2026-12-12: one column for every workspace (head, New chat, the main navigation of
+// Chat, Study, Images, Build, Extensions and Sources, then Projects and the history, then the account footer). Library,
+// Memory, Apps and the store moved into the account menu. No group at the bottom, and the accessibility and scrolling
+// fixes kept.
 //
 // Two kinds of check, labelled: rendered markup (the real Sidebar through
 // react-dom/server) and CSS or source text. WHAT THIS DOES NOT PROVE: nothing here
@@ -57,18 +59,23 @@ const rule = (css, selector) => {
 // --- Order (rendered markup) --------------------------------------------------
 
 test("rendered: the history renders Projects, then the main list", () => {
-  for (const [variant, last] of [["chat", "Your chats"], ["study", "Study sessions"]]) {
+  for (const [variant, last] of [["chat", "Recent"], ["study", "Recent"]]) {
     const html = render({ variant });
-    const heads = [...html.matchAll(/<div class="library__head"><span>([^<]*)<\/span>/g)].map((match) => match[1]);
+    const heads = [...html.matchAll(/<h2 class="sb-section__title">([^<]*)<\/h2>/g)].map((match) => match[1]);
     assert.deepEqual(heads, ["Projects", last], `${variant}: section order`);
   }
 });
 
-test("rendered: the chat column is head, New chat, Chat/Memory/Plan, Resources, history, foot", () => {
-  const html = render({ variant: "chat" });
-  const at = (needle) => { const index = html.indexOf(needle); assert.ok(index >= 0, `${needle} is present`); return index; };
-  const order = [at('class="sidebar__head"'), at('class="sidebar__new"'), at('href="/app/memory"'), at('aria-label="Resources"'), at('class="conversation-history'), at('class="sidebar__foot"')];
-  assert.deepEqual([...order].sort((a, b) => a - b), order, "in the previous order, with Resources above the history");
+test("rendered: every column is head, the main navigation (New chat first), history, foot", () => {
+  for (const variant of ["chat", "study", "image"]) {
+    const html = render({ variant });
+    const at = (needle) => { const index = html.indexOf(needle); assert.ok(index >= 0, `${variant}: ${needle} is present`); return index; };
+    const order = [at('class="sidebar__head'), at('aria-label="Main"'), at('sb-row--new'), at('href="/app/extensions"'), at('href="/sources"'), at('class="conversation-history'), at('class="sidebar__foot')];
+    assert.deepEqual([...order].sort((a, b) => a - b), order, `${variant}: the navigation precedes the history, and the footer closes the column`);
+    const nav = /<nav[^>]*aria-label="Main"[^>]*>([\s\S]*?)<\/nav>/.exec(html)[1];
+    const labels = [...nav.matchAll(/<span class="sb-row__label">([^<]*)<\/span>/g)].map((match) => match[1]);
+    assert.deepEqual(labels.slice(1), ["Chat", "Study", "Images", "Build", "Extensions", "Sources"], `${variant}: the same destinations in every workspace`);
+  }
 });
 
 test("rendered: Image keeps its simple session list, with no Projects or Folders", () => {
@@ -102,9 +109,10 @@ test("source: the library's order, grouping, saved state and actions are the cod
     "if (activeId === conversation.id) onNew();",
     "const startRename =", "const startMove =", "async function removeProject(",
   ]) assert.ok(source.includes(piece), piece);
-  assert.equal(source.split("{chatRows(unfiled)}").length - 1, 1, "the main list is still rendered once, from the same array");
+  // Batch 3B #31: the main list is grouped by day, still rendered once and from the same array.
+  assert.equal(source.split("{datedRows(unfiled)}").length - 1, 1, "the main list is still rendered once, from the same array");
   const render_ = source.slice(source.indexOf('<section className="conversation-history library"'));
-  const order = ["<span>Projects</span>", "{heading}</span>"].map((needle) => render_.indexOf(needle));
+  const order = ['<h2 className="sb-section__title">Projects</h2>', "{heading}</h2>"].map((needle) => render_.indexOf(needle));
   assert.ok(order.every((index) => index > 0) && order[0] < order[1], "Projects, then the main list");
 });
 
@@ -112,7 +120,7 @@ test("source: the library's order, grouping, saved state and actions are the cod
 
 test("rendered: in the rail every control has an explicit name and the same tooltip text, with no native title", () => {
   const chat = render({ variant: "chat", rail: true });
-  for (const name of ["New chat", "Chat", "Memory", "Plan", "Apps", "Sources", "Merch Store", "Account menu, Ada Learner"]) {
+  for (const name of ["New chat", "Chat", "Study", "Images", "Build", "Extensions", "Sources", "Account menu, Ada Learner"]) {
     assert.ok(chat.includes(`aria-label="${name}" data-rail-label="${name}"`), `${name}: named and tooltipped`);
   }
   assert.equal(chat.includes('title="New chat"'), false, "no native title doubling the tooltip");
@@ -129,7 +137,8 @@ test("rendered: in the rail every control has an explicit name and the same tool
 
 test("rendered: expanded, those controls keep their visible text and gain no extra names; there is no tooltip", () => {
   const html = render({ variant: "chat", rail: false });
-  assert.ok(html.includes('title="New chat"'));
+  assert.match(html, /<span class="sb-row__label">New chat<\/span>/, "the visible text is the name");
+  assert.equal(html.includes('aria-label="New chat"'), false);
   assert.equal(html.includes("data-rail-label"), false);
   assert.equal(html.includes("sidebar__tip"), false);
   assert.equal(html.includes('aria-label="Account menu'), false);
@@ -169,24 +178,25 @@ test("css: the desktop section gap is 14px, the drawer keeps 22px, and a short w
 });
 
 test("css: the history may shrink, so the column never overflows at a normal height; the old 160px floor stays gone", () => {
-  const history = rule(styles, ".conversation-history");
-  assert.match(history, /flex: 1 1 0%;[\s\S]*min-height: 0;/);
-  assert.doesNotMatch(history, /min-height: \d+px/);
-  const block = styles.slice(styles.indexOf("@media (max-width: 760px), (max-height: 720px) {"));
-  assert.match(block, /\.sidebar__foot > :first-child \{ margin-top: auto; \}/, "the footer settles at the bottom of a short column, as before");
+  // Declared properties per selector (test/support/css-rules.js), not source text.
+  const history = declarations(styles, ".conversation-history");
+  assert.equal(history.flex, "1 1 0%");
+  assert.equal(history["min-height"], "0", "no pixel floor");
+  const foot = declarations(styles, ".sidebar__foot", { media: "(max-width: 760px), (max-height: 720px)" });
+  assert.equal(foot["margin-top"], "auto", "the footer settles at the bottom of a short column, as before");
 });
 
-test("rendered: the free plan shows as one quiet row, tier and plans link, with no card, no marketing copy and the same billing action", () => {
+test("rendered: the account footer names the plan once, with no card or marketing copy, and billing stays one step away", () => {
+  // Since the redesign of 2026-12-12 the footer is avatar, name and plan, a settings button and the account menu (the brief's
+  // Stage 2). The free plan's "See plans" row became the menu's first-class "Upgrade plan" item, which goes to billing as before.
   const html = render({ variant: "chat" });
-  assert.match(html, /<div class="plan-nudge"><span class="plan-nudge__tier">Free plan<\/span><button type="button" class="plan-nudge__action">See plans<\/button><\/div>/);
-  for (const gone of ["plan-nudge__copy", "Get higher token", "You&#x27;re on Free", "You're on Free", "btn btn--secondary", "<strong>You"]) assert.equal(html.includes(gone), false, `no ${gone}`);
-  assert.equal(html.split("See plans").length - 1, 1, "one plans link, not two");
+  assert.match(html, /<strong>Ada Learner<\/strong><small>Free plan<\/small>/, "a Free account's button names its plan");
+  assert.equal(html.split("Free plan").length - 1, 1, "Free plan is said once");
+  for (const gone of ["plan-nudge", "plan-nudge__copy", "Get higher token", "You&#x27;re on Free", "You're on Free", "btn btn--secondary", "<strong>You"]) assert.equal(html.includes(gone), false, `no ${gone}`);
+  assert.match(render({ variant: "chat", tierKey: "plus", tierLabel: "Plus" }), /<small>Plus plan<\/small>/, "a paid account's button names its plan");
+  assert.equal(render({ variant: "chat", rail: true }).includes("Free plan"), false, "the collapsed rail shows only the avatar");
   const source = read("frontend/src/components/Sidebar.jsx");
-  assert.match(source, /<button type="button" className="plan-nudge__action" onClick=\{\(\) => go\("billing"\)\}>See plans<\/button>/, "it still goes to billing, through the same call");
-  assert.match(source, /\{!rail && tierKey === "free" && \(/, "free accounts only, never in the rail");
-  assert.equal(render({ variant: "chat", tierKey: "plus", tierLabel: "Plus" }).includes("plan-nudge"), false, "paid plans never had it");
-  assert.equal(render({ variant: "chat", rail: true }).includes("plan-nudge"), false, "nor does the collapsed rail");
-  assert.match(html, /<small>Free plan<\/small>/, "the account button keeps its own tier line, separate from the row");
+  assert.match(source, /href="\/app\/billing" target="_self" onSelect=\{\(event\) => navigate\(event, "billing"\)\}>\{tierKey === "free" \? "Upgrade plan" : "Plan and billing"\}/, "billing, through the same go() call, named for the plan");
 });
 
 test("css: the free-plan row has no card, no copy and no old styling anywhere; a pointer gets 36px, a phone or touch screen 44px", () => {
@@ -228,7 +238,7 @@ test("css: history spacing is tightened without reordering, hiding or shrinking 
   assert.match(rule(styles, ".conversation-item"), /min-height: 44px;/, "chat rows keep their 44px height");
   assert.match(rule(planetary, ".sidebar"), /gap: 14px;/, "the 14px section gap is unchanged");
   const source = read("frontend/src/components/ConversationLibrary.jsx");
-  const order = ["<span>Projects</span>", "{heading}</span>"].map((needle) => source.indexOf(needle));
+  const order = ['<h2 className="sb-section__title">Projects</h2>', "{heading}</h2>"].map((needle) => source.indexOf(needle));
   assert.ok(order[0] > 0 && order[0] < order[1], "Projects, then the main list");
   assert.doesNotMatch(source, /<span>Folders<\/span>/);
   assert.doesNotMatch(source, /setOpenIds\(new Set\(\)\)|defaultOpen|autoCollapse/, "no auto-collapse of the user's groups");

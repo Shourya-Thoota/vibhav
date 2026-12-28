@@ -116,7 +116,7 @@ export function authorizeImageGeneration(plan = "free", currentMonthUsed = 0, { 
       feature: "Monthly image generation quota",
       limit: planQuota.quotaPerMonth,
       // Says which allowance ran out, that purchased credits cannot add images, and where the date is (Usage shows it from the plan's own period).
-      publicMessage: `You've used all ${planQuota.quotaPerMonth} images included with your plan for this period. Image & document credits can't buy extra images. Your allowance renews on the date shown in Usage.`,
+      publicMessage: `You've used all ${planQuota.quotaPerMonth} images included with your plan for this period. Usage credits can't buy extra images. Your allowance renews on the date shown in Usage.`,
       code: "image_quota_exhausted",
     });
     error.status = 429;

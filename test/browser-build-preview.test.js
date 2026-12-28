@@ -70,7 +70,8 @@ let server;
 let base;
 before(async () => {
   if (skip) return;
-  browser = await chromium.launch({ headless: true, executablePath });
+  // Software WebGL, as in the other WebGL suites: a headless Chrome with no GPU (CI runners) turns WebGL off without these.
+  browser = await chromium.launch({ headless: true, executablePath, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const fixture = serve({ signedIn: true });
   const delegate = fixture.listeners("request")[0];
   const json = (res, status, body) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };

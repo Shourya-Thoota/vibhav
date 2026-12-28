@@ -1,4 +1,4 @@
-// GPT-6.2 Sol and Astra replace GPT-6.1 Sol and GPT-6 Astra (owner request, 2026-11-17). Mocked throughout: no request leaves the process.
+// GPT-6.2 Sol and GPT-6.3 Astra replace GPT-6.1 Sol and GPT-6 Astra (owner request, 2026-11-17). Mocked throughout: no request leaves the process.
 // Routing, all three thinking levels, saved selections, streaming, tool calls and billing, each checked on the request actually built.
 process.env.DATABASE_URL ||= "postgresql://unused:unused@127.0.0.1:9/unused";
 process.env.BETTER_AUTH_SECRET ||= "test-only-auth-secret-not-used-for-anything-real";
@@ -15,11 +15,11 @@ const { resolveExecutableModelKey } = await import("../src/chat/model-keys.js");
 const { normalizedProviderUsage } = await import("../src/usage/service.js");
 const { CHAT_TOOLS } = await import("../src/chat/tool-calls.js");
 
-const MODELS = { "gpt-6.2-sol": "GPT-6.2 Sol", "gpt-6.2-astra": "GPT-6.2 Astra" };
+const MODELS = { "gpt-6.2-sol": "GPT-6.2 Sol", "gpt-6.3-astra": "GPT-6.3 Astra" };
 // OpenAI's standard rows as the router published them on 2026-11-17 (the same rates as OpenAI's model pages).
 const PRICING = {
   "gpt-6.2-sol": { prompt: "0.000002", completion: "0.00001", input_cache_read: "0.0000001", input_cache_write: "0.0000025", overrides: [{ min_prompt_tokens: 272000, prompt: "0.000004", completion: "0.000015", input_cache_read: "0.0000002", input_cache_write: "0.000005" }] },
-  "gpt-6.2-astra": { prompt: "0.000008", completion: "0.00004", input_cache_read: "0.0000004", input_cache_write: "0.00001", overrides: [{ min_prompt_tokens: 272000, prompt: "0.000016", completion: "0.00006", input_cache_read: "0.0000008", input_cache_write: "0.00002" }] },
+  "gpt-6.3-astra": { prompt: "0.000008", completion: "0.00004", input_cache_read: "0.0000004", input_cache_write: "0.00001", overrides: [{ min_prompt_tokens: 272000, prompt: "0.000016", completion: "0.00006", input_cache_read: "0.0000008", input_cache_write: "0.00002" }] },
 };
 const BASE = "https://openai-direct.test/v1";
 let saved;
@@ -43,7 +43,7 @@ function capture(responder = () => okResponse()) {
   return { calls, fetchImpl: async (url, init) => { calls.push({ url: String(url), body: JSON.parse(init.body), auth: init.headers?.Authorization ?? init.headers?.authorization }); return responder(); } };
 }
 
-test("routing: each 6.2 model has one route, OpenAI's own Responses API with store: false, under its exact upstream id", async () => {
+test("routing: Sol and Astra each have one route, OpenAI's own Responses API with store: false, under its exact upstream id", async () => {
   for (const [id, name] of Object.entries(MODELS)) {
     const entry = mk.THIRD_PARTY_MODELS.find((m) => m.id === id);
     assert.deepEqual({ name: entry.name, provider: entry.provider, minPlan: entry.minPlan, vision: entry.vision }, { name, provider: "gpt-6", minPlan: "max", vision: true }, `${id}: branded name and the same plan`);
@@ -82,13 +82,14 @@ test("all three thinking levels: what each actually sends (Low low, Medium mediu
       await callModelWithFallback(id, [{ role: "user", content: "Think" }], undefined, { fetchImpl, reasoning: { exact: true, effort: resolved.level } });
       assert.deepEqual(calls[0].body.reasoning, { effort }, `${id} ${unified} sends ${effort}`);
     }
-    assert.deepEqual(mk.resolveMarketplaceThinking(id, "none"), { level: null, valid: false }, `${id}: none is refused before any request`);
+    // 2026-11-21: never refused; "none" is never sent, it becomes the lowest documented level.
+    assert.deepEqual(mk.resolveMarketplaceThinking(id, "none"), { level: "low", valid: true }, `${id}: none is never sent: low is`);
     assert.deepEqual(mk.resolveMarketplaceThinking(id, null), { level: "medium", valid: true }, `${id}: nothing chosen is Medium`);
   }
 });
 
-test("saved selections: GPT-6 Sol, GPT-6.1 Sol and GPT-6 Astra open as their 6.2 successors with a notice; their levels carry; old replies keep their names", () => {
-  for (const [old, now, oldName, newName] of [["gpt-6-sol", "gpt-6.2-sol", "GPT-6 Sol", "GPT-6.2 Sol"], ["gpt-6.1-sol", "gpt-6.2-sol", "GPT-6.1 Sol", "GPT-6.2 Sol"], ["gpt-6-astra", "gpt-6.2-astra", "GPT-6 Astra", "GPT-6.2 Astra"]]) {
+test("saved selections: GPT-6 Sol, GPT-6.1 Sol and GPT-6 Astra open as their current successors with a notice; their levels carry; old replies keep their names", () => {
+  for (const [old, now, oldName, newName] of [["gpt-6-sol", "gpt-6.2-sol", "GPT-6 Sol", "GPT-6.2 Sol"], ["gpt-6.1-sol", "gpt-6.2-sol", "GPT-6.1 Sol", "GPT-6.2 Sol"], ["gpt-6.2-astra", "gpt-6.3-astra", "GPT-6.2 Astra", "GPT-6.3 Astra"], ["gpt-6-astra", "gpt-6.3-astra", "GPT-6 Astra", "GPT-6.3 Astra"]]) {
     assert.equal(mk.currentThirdPartyKey(old), now, old);
     assert.equal(resolveExecutableModelKey(old).modelKey, now, `${old}: an old client's request runs the successor`);
     assert.deepEqual(mk.thirdPartyReplacement(old), { from: old, to: now, fromName: oldName, toName: newName });
@@ -96,7 +97,11 @@ test("saved selections: GPT-6 Sol, GPT-6.1 Sol and GPT-6 Astra open as their 6.2
     assert.equal(mk.THIRD_PARTY_MODELS.some((m) => m.id === old), false, `${old} is no longer offered`);
   }
   assert.equal(mk.inheritedThinkingLevel("gpt-6.1-sol", "xhigh"), "xhigh", "a remembered level the successor also has carries over");
-  assert.equal(mk.inheritedThinkingLevel("gpt-6-sol", "none"), "low", "GPT-6 Sol's none becomes low (6.2 refuses none)");
+  for (const old of ["gpt-6-sol", "gpt-6.1-sol", "gpt-6-astra", "gpt-6.2-astra"]) {
+    for (const level of ["none", "minimal"]) assert.equal(mk.inheritedThinkingLevel(old, level), "low", old);
+    assert.equal(mk.inheritedThinkingLevel(old, "high"), "high", old);
+    assert.equal(mk.inheritedThinkingLevel(old, "unknown"), null, old);
+  }
   for (const id of Object.keys(MODELS)) assert.equal(mk.marketplaceThinking(id).levels.includes("none"), false);
 });
 
@@ -162,11 +167,25 @@ test("billing: documented rates, cache reads and writes, the long-context tier, 
     }
   }
   // Astra 6.2 is cheaper than GPT-6 Astra (OpenAI: 20% lower input and output, 60% lower cached input): $8 / $40 / $0.40 per million.
-  const astra = marketplace.livePriceFromEvidence({ endpoint: { pricing: PRICING["gpt-6.2-astra"] } });
+  const astra = marketplace.livePriceFromEvidence({ endpoint: { pricing: PRICING["gpt-6.3-astra"] } });
   assert.deepEqual([astra.inputUsdPerToken * 1e6, astra.outputUsdPerToken * 1e6, Number((astra.cacheReadUsdPerToken * 1e6).toFixed(4))], [8, 40, 0.4]);
   // Before this change a cache-write token was billed at the input rate: 1.10x input against a 1.25x cost. It is now 1.25x, then +10%.
   const one = marketplace.rawCostMicrosFromPrice(marketplace.livePriceFromEvidence({ endpoint: { pricing: PRICING["gpt-6.2-sol"] } }), { inputTokens: 200_000, cacheWriteInputTokens: 200_000 });
   assert.equal(one, 500_000, "200,000 written tokens cost $0.50 on Sol ($2.50 per million), not $0.40");
   const long = marketplace.rawCostMicrosFromPrice(marketplace.livePriceFromEvidence({ endpoint: { pricing: PRICING["gpt-6.2-sol"] } }), { inputTokens: 1_000_000, cacheWriteInputTokens: 1_000_000 });
   assert.equal(long, 5_000_000, "above 272K prompt tokens the write rate doubles ($5.00 per million)");
+});
+
+test("Astra refuses to dispatch when privacy attestation or current route evidence is missing", async () => {
+  const id = "gpt-6.3-astra";
+  const { calls, fetchImpl } = capture();
+  assert.equal(marketplace.marketplaceListing(id).listed, true);
+  for (const reason of ["documented-terms-not-attested", "reference-stale", "reference-unread"]) {
+    config.vesperDataPolicyVerified = reason !== "documented-terms-not-attested";
+    if (reason === "reference-stale") marketplace.setMarketplaceReferenceForTests(id, { ok: true, checkedAt: 1 });
+    if (reason === "reference-unread") marketplace.resetMarketplaceReferencesForTests();
+    assert.deepEqual(marketplace.marketplaceListing(id), { listed: false, reason });
+    await assert.rejects(callModelWithFallback(id, [{ role: "user", content: "Hi" }], undefined, { fetchImpl }));
+    assert.equal(calls.length, 0, reason);
+  }
 });

@@ -1,11 +1,18 @@
+import { isTransientSearch, rejectTransientPersistence, TRANSIENT_HISTORY } from "./transient-context.js";
 import { canonicalModelKey, TOKEN_MODEL_NAMES } from "../../frontend/src/token-quotas.js";
-import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { splitQuotedMessage } from "../../frontend/src/quote-model.js";
+import { isNull, and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { KEY_FACT_PATTERN } from "./context-window.js";
 import { db } from "../db/client.js";
 import { attachments, conversations, messages } from "../db/schema.js";
+import { reconcileBuildReply } from "../build/artifacts.js";
+import { checkStoredReplies, storedReplyView } from "./output-safety.js";
+import { config } from "../config.js";
+import { loadPreferences } from "../profile/preferences.js";
 import { removeFiles } from "../uploads/service.js";
 import { appendStudyNote } from "./study-results.js";
 import { normalizeModelKey, safeNonVesperAssistantModelKeys, safeNonVesperConversationModelKeys, vesperModelKeys } from "./model-keys.js";
+import { LOCAL_ANSWER_HISTORY } from "../location/local-answers.js";
 
 const wholeSeconds = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
 
@@ -22,7 +29,10 @@ export function messageActivityMetadata(metadata) {
 // Only known keys are stored: the chat models and the image tier.
 const REPLY_MODEL_KEYS = new Set([...Object.keys(TOKEN_MODEL_NAMES), "image"]);
 export function replyModelKey(value) {
-  const key = canonicalModelKey(String(value ?? "").toLowerCase());
+  // No recorded model means no label (2026-11-26): an empty or missing value used to reach canonicalModelKey, whose default is Lumen, so
+  // every reply saved before models were recorded was shown as Lumen's whatever had written it.
+  if (typeof value !== "string" || !value.trim()) return null;
+  const key = canonicalModelKey(value.trim().toLowerCase());
   return REPLY_MODEL_KEYS.has(key) ? key : null;
 }
 
@@ -42,7 +52,7 @@ export function imageContextMetadata(value) {
 
 // Only these fields are stored with a reply. The model's thinking text is
 // shown live and never saved; how long it thought is the one thing kept.
-export function assistantMessageMetadata({ sources = [], activitySummary = [], thoughtSeconds = null, imagePrompt = "", imageContext = null, model = null } = {}) {
+export function assistantMessageMetadata({ sources = [], activitySummary = [], thoughtSeconds = null, imagePrompt = "", imageContext = null, model = null, safety = null, localAnswer = false, transientSearch = false } = {}) {
   const prompt = String(imagePrompt ?? "").trim().slice(0, 1500);
   const context = imageContextMetadata(imageContext);
   const replyModel = replyModelKey(model);
@@ -53,8 +63,19 @@ export function assistantMessageMetadata({ sources = [], activitySummary = [], t
     ...(sources.length ? { sources } : {}),
     ...(activitySummary.length ? { activitySummary } : {}),
     ...(wholeSeconds(thoughtSeconds) !== null ? { thoughtSeconds } : {}),
+    // The content-safety verdict for this reply's stored text (src/chat/output-safety.js), so it is not checked again on every read.
+    ...(safety && typeof safety === "object" ? { safety: { v: safety.v, category: safety.category, source: safety.source } } : {}),
+    // Answered on VibhavGPT's servers from the saved location (src/location/local-answers.js): never given to a model as history.
+    ...(localAnswer === true ? { localAnswer: true } : {}),
+    // A web-searched answer that could not be stored (transient-context.js): its row holds no text, only this mark.
+    ...(transientSearch === true ? { transientSearch: true } : {}),
   };
 }
+
+// A conversation as a model receives it: a locally answered reply (above) stands in as a fixed line, so the saved place it names never
+// reaches a model. The person still sees the reply itself (loadConversationPage reads the stored rows).
+const forModel = (row) => (row.role === "assistant" && row.metadata?.localAnswer === true ? { ...row, content: LOCAL_ANSWER_HISTORY }
+  : row.role === "assistant" && row.metadata?.transientSearch === true ? { ...row, content: TRANSIENT_HISTORY } : row);
 
 // A conversation's messages in one total order, newest first: by time, then
 // a reply after the message it answers (older exchanges were saved with one
@@ -63,7 +84,9 @@ export function assistantMessageMetadata({ sources = [], activitySummary = [], t
 const ROLE_RANK = sql`case when ${messages.role} = 'assistant' then 1 else 0 end`;
 const NEWEST_FIRST = [desc(messages.createdAt), sql`${ROLE_RANK} desc`, desc(messages.id)];
 const MESSAGE_COLUMNS = { id: messages.id, role: messages.role, content: messages.content, createdAt: messages.createdAt, metadata: messages.metadata };
-const ATTACHMENT_COLUMNS = { id: attachments.id, messageId: attachments.messageId, originalName: attachments.originalName, mimeType: attachments.mimeType, kind: attachments.kind, sizeBytes: attachments.sizeBytes };
+// A picture's version and how it was made (chat/router.js generateImageFollowUp), read as two small fields: a document's stored plan
+// (generation_meta.documentPlan) is never loaded with the history.
+const ATTACHMENT_COLUMNS = { id: attachments.id, messageId: attachments.messageId, originalName: attachments.originalName, mimeType: attachments.mimeType, kind: attachments.kind, sizeBytes: attachments.sizeBytes, parentAttachmentId: attachments.parentAttachmentId, imageVersion: sql`${attachments.generationMeta}->>'version'`, imageOperation: sql`${attachments.generationMeta}->>'operation'`, deliverable: sql`${attachments.generationMeta}->>'deliverable'` };
 
 // Every history page holds this many messages.
 export const HISTORY_PAGE_SIZE = 80;
@@ -117,6 +140,48 @@ export async function hasHistoricalVesperUse(userId, conversationId) {
   }
 }
 
+// Whether a conversation has positively used Vulcan: its own model, or the model recorded on any of its messages, is Vulcan (vesper or an
+// alias). Unlike hasHistoricalVesperUse, a missing or unrecognised label is not counted: that broader check protects a chat (it switches
+// features off, where a false positive costs little), while this one decides the Vulcan lock (a refused switch or send, where a false
+// positive would lock an ordinary conversation for good). It does not catch errors: each caller adds .catch(() => true), so an unreadable
+// history is treated as Vulcan's and the lock fails closed. Scoped to the owner; never loads message content.
+export async function hasDefiniteVesperUse(userId, conversationId) {
+  if (!conversationId || !userId || typeof conversationId !== "string" || !UUID_PATTERN.test(conversationId)) return false;
+  const vesperKeys = vesperModelKeys();
+  const safeAssistantKeys = safeNonVesperAssistantModelKeys();
+  // Evidence that Vulcan really received this conversation: a message (either role) recorded as Vulcan's. Every message sent to Vulcan has
+  // been recorded so since 2026-10-27. Choosing Vulcan in the picker only saves the conversation's model, and that alone never locks: the
+  // person may not have sent anything. For older history, the conversation's model being Vulcan still locks when it has a reply that is
+  // not recorded as another model's, since that reply may be Vulcan's.
+  const [match] = await db
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(
+      and(
+        eq(conversations.id, conversationId),
+        eq(conversations.userId, userId),
+        or(
+          sql`exists (
+            select 1 from ${messages}
+            where ${messages.conversationId} = ${conversations.id}
+              and btrim(lower(${messages.metadata}->>'model'), E' \t\r\n') in (${sql.join(vesperKeys.map((k) => sql`${k}`), sql`, `)})
+          )`,
+          and(
+            inArray(sql`btrim(lower(${conversations.model}), E' \t\r\n')`, vesperKeys),
+            sql`exists (
+              select 1 from ${messages}
+              where ${messages.conversationId} = ${conversations.id}
+                and ${messages.role} = 'assistant'
+                and coalesce(btrim(lower(${messages.metadata}->>'model'), E' \t\r\n'), '') not in (${sql.join(safeAssistantKeys.map((k) => sql`${k}`), sql`, `)})
+            )`,
+          ),
+        )
+      )
+    )
+    .limit(1);
+  return Boolean(match);
+}
+
 async function ownedConversation(userId, conversationId) {
   const [conversation] = await db
     .select()
@@ -130,28 +195,48 @@ async function ownedConversation(userId, conversationId) {
 
 // Turns stored rows into the messages the client and the model see. Raw
 // metadata never leaves here; only these fields are surfaced.
-export function presentMessages(rows, attachmentRows = []) {
-  const byMessage = new Map(attachmentRows.map((row) => [row.messageId, {
-    id: row.id,
-    name: row.originalName,
-    mimeType: row.mimeType,
-    kind: row.kind,
-    sizeBytes: row.sizeBytes,
-    downloadUrl: `/api/uploads/${row.id}/download`,
-    previewUrl: row.kind === "generated-image" ? `/api/uploads/${row.id}/preview` : null,
-  }]));
+export function presentMessages(rows, attachmentRows = [], { matureContent = false } = {}) {
+  // A reply's file: a document's figures are stored on the same reply as the document, and the document is the reply's file. A reply that
+  // made several documents (a packet and its separate answer key) also lists them all, in the order they were made, as `files`.
+  const byMessage = new Map();
+  const filesByMessage = new Map();
+  // The packet before its key, whatever order the rows come in.
+  const rank = (row) => (row.kind === "generated-file" ? (row.deliverable && row.deliverable !== "main" ? 1 : 0) : 2);
+  attachmentRows = [...attachmentRows].sort((a, b) => rank(a) - rank(b));
+  for (const row of attachmentRows) {
+    if (row.kind === "generated-file") filesByMessage.set(row.messageId, [...(filesByMessage.get(row.messageId) ?? []), { id: row.id, name: row.originalName, mimeType: row.mimeType, kind: row.kind, sizeBytes: row.sizeBytes, downloadUrl: `/api/uploads/${row.id}/download` }]);
+    if (byMessage.get(row.messageId)?.kind === "generated-file") continue;
+    const version = Number.parseInt(row.imageVersion ?? "", 10);
+    byMessage.set(row.messageId, {
+      id: row.id,
+      name: row.originalName,
+      mimeType: row.mimeType,
+      kind: row.kind,
+      sizeBytes: row.sizeBytes,
+      downloadUrl: `/api/uploads/${row.id}/download`,
+      previewUrl: row.kind === "generated-image" ? `/api/uploads/${row.id}/preview` : null,
+      ...(row.kind === "generated-image" && row.parentAttachmentId && Number.isInteger(version) ? { parentAttachmentId: row.parentAttachmentId, generationMeta: { version, operation: row.imageOperation ?? null } } : {}),
+    });
+  }
   return rows.map(({ metadata, ...message }) => {
     // Surfaced as a plain array so the client renders a reloaded answer's
     // citations exactly the way it renders a freshly streamed one.
     const persisted = messageActivityMetadata(metadata);
     return {
       ...message,
+      // A Build reply still at its "saving" placeholder after the save could have finished was never saved (the version and its final reply
+      // commit together): shown, and given to the model, as not saved rather than as saving forever.
+      // Assistant replies only (never the person's own messages), as stored rows are presented: an old reply is shown under today's content
+      // rules for this reader from its stored verdict, or withheld until it has one (src/chat/output-safety.js); the stored row is not rewritten.
+      ...(message.role === "assistant" ? { content: config.contentSafetyEnforcement ? storedReplyView(reconcileBuildReply(message.content, message.createdAt), metadata, { matureContent }).content : reconcileBuildReply(message.content, message.createdAt) } : {}),
       attachment: byMessage.get(message.id) ?? null,
+      ...((filesByMessage.get(message.id)?.length ?? 0) > 1 ? { files: filesByMessage.get(message.id) } : {}),
       sources: persisted.sources,
       // This is deliberately a small, server-generated activity record, never
       // private reasoning. Keeping it with the message makes the disclosure
       // available after a reload just like sources.
       activitySummary: persisted.activitySummary,
+      ...(message.role === "assistant" && metadata?.actionId ? { pendingAction: { id: metadata.actionId, status: "loading" } } : {}),
       thoughtSeconds: persisted.thoughtSeconds,
       // What the learner did with this reply's flashcards or quiz
       // (study-results.js), for the model's context.
@@ -163,6 +248,12 @@ export function presentMessages(rows, attachmentRows = []) {
       // The model that wrote a reply, or null: user messages, voice lines and
       // replies saved before models were recorded carry none.
       model: message.role === "assistant" ? replyModelKey(metadata?.model) : null,
+      // A message sent with "Ask VibhavGPT": its leading "> " lines are a quote from the conversation (data), not a blockquote the person typed.
+      ...(message.role === "user" && metadata?.quote === true ? { quoted: true } : {}),
+      // A reply a deploy or crash cut off (run-store.js): what was written before it stopped. The page offers Retry.
+      ...(message.role === "assistant" && metadata?.interrupted === true ? { interrupted: true } : {}),
+      // A web-searched answer that was not stored: the page shows it while it still has it, and a quiet note after that.
+      ...(message.role === "assistant" && metadata?.transientSearch === true ? { transientSearch: true } : {}),
     };
   });
 }
@@ -205,7 +296,7 @@ export async function loadConversation(userId, conversationId) {
       .map((row) => ({ id: row.id, role: "user", content: row.content }));
   }
 
-  return { conversation, history: presentMessages(recentHistory.reverse(), attachmentRows), earlierKeyMessages };
+  return { conversation, history: presentMessages(recentHistory.reverse().map(forModel), attachmentRows), earlierKeyMessages };
 }
 
 // One page of visible history: the newest messages, or with "before" (the id
@@ -246,7 +337,17 @@ export async function loadConversationPage(userId, conversationId, { before = nu
       .from(attachments)
       .where(and(eq(attachments.conversationId, conversation.id), inArray(attachments.messageId, page.map((message) => message.id))))
     : [];
-  const history = presentMessages(page, attachmentRows);
+  const matureContent = (await loadPreferences(userId).catch(() => null))?.matureContent === true;
+  // Older replies with no current verdict are checked here, a few per read (never every reply on the page at once), and the verdict is kept
+  // in the message's metadata only. Those not checked yet are withheld in this response and checked on a later read.
+  if (config.contentSafetyEnforcement) {
+    const verdicts = await checkStoredReplies(page, {
+      userId,
+      save: (id, safety) => db.update(messages).set({ metadata: sql`coalesce(${messages.metadata}, '{}'::jsonb) || ${JSON.stringify({ safety })}::jsonb` }).where(and(eq(messages.id, id), eq(messages.conversationId, conversation.id))),
+    }).catch(() => new Map());
+    for (const row of page) if (verdicts.has(row.id)) row.metadata = { ...(row.metadata ?? {}), safety: verdicts.get(row.id) };
+  }
+  const history = presentMessages(page, attachmentRows, { matureContent });
   return { conversation, history, hasMore, nextCursor: hasMore ? history[0].id : null };
 }
 
@@ -339,12 +440,23 @@ export function makeTitle(content) {
   return compact.length > 60 ? `${compact.slice(0, 57)}...` : compact;
 }
 
+// A message sent with "Ask VibhavGPT" (quoted: true) is titled by the question after its quote. A blockquote the person typed is titled
+// like any other message.
+const titleFor = (content, quoted) => makeTitle(quoted ? splitQuotedMessage(content).text || content : content);
+
+// The stored marks of a user message: Vesper's model key, and "quote" for a message sent with "Ask VibhavGPT", whose quoted lines are
+// data (src/chat/quote.js). Only messages that carry the mark are treated as quoting the conversation.
+const userMessageMetadata = ({ isVesper, quoted }) => {
+  const metadata = { ...(isVesper ? { model: "vesper" } : {}), ...(quoted ? { quote: true } : {}) };
+  return Object.keys(metadata).length ? { metadata } : {};
+};
+
 // The user's message, saved as soon as a chat request is accepted, before any
 // reply is made. A reply that fails or is interrupted then never takes the
 // message with it. A first message creates its conversation here. A retry of
 // the conversation's last message, still unanswered, reuses that message
 // instead of adding it again.
-export async function saveUserMessage({ userId, conversationId, modelKey, content, mode, temporary = false }) {
+export async function saveUserMessage({ userId, conversationId, modelKey, content, mode, temporary = false, quoted = false }) {
   const isVesper = normalizeModelKey(modelKey) === "vesper";
   modelKey = canonicalModelKey(modelKey);
   return db.transaction(async (tx) => {
@@ -352,7 +464,7 @@ export async function saveUserMessage({ userId, conversationId, modelKey, conten
     if (!id) {
       const [created] = await tx
         .insert(conversations)
-        .values({ userId, title: makeTitle(content), model: modelKey, ...(mode ? { mode } : {}), ...(temporary ? { temporary: true } : {}) })
+        .values({ userId, title: titleFor(content, quoted), model: modelKey, ...(mode ? { mode } : {}), ...(temporary ? { temporary: true } : {}) })
         .returning({ id: conversations.id });
       id = created.id;
     } else {
@@ -381,7 +493,7 @@ export async function saveUserMessage({ userId, conversationId, modelKey, conten
         role: "user",
         content,
         createdAt: new Date(),
-        ...(isVesper ? { metadata: { model: "vesper" } } : {}),
+        ...userMessageMetadata({ isVesper, quoted }),
       })
       .returning({ id: messages.id });
     return { conversationId: id, messageId: saved.id, reused: false };
@@ -424,7 +536,36 @@ export async function markReplyMissing(messageId, replyStatus, requestId) {
 // message's missing-reply mark cleared). Without it, both are saved together.
 // The reply records replyModel, which is the conversation's model unless the
 // reply came from elsewhere (an image, or a document, which records none).
-export async function saveExchange({ userId, conversationId, modelKey, userContent, reply, attachmentIds = [], mode, sources = [], activitySummary = [], thoughtSeconds = null, userMessageId = null, imagePrompt = "", imageContext = null, replyModel = modelKey, temporary = false }) {
+// The success message and all its generated attachments become visible in one commit.
+async function linkOutputs(tx, outputs, userId, conversationId, messageId) {
+  for (const file of outputs) {
+    if (!file?.id || !file.sizeBytes || !file.storedName) throw new Error("Missing stored output.");
+    const [row] = await tx.update(attachments).set({conversationId, messageId, updatedAt: new Date()})
+      .where(and(eq(attachments.id, file.id), eq(attachments.userId, userId),
+        eq(attachments.storedName, file.storedName), eq(attachments.kind, file.kind),
+        eq(attachments.sizeBytes, file.sizeBytes), eq(attachments.mimeType, file.mimeType),
+        isNull(attachments.messageId), file.conversationId ? eq(attachments.conversationId, conversationId) : isNull(attachments.conversationId)))
+      .returning({id: attachments.id});
+    if (!row) throw Object.assign(new Error("The generated file could not be attached to this reply."), {status:502, code:"artifact-link-failed"});
+  }
+}
+
+export async function saveExchange({ outputs = [], actionId, userId, conversationId, modelKey, userContent, reply, attachmentIds = [], mode, sources = [], activitySummary = [], thoughtSeconds = null, userMessageId = null, imagePrompt = "", imageContext = null, replyModel = modelKey, temporary = false, safety = null, quoted = false, localAnswer = false }) {
+  const transientSearch = isTransientSearch();
+  if (transientSearch) {
+    // The person's question is saved as written; the answer, written from search results, is not (no storage rights). It reaches the
+    // page that asked, live, and nothing else of it is kept.
+    if (outputs.length || actionId) rejectTransientPersistence();
+    reply = "";
+    sources = [];
+    activitySummary = [];
+    thoughtSeconds = null;
+    imagePrompt = "";
+    imageContext = null;
+    safety = { v: 1, category: "none", source: "app" };
+  } else if (sources.length && config.searchProvider === "brave" && !config.braveSearchStorage) {
+    throw Object.assign(new Error("Web-grounded responses cannot be saved."), { status: 422, code: "research_storage_unavailable" });
+  }
   modelKey = canonicalModelKey(modelKey);
   return db.transaction(async (tx) => {
     let id = conversationId;
@@ -434,7 +575,7 @@ export async function saveExchange({ userId, conversationId, modelKey, userConte
         .insert(conversations)
         .values({
           userId,
-          title: makeTitle(userContent),
+          title: titleFor(userContent, quoted),
           model: modelKey,
           // Set mode only on creation. Existing conversations retain their
           // mode even if a client sends a different workspace flag.
@@ -444,10 +585,14 @@ export async function saveExchange({ userId, conversationId, modelKey, userConte
         .returning({ id: conversations.id });
       id = created.id;
     } else {
-      await tx
+      const update = tx
         .update(conversations)
-        .set({ model: modelKey, title: sql`case when ${conversations.mode} = 'study' and ${conversations.title} = 'Study session' then ${makeTitle(userContent)} else ${conversations.title} end`, updatedAt: new Date() })
+        .set({ model: modelKey, title: sql`case when ${conversations.mode} = 'study' and ${conversations.title} = 'Study session' then ${titleFor(userContent, quoted)} else ${conversations.title} end`, updatedAt: new Date() })
         .where(and(eq(conversations.id, id), eq(conversations.userId, userId)));
+      if (outputs.length) {
+        const [owned] = await update.returning({ id: conversations.id });
+        if (!owned) throw Object.assign(new Error("Conversation not found."), { status: 404 });
+      } else await update;
     }
 
     // PostgreSQL's now() is stable for a whole transaction. Assigning a tiny
@@ -455,7 +600,8 @@ export async function saveExchange({ userId, conversationId, modelKey, userConte
     // history, rather than relying on arbitrary order for equal timestamps.
     const userCreatedAt = new Date();
     const assistantCreatedAt = new Date(userCreatedAt.getTime() + 1);
-    const assistantMetadata = assistantMessageMetadata({ sources, activitySummary, thoughtSeconds, imagePrompt, imageContext, model: replyModel });
+    const assistantMetadata = assistantMessageMetadata({ sources, activitySummary, thoughtSeconds, imagePrompt, imageContext, model: replyModel, safety, localAnswer, transientSearch });
+    if (actionId) assistantMetadata.actionId = actionId;
     // Sources ride along in the assistant row's metadata so a reloaded
     // conversation can still show what an answer was grounded in. They
     // were previously returned on the live response only, which meant
@@ -483,7 +629,7 @@ export async function saveExchange({ userId, conversationId, modelKey, userConte
             role: "user",
             content: userContent,
             createdAt: userCreatedAt,
-            ...(isVesper ? { metadata: { model: "vesper" } } : {}),
+            ...userMessageMetadata({ isVesper, quoted }),
           },
           assistantRow,
         ])
@@ -507,6 +653,7 @@ export async function saveExchange({ userId, conversationId, modelKey, userConte
       }
     }
 
+    await linkOutputs(tx, outputs, userId, id, saved[1].id);
     return { conversationId: id, messages: saved };
   });
 }
@@ -555,17 +702,24 @@ export async function saveVoiceTranscript({ userId, conversationId, modelKey, se
 // variations) should read as one user turn, not a repeated one. Callers save
 // the user turn once with saveExchange, then add each further assistant
 // reply here.
-export async function addAssistantReply({ userId, conversationId, reply, modelKey = null }) {
-  const [saved] = await db
-    .update(conversations)
-    .set({ updatedAt: new Date() })
-    .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
-    .returning({ id: conversations.id });
-  if (!saved) throw Object.assign(new Error("Conversation not found."), { status: 404 });
-  const metadata = assistantMessageMetadata({ model: modelKey });
-  const [message] = await db
-    .insert(messages)
-    .values({ conversationId, role: "assistant", content: reply, ...(Object.keys(metadata).length ? { metadata } : {}) })
-    .returning({ id: messages.id, role: messages.role, content: messages.content });
-  return { conversationId, messages: [message] };
+export async function addAssistantReply({ outputs = [], userId, conversationId, reply, sources = [], modelKey = null }) {
+  rejectTransientPersistence();
+  if (sources.length && config.searchProvider === "brave" && !config.braveSearchStorage) {
+    throw Object.assign(new Error("Web-grounded responses cannot be saved."), { status: 422, code: "research_storage_unavailable" });
+  }
+  return db.transaction(async tx => {
+    const [saved] = await tx
+      .update(conversations)
+      .set({ updatedAt: new Date() })
+      .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
+      .returning({ id: conversations.id });
+    if (!saved) throw Object.assign(new Error("Conversation not found."), { status: 404 });
+    const metadata = assistantMessageMetadata({ model: modelKey, sources });
+    const [message] = await tx
+      .insert(messages)
+      .values({ conversationId, role: "assistant", content: reply, ...(Object.keys(metadata).length ? { metadata } : {}) })
+      .returning({ id: messages.id, role: messages.role, content: messages.content });
+    await linkOutputs(tx, outputs, userId, conversationId, message.id);
+    return { conversationId, messages: [message] };
+  });
 }

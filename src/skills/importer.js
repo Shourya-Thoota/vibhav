@@ -3,6 +3,7 @@ import JSZip from "jszip";
 import { and, eq, ilike } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { userSkills } from "../db/schema.js";
+import { boundedResources, parseSkillDocument } from "./format.js";
 
 let activeDb = db;
 export function setImporterDbForTest(client) {
@@ -38,6 +39,12 @@ export function parseSafeFrontmatter(text) {
   const rawYaml = match[1];
   const body = text.slice(match[0].length).trim();
   const metadata = {};
+  const scalar = value => {
+    if (value.startsWith('"') && value.endsWith('"')) {
+      try { return JSON.parse(value); } catch { /* simple quoted text */ }
+    }
+    return value.replace(/^["']|["']$/g, "");
+  };
 
   const lines = rawYaml.split(/\r?\n/);
   let currentArrayKey = null;
@@ -48,7 +55,7 @@ export function parseSafeFrontmatter(text) {
 
     // Check for list item under active key
     if (currentArrayKey && line.startsWith("- ")) {
-      const val = line.slice(2).trim().replace(/^["']|["']$/g, "");
+      const val = scalar(line.slice(2).trim());
       metadata[currentArrayKey].push(val);
       continue;
     }
@@ -60,6 +67,7 @@ export function parseSafeFrontmatter(text) {
     }
 
     const key = line.slice(0, colonIdx).trim();
+    if (Object.hasOwn(Object.prototype, key) || key === "prototype") continue;
     const valuePart = line.slice(colonIdx + 1).trim();
 
     // Reject dangerous YAML tags
@@ -73,6 +81,7 @@ export function parseSafeFrontmatter(text) {
       currentArrayKey = key;
     } else {
       currentArrayKey = null;
+      if (valuePart.startsWith('"')) { metadata[key] = scalar(valuePart); continue; }
       let cleaned = valuePart.replace(/^["']|["']$/g, "");
       if (cleaned.toLowerCase() === "true") cleaned = true;
       else if (cleaned.toLowerCase() === "false") cleaned = false;
@@ -165,32 +174,46 @@ export function parseMarkdownSkill(buffer, originalFilename = "skill.md") {
   }
 
   const content = buffer.toString("utf8");
-  const { metadata, body } = parseSafeFrontmatter(content);
-
-  let name = metadata.name || metadata.title;
-  if (!name) {
-    const firstHeader = body.match(/^#+\s+(.+)$/m);
-    name = firstHeader ? firstHeader[1].trim() : path.basename(originalFilename, path.extname(originalFilename));
-  }
-
-  const description = metadata.description || metadata.desc || "";
-  const validatedInstructions = sanitizeAndValidateInstructions(body || content);
-
-  return {
-    name: String(name).slice(0, 80).trim(),
-    description: String(description).slice(0, 300).trim(),
-    instructions: validatedInstructions,
-    requiredConnectors: Array.isArray(metadata.requiredConnectors) ? metadata.requiredConnectors : [],
-    resources: [],
-  };
+  // The structured format (format.js): name, description, triggers, version, image style; the instructions checked as before.
+  const parsed = parseSkillDocument(content, { fallbackName: path.basename(originalFilename, path.extname(originalFilename)) });
+  return { ...parsed, resources: [] };
 }
 
 /**
  * Parses and validates an uploaded `.zip` package.
  */
+export function isZipArchive(buffer) {
+  const bytes = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer ?? []);
+  if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) return false;
+  return (bytes[2] === 0x03 && bytes[3] === 0x04) || (bytes[2] === 0x05 && bytes[3] === 0x06) || (bytes[2] === 0x07 && bytes[3] === 0x08);
+}
+
+// Stop expansion as data arrives, even if the ZIP directory understates a size.
+function readEntry(file, remaining) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    const reader = file.internalStream("nodebuffer");
+    reader.on("error", reject);
+    reader.on("data", chunk => {
+      remaining -= chunk.length;
+      if (remaining < 0) {
+        reader.pause();
+        reject(new Error("Extracted package exceeds the maximum limit of 20 MB (decompression limit)."));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    reader.on("end", () => resolve(Buffer.concat(chunks)));
+    reader.resume();
+  });
+}
+
 export async function parseZipSkill(buffer) {
   if (buffer.length > MAX_UPLOAD_BYTES) {
     throw new Error("Uploaded zip package exceeds 10 MB limit.");
+  }
+  if (!isZipArchive(buffer)) {
+    throw new Error("That file is not a zip archive.");
   }
 
   const zip = await JSZip.loadAsync(buffer);
@@ -214,6 +237,7 @@ export async function parseZipSkill(buffer) {
       throw new Error(`Symlinks are not permitted in skill packages: ${entryPath}`);
     }
 
+    if (file.unsafeOriginalName) validateArchiveEntry(file.unsafeOriginalName);
     const safePath = validateArchiveEntry(entryPath);
 
     // Pre-decompression bounds checking to prevent zip bombs before buffer allocation
@@ -225,7 +249,7 @@ export async function parseZipSkill(buffer) {
     }
 
     // Read file content
-    const fileBuffer = await file.async("nodebuffer");
+    const fileBuffer = await readEntry(file, MAX_EXTRACTED_BYTES - totalExtractedBytes);
     totalExtractedBytes += fileBuffer.length;
 
     if (totalExtractedBytes > MAX_EXTRACTED_BYTES) {
@@ -251,20 +275,23 @@ export async function parseZipSkill(buffer) {
         path: safePath,
         buffer: fileBuffer,
       });
-    } else if (filename.endsWith(".md") || filename.endsWith(".txt") || filename.endsWith(".json") || filename.endsWith(".csv") || filename.endsWith(".yaml") || filename.endsWith(".yml")) {
+    } else if (filename.endsWith(".markdown") || filename.endsWith(".md") || filename.endsWith(".txt") || filename.endsWith(".json") || filename.endsWith(".csv") || filename.endsWith(".yaml") || filename.endsWith(".yml")) {
+      // Kept with the skill as a reference file (text only, bounded below), loaded when a request needs it.
       resources.push({
         path: safePath,
         size: fileBuffer.length,
         name: path.basename(safePath),
+        content: fileBuffer.toString("utf8"),
       });
     }
   }
 
   if (candidateSkills.length === 0) {
     // Check if there is a single .md file in the package
-    const singleMd = Object.keys(zip.files).find((p) => !zip.files[p].dir && p.toLowerCase().endsWith(".md"));
+    const documents = entries.filter(p => !zip.files[p].dir && p.toLowerCase().endsWith(".md"));
+    const singleMd = documents.length === 1 ? documents[0] : null;
     if (singleMd) {
-      const buffer = await zip.files[singleMd].async("nodebuffer");
+      const buffer = await readEntry(zip.files[singleMd], MAX_EXTRACTED_BYTES);
       candidateSkills.push({ path: singleMd, buffer });
     } else {
       throw new Error("No SKILL.md found in the package. Ensure your zip package contains a SKILL.md file.");
@@ -273,18 +300,20 @@ export async function parseZipSkill(buffer) {
 
   // Reject multiple distinct skill entrypoints
   if (candidateSkills.length > 1) {
-    const dirSets = new Set(candidateSkills.map((c) => path.dirname(c.path)));
-    if (dirSets.size > 1) {
-      throw new Error("Multiple skill entrypoints found in archive. Please package a single skill per archive.");
-    }
+    throw new Error("Multiple skill entrypoints found in archive. Please package a single skill per archive.");
   }
 
   const mainSkill = candidateSkills[0];
   const parsed = parseMarkdownSkill(mainSkill.buffer, path.basename(mainSkill.path));
+  // Paths are kept relative to the skill's folder; other skills' files and oversize files are left out.
+  const skillDir = path.dirname(mainSkill.path) === "." ? "" : `${path.dirname(mainSkill.path)}/`;
+  const { resources: kept } = boundedResources(resources
+    .filter((file) => file.path !== mainSkill.path && (!skillDir || file.path.startsWith(skillDir)))
+    .map((file) => ({ ...file, path: skillDir ? file.path.slice(skillDir.length) : file.path })));
 
   return {
     ...parsed,
-    resources,
+    resources: kept,
   };
 }
 
@@ -298,7 +327,7 @@ export async function checkSkillConflict(userId, skillName) {
   const [existing] = await activeDb
     .select({ id: userSkills.id, name: userSkills.name })
     .from(userSkills)
-    .where(and(eq(userSkills.userId, userId), ilike(userSkills.name, cleanName)))
+    .where(and(eq(userSkills.userId, userId), ilike(userSkills.name, cleanName.replace(/[\\%_]/g, "\\$&"))))
     .limit(1);
 
   return existing ? { existingId: existing.id, existingName: existing.name } : null;

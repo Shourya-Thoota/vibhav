@@ -36,7 +36,7 @@ async function openRetired(width) {
 
 test("desktop: hover and keyboard focus show the notice's own help; a click keeps it; Escape and Close help hide it", { skip }, async () => {
   const { context, page, banner, toggle, help } = await openRetired(1280);
-  assert.match(await toggle.getAttribute("aria-label"), /^What this notice means: VibhavGPT .+ has been retired\.$/);
+  assert.match(await toggle.getAttribute("aria-label"), /^What this notice means: VibhavOS .+ has been retired\.$/);
   assert.equal(await help.isVisible(), false, "hidden until asked for");
   const before = await toggle.boundingBox();
   await toggle.hover();

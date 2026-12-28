@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { declarations, readCss } from "./support/css-rules.js";
 
 // The sidebar is a full-height column: head, New chat, nav, secondary links and
 // foot keep their size, and the chat history fills the rest and scrolls on its
@@ -70,30 +71,32 @@ test("the chat history fills the space left and scrolls independently, with room
 test("in the rendered sidebar, the history sits in the column between the fixed parts", async () => {
   for (const variant of ["chat", "study", "image"]) {
     const html = await renderSidebar({ variant });
-    const aside = html.match(/^<aside class="sidebar"[^>]*>/);
+    const aside = html.match(/^<aside class="sidebar[ "][^>]*>/);
     assert.ok(aside, `${variant}: the sidebar is the column`);
     const history = html.indexOf('class="conversation-history');
     assert.ok(history > 0, `${variant}: has its history section`);
-    assert.ok(html.indexOf('class="sidebar__head"') < history && history < html.indexOf('class="sidebar__foot"'), `${variant}: head above, foot below`);
-    assert.match(html.slice(history), /^class="conversation-history[^"]*"[^>]*>(<div class="conversation-history__head">[\s\S]*?<\/div>)?[\s\S]*?<div class="conversation-history__list">/, `${variant}: chats live in the scrolling list`);
+    assert.ok(html.indexOf('class="sidebar__head') < history && history < html.indexOf('class="sidebar__foot'), `${variant}: head above, foot below`);
+    assert.match(html.slice(history), /^class="conversation-history[^"]*"[^>]*>(<div class="(?:conversation-history__head|sb-section__head)">[\s\S]*?<\/div>)?[\s\S]*?<div class="conversation-history__list"[ >]/, `${variant}: chats live in the scrolling list`);
   }
 });
 
 test("on phones the drawer, and on a short desktop window, are one scroll column with the account pinned", () => {
-  const mobile = readFileSync(new URL("../frontend/src/mobile.css", import.meta.url), "utf8");
-  assert.match(mobile, /\.sidebar \{[^}]*height: 100vh;\s*height: 100dvh;/);
-  // A nested history scroller would get a sliver under the controls, so the column
-  // scrolls as a whole. Those rules are one shared block in styles.css.
-  const start = css.indexOf("@media (max-width: 760px), (max-height: 720px) {");
-  assert.ok(start > 0, "one block serves the phone drawer and the short window");
-  const column = css.slice(start, css.indexOf("\n}\n", start));
-  assert.match(column, /\.conversation-history \{ flex: 0 0 auto; min-height: auto; \}/);
-  assert.match(column, /\.conversation-history__list \{ flex: none; min-height: auto; overflow: visible;/, "chats flow at full height");
-  assert.match(column, /\.sidebar__foot \{ display: contents; \}/);
-  assert.match(column, /\.sidebar__foot > \.ui-menu \{\s*position: sticky;/, "the account button stays on screen");
-  assert.match(column, /\.sidebar__foot > :first-child \{ margin-top: auto; \}/, "the footer settles at the bottom of a short column");
+  // Read as declared properties per selector (test/support/css-rules.js), not as source text.
+  const mobile = readCss("frontend/src/mobile.css");
+  const drawer = declarations(mobile, ".sidebar", { media: "(max-width: 760px)" });
+  assert.equal(drawer.height, "100dvh", "the drawer is one screen tall");
+  // A nested history scroller would get a sliver under the controls, so the column scrolls as a whole: one shared block in styles.css
+  // serves the phone drawer and the short window.
+  const SHORT = "(max-width: 760px), (max-height: 720px)";
+  assert.deepEqual(declarations(css, ".conversation-history", { media: SHORT }), { flex: "0 0 auto", "min-height": "auto" });
+  const list = declarations(css, ".conversation-history__list", { media: SHORT });
+  assert.deepEqual([list.flex, list["min-height"], list.overflow], ["none", "auto", "visible"], "chats flow at full height");
+  // The account stays on screen: the whole footer is pinned to the bottom of the column, and settles there when the column is short.
+  const foot = declarations(css, ".sidebar__foot", { media: SHORT });
+  assert.deepEqual([foot.position, foot.bottom, foot["margin-top"]], ["sticky", "0", "auto"], "the account footer is pinned and settles at the bottom");
+  assert.ok(foot.background, "a pinned footer has its own background, so chats do not show through it");
   assert.doesNotMatch(css, /sidebar__more/, "no group at the bottom of the sidebar");
-  assert.match(css, /\.sidebar \{[^}]*overflow-y: auto;/, "the column itself scrolls");
-  assert.doesNotMatch(mobile, /\.sidebar__foot > :first-child \{ margin-top: auto; \}/, "the drawer no longer carries its own copy of these rules");
-  assert.match(mobile, /\.sidebar \{[^}]*gap: 22px;/, "the drawer keeps its own section gap");
+  assert.equal(declarations(css, ".sidebar")["overflow-y"], "auto", "the column itself scrolls");
+  assert.deepEqual(declarations(mobile, ".sidebar__foot", { media: "(max-width: 760px)" }), {}, "the drawer carries no copy of the footer rules");
+  assert.equal(drawer.gap, "22px", "the drawer keeps its own section gap");
 });

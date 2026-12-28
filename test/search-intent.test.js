@@ -87,3 +87,11 @@ test("structured interpretation handles multiple messy current-info examples", a
     assert.equal(intent.query_type, queryType);
   }
 });
+
+test("malformed search decisions do not authorize a provider call", () => {
+  for (const needs_search of [undefined, null, "false", 1, {}]) {
+    assert.equal(validateSearchIntent({needs_search,topic:"public topic"}), null);
+  }
+  assert.equal(buildConversationSearchPlan("Search for Eiffel Tower height").timeSensitive, false);
+  assert.equal(buildConversationSearchPlan("Search for the latest news").timeSensitive, true);
+});

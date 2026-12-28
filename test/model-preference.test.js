@@ -85,8 +85,8 @@ test("Vulcan and Zenith are vision tiers and expose thinking controls; Lumen doe
   assert.match(source, /const VISION_MODELS = \[\.\.\.HOUSE_MODELS\.filter\(\(entry\) => entry\.vision\)/, "the picker's vision list is the lineup's");
   assert.match(source, /const THINKING_MODELS = \["vesper", "zenith"\];/);
   assert.deepEqual(HOUSE_MODELS.filter((model) => model.vision).map((model) => model.id), ["vesper", "zenith"]);
-  assert.equal(house.lumen.description, "Fastest. Good for everyday questions.");
-  assert.equal(house.vesper.description, "Top-tier reasoning for difficult problems. Reads images.");
+  assert.equal(house.lumen.description, "Fastest. Quick, clear answers for everyday questions.");
+  assert.equal(house.vesper.description, "Deep reasoning for difficult problems. Works with your connected apps and reads images.");
   assert.match(house.zenith.description, /^Flagship\./, "Zenith is the flagship now");
 });
 

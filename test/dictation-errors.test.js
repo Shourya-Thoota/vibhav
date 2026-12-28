@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 // shape of the code. What is NOT tested here, and cannot be by a mock, is recognition itself: that needs a real browser, microphone
 // and speech service.
 globalThis.window = globalThis.window ?? globalThis;
-const { describeDictationError, isBrave } = await import("../frontend/src/dictation.js");
+const { describeDictationError, isBrave, joinDictation } = await import("../frontend/src/dictation.js");
 
 test("'network' means offline only when the device is offline", () => {
   const online = describeDictationError("network", { online: true });
@@ -42,10 +42,18 @@ test("Brave is recognised, and the mic is not offered where it cannot work", () 
   assert.match(source, /if \(isBrave\(\)\) return null;/);
 });
 
-test("it stays on the device: no server request, no recording, no stored audio, and the mic has a Dictate tooltip", () => {
+test("built-in dictation sends VibhavGPT nothing: no server request, no recording, no stored audio, and the mic has a Dictate tooltip", () => {
   const source = readFileSync(new URL("../frontend/src/dictation.js", import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
   assert.doesNotMatch(source, /\/api\/|fetch\(|getUserMedia|MediaRecorder|localStorage|sessionStorage|console\./, "no upload, no capture of its own, no storage, no logging of transcripts");
   const app = readFileSync(new URL("../frontend/src/App.jsx", import.meta.url), "utf8");
   assert.match(app, /title=\{dictation\.listening \? "Stop dictation" : "Dictate"\}/);
   assert.doesNotMatch(app, /accessKey|"Control\+Shift\+M"|ctrlKey && event\.key === "m"/, "no shortcut was added for it");
+});
+
+test("dictation joins Chinese and Japanese segments and attaches punctuation in the spoken script", () => {
+  assert.equal(joinDictation("你好", "世界"), "你好世界");
+  assert.equal(joinDictation("東京", "です"), "東京です");
+  assert.equal(joinDictation("你好", "，"), "你好，");
+  assert.equal(joinDictation("كيف حالك", "؟"), "كيف حالك؟");
+  assert.equal(joinDictation("Hello", "ప్రపంచం"), "Hello ప్రపంచం");
 });

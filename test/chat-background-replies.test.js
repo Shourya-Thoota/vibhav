@@ -9,6 +9,7 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { verifyRoutesBeforeEachTest } from "./route-verification.js";
 
 process.env.DATABASE_URL ||= "postgresql://unused:unused@127.0.0.1:9/unused";
 process.env.BETTER_AUTH_SECRET ||= "test-only-auth-secret-not-used-for-anything-real";
@@ -27,6 +28,8 @@ mock.module(new URL("../src/middleware/require-session.js", import.meta.url).hre
 });
 const { config } = await import("../src/config.js");
 config.moderationApiKey = "";
+// The classifier falls back to the router key since moderation moved there (43fa86f); its approval is what keeps it off here.
+config.moderationDataPolicyApproved = false;
 config.providerKeys.primaryFree = "";
 config.providerKeys.paid = "fixture-key";
 config.lumenChatRoute = "paid-zdr";
@@ -139,6 +142,9 @@ after(async () => {
   server.closeAllConnections?.();
   await client.close();
 });
+
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
 
 test("a page that asked for it can leave mid-reply: the reply still finishes, once, and is saved once", async () => {
   const usageBefore = await usageCount();

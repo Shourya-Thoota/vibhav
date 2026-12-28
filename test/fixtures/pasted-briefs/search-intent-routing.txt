@@ -1,0 +1,21 @@
+P0: Automatic web-search intent routing is still broken in production.
+
+Pasting a software development brief triggers web search and returns:
+"I couldn't verify a reliable current answer from the available web sources."
+
+This exact category of false-positive routing was supposedly fixed before deployment.
+
+Required:
+- Determine the user's actual intent before selecting tools.
+- Do not trigger search merely because a message contains words like "web search", "production", "verify", "current", or "sources".
+- Understand quoted instructions, pasted prompts, technical discussions and code.
+- Keep ordinary chat functional without unnecessary tool invocation.
+- If an unnecessary search fails, do not discard the original conversational task.
+- Preserve automatic search for genuine research requests.
+- Test semantic intent across all supported models.
+
+Use the exact pasted hotfix prompt as a regression test.
+
+Investigate why the previous acceptance tests passed despite this production failure.
+
+Do not report this fixed until verified in an actual signed-in session.

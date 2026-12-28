@@ -82,7 +82,7 @@ export const COMPARISON_GROUPS = [
       { label: "Search your past chats", values: [true, true, true, true] },
       { label: "Optional location for local answers", values: [true, true, true, true] },
       { label: "Dictation in supported browsers", values: [true, true, true, true] },
-      { label: "The VibhavGPT Guarantee", values: [true, true, true, true] },
+      { label: "The VibhavOS Guarantee", values: [true, true, true, true] },
     ],
   },
 ];

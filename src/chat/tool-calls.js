@@ -1,3 +1,8 @@
+import { EXTRA_CHAT_TOOLS } from "../connectors/extra-tools.js";
+import { discussesSoftware } from "./request-intent.js";
+import { CATALOG_CHAT_TOOLS, CATALOG_TOOL_NAMES } from "../connectors/connector-catalog.js";
+import { BATCH0_CHAT_TOOLS, BATCH0_TOOL_NAMES } from "../connectors/batch-0-tools.js";
+import { LOAD_CONNECTOR_TOOL } from "./connector-selection.js";
 const TOOL_CALL_OPEN = /<\s*tool(?:[_\s-]?call)\b[^>]*>/gi;
 const TOOL_CALL_CLOSE = /<\s*\/\s*tool(?:[_\s-]?call)\s*>/gi;
 const STANDALONE_FUNCTION_BLOCK = /<\s*function(?:\s*=|\s+name\s*=)[^>]*>[\s\S]*?<\s*\/\s*function\s*>/gi;
@@ -64,7 +69,7 @@ export const CHAT_TOOLS = [
     type: "function",
     function: {
       name: "save_memory",
-      description: "Save or update a lasting fact about the user in their VibhavGPT memory. Use it when the user asks you to remember, note, keep in mind, or update something about themselves (a preference, a detail about them, their studies, interests, work, tools or a project), or corrects something you already remember. Write the fact about the user in the third person, one fact per call. Never save passwords, secrets, payment details, or facts about you or other people.",
+      description: "Save or update a lasting fact about the user in their VibhavOS memory. Use it when the user asks you to remember, note, keep in mind, or update something about themselves (a preference, a detail about them, their studies, interests, work, tools or a project), or corrects something you already remember. Write the fact about the user in the third person, one fact per call. Never save passwords, secrets, payment details, or facts about you or other people.",
       parameters: {
         type: "object",
         properties: {
@@ -90,8 +95,20 @@ export const CHAT_TOOLS = [
   {
     type: "function",
     function: {
+      name: "github_list_repositories",
+      description: "List the repositories of the user's connected GitHub account, every page, with name, visibility and a short description. scope \"owned\" (default): repositories the account owns. scope \"accessible\": also, separately, repositories it can access as a collaborator or organization member. Use this, not search, when asked to list or count repositories.",
+      parameters: {
+        type: "object",
+        properties: { scope: { type: "string", enum: ["owned", "accessible"], description: "owned (default) or accessible." } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "find_repository",
-      description: "Search for a repository in the user's connected GitHub account.",
+      description: "Search for a repository in the user's connected GitHub account. To list or count all of the user's repositories, use github_list_repositories instead.",
       parameters: {
         type: "object",
         properties: { query: { type: "string", description: "Repository search query, e.g. org/repo or keyword." } },
@@ -572,6 +589,11 @@ export const CHAT_TOOLS = [
       },
     },
   },
+  ...EXTRA_CHAT_TOOLS,
+  // Every connector's published actions (src/connectors/connector-catalog.js); a turn carries only its connectors' share of these.
+  ...CATALOG_CHAT_TOOLS,
+  // Batch 0 connectors (src/connectors/batch-0-tools.js), offered the same way.
+  ...BATCH0_CHAT_TOOLS,
 ];
 
 function normalizedName(name) {
@@ -582,6 +604,7 @@ function normalizedName(name) {
   if (["generate_document", "create_document", "make_document", "document_generation"].includes(value)) return "generate_document";
   if (["weather", "get_weather", "current_weather"].includes(value)) return "weather";
   if (["save_memory", "remember", "update_memory", "add_memory", "memory_write", "write_memory"].includes(value)) return "save_memory";
+  if (["github_list_repositories", "list_repositories", "list_repos", "github_list_repos"].includes(value)) return "github_list_repositories";
   if (["find_repository", "search_repositories", "github_search_repo"].includes(value)) return "find_repository";
   if (["read_file_contents", "read_github_file", "github_read_file"].includes(value)) return "read_file_contents";
   if (["stage_commit_edit", "stage_commit", "github_commit", "create_commit"].includes(value)) return "stage_commit_edit";
@@ -596,7 +619,8 @@ function normalizedName(name) {
   if (["google_docs_create_document", "create_google_doc", "create_gdoc", "make_google_doc"].includes(value)) return "google_docs_create_document";
   if (["google_drive_search", "search_drive", "drive_search"].includes(value)) return "google_drive_search";
   if (["google_drive_upload_file", "upload_to_drive", "drive_upload", "push_to_drive"].includes(value)) return "google_drive_upload_file";
-  if (CONNECTOR_TOOL_NAMES.has(value)) return value;
+  if (CONNECTOR_TOOL_NAMES.has(value) || CATALOG_TOOL_NAMES.has(value) || BATCH0_TOOL_NAMES.has(value)) return value;
+  if (value === LOAD_CONNECTOR_TOOL) return value;
   return null;
 }
 
@@ -623,34 +647,53 @@ const CONNECTOR_TOOL_NAMES = new Set([
 
 export function isImageGenerationRequest(message) {
   const text = String(message ?? "").trim();
-  if (!text || /\b(?:how|what|where|can you explain)\b[\s\S]{0,30}\b(?:image generation|generating images)\b/i.test(text)) return false;
+  if (!text || discussesSoftware(text) || /\b(?:how|what|where|can you explain)\b[\s\S]{0,30}\b(?:image generation|generating images)\b/i.test(text)) return false;
+  if (/\b(?:vibhav\s*gpt|vibhav\s*os)\b/i.test(text) && /\b(?:poster|banner|logo|graphic|cover art)\b/i.test(text)
+      && /^(?:please |can you |could you )?(?:create|generate|make|draw|illustrate|render|produce|design)\b/i.test(text)) return true;
   return /\b(?:create|generate|make|draw|illustrate|render|produce)\b[\s\S]{0,100}\b(?:an?\s+)?(?:image|picture|illustration|photo|artwork)\b/i.test(text)
     || /\b(?:image|picture|illustration|photo|artwork)\s+of\b/i.test(text);
 }
 
 // Google Docs has no file format of its own to download; a Word .docx opens
 // and converts in Google Docs, so that's what a Google Docs request gets.
+const KEEP_IN_CHAT = /\b(?:do not|don't|dont)\s+(?:create|make|generate|save)\s+(?:any\s+)?files?\b|\bkeep (?:it|this|(?:the |this )?(?:result|answer|reply)) in (?:this )?chat\b/i;
+const QUIZLET = /\bquizlet\b/i;
+const EDIT_DOCUMENT = /\b(?:revise|edit|update|change|shorten|expand)\s+(?:the\s+|my\s+|this\s+|that\s+)?(?:previous\s+|existing\s+)?(?:document|worksheet|review packet|docx|pdf|report)\b/i;
+const NAMED_EXISTING_PDF = /\b[\w][\w .'"()-]{0,120}\.pdf\b/i;
+const EXPLICIT_NEW_PDF = /\b(?:export|download|save|convert)\b[\s\S]{0,80}\b(?:as\s+)?(?:a\s+)?pdf\b|\b(?:as|into)\s+(?:a\s+)?pdf(?:\s+file)?\b|\bpdf\s+(?:file|document|export|download)\b/i;
+
 export const GOOGLE_DOCS_REQUEST = /\bgoogle\s*docs?\b|\bgdocs?\b/i;
 
 export function documentFormatFromRequest(message) {
   const text = String(message ?? "");
-  if (GOOGLE_DOCS_REQUEST.test(text)) return "docx";
+  if (KEEP_IN_CHAT.test(text)) return null;
+  if (QUIZLET.test(text) && !EXPLICIT_NEW_PDF.test(text)) {
+    return /\b(?:tsv|tab[- ]separated|\.txt\b|text file)\b/i.test(text) ? "txt" : null;
+  }
+  if (GOOGLE_DOCS_REQUEST.test(text) && /\b(?:create|make|generate|write|export|save|convert|put|turn)\b/i.test(text) && !NAMED_EXISTING_PDF.test(text)) return "docx";
   if (/\b(?:word\s+(?:doc|document)|docx)\b/i.test(text)) return "docx";
   if (/\b(?:powerpoint|power\s*point|slide\s+deck|presentation|pptx)\b/i.test(text)) return "pptx";
-  if (/\bpdf\b/i.test(text)) return "pdf";
+  if (EXPLICIT_NEW_PDF.test(text)) return "pdf";
+  if (/\bpdf\b/i.test(text) && !NAMED_EXISTING_PDF.test(text)) return "pdf";
   if (/\bmarkdown\b|\.md\b/i.test(text)) return "md";
   if (/\b(?:plain\s+)?text\s+file\b|\.txt\b/i.test(text)) return "txt";
   if (/\b(?:csv|comma[- ]separated)\b/i.test(text)) return "csv";
   if (/\bjson\b|\.json\b/i.test(text)) return "json";
   if (/\bhtml\b|(?:web\s*page|webpage)\s+file|\.html?\b/i.test(text)) return "html";
+  if (EDIT_DOCUMENT.test(text)) return "docx";
+  // Default new documents to an editable format. Leave existing-file questions alone.
+  if (/\b(?:into|in|as|to|create|make|write|prepare|generate|produce|build)\s+(?:me\s+)?(?:an?\s+|one\s+)(?:(?:new|editable|biology|bio|illustrated|science|worksheet|practice|study|school|short)\s+){0,3}(?:document|doc)\b/i.test(text)
+    && !/\b(?:don't|don’t|do not|never|how to|explain how|instructions for|can i|could i|should i|can you tell me|is it possible|tips for)\b/i.test(text)) return "docx";
   return null;
 }
 
 export function isDocumentGenerationRequest(message) {
   const text = String(message ?? "").trim();
-  if (!text || !documentFormatFromRequest(text)) return false;
-  return /\b(?:create|make|generate|write|prepare|produce|build|put|convert|export|turn|save)\b/i.test(text)
-    && !/^\s*(?:what|how|can you explain|where)\b/i.test(text);
+  if (!text || !documentFormatFromRequest(text) || discussesSoftware(text)) return false;
+  if (/^\s*(?:what|how|can you explain|where|why|can I|could I|should I|is it possible|explain|tell me how)\b/i.test(text)
+      || /\b(?:do not|don['’]t|never)\s+(?:create|make|generate|write|produce|export|add|insert|embed)\b/i.test(text)) return false;
+  return EDIT_DOCUMENT.test(text) || /\b(?:create|make|generate|write|prepare|produce|build|put|convert|export|turn|save)\b/i.test(text)
+    || /\b(?:embed|insert|add)\b.{0,100}\b(?:images?|pictures?|illustrations?|photos?|them)\b.{0,60}\b(?:in|into|to)\b/is.test(text);
 }
 
 function toolCallBlocks(content) {
@@ -731,10 +774,14 @@ export function structuredToolCalls(data, fallbackQuery) {
   });
 }
 
+export function requestedToolCalls(data, fallbackQuery) {
+  const structured = structuredToolCalls(data, fallbackQuery);
+  if (structured.length) return structured;
+  return rawToolCalls(data?.choices?.[0]?.message?.content, fallbackQuery);
+}
+
 export function requestedToolCall(data, fallbackQuery) {
-  const structured = structuredToolCalls(data, fallbackQuery)[0];
-  if (structured) return structured;
-  return rawToolCalls(data?.choices?.[0]?.message?.content, fallbackQuery)[0] ?? null;
+  return requestedToolCalls(data, fallbackQuery)[0] ?? null;
 }
 
 export function stripRawToolCalls(content) {

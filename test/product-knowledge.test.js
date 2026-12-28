@@ -28,18 +28,19 @@ test("product facts include current pricing, limits, credit costs, refund policy
   for (const category of ["AI inference providers", "hosting and database", "email delivery", "error monitoring", "payment processing"]) {
     assert.match(publicPrivacy, new RegExp(category));
   }
-  assert.match(prompt, /support@vibhavgpt\.com/);
-  assert.match(prompt, /The official VibhavGPT website is vibhavgpt\.com/);
+  assert.match(prompt, /vibhavgpt\.com\/privacy#contact/);
+  assert.match(prompt, /official VibhavOS website is vibhavgpt\.com/);
   const sellable = [...PRODUCT_KNOWLEDGE.plans.flatMap((plan) => [...plan.features, ...plan.details]), PRODUCT_KNOWLEDGE.credits].join(" ");
   assert.doesNotMatch(sellable, /voice|dictation|Comet/i);
   assert.match(prompt, /They do not add Chat or Study usage/i);
   assert.match(prompt, /images cannot be bought beyond a plan's image allowance/i);
   assert.doesNotMatch(prompt, /cost 3 (Flex )?credits|3 Flex Credits each/i, "images never use credits, so no price in credits is promised");
-  assert.match(prompt, /image & document credits do not add images or unlock documents on Free/i);
-  assert.match(prompt, /previously called Flex Credits/i);
+  assert.match(prompt, /usage credits do not add images or unlock documents on Free/i);
+  assert.match(prompt, /previously called image & document credits/i);
+  assert.doesNotMatch(prompt, /flex\s+credits?/i, "the assistant never uses the legacy name (2026-11-27)");
   assert.match(prompt, /Free includes 2 image generations per week/i);
   // The image watermark policy (owner decision, 2026-11-16, superseding #70): the assistant is told it as it is enforced.
-  assert.match(prompt, /Images made on Free carry a small black-and-white VibhavGPT watermark[^.]*cannot be turned off on Free/);
+  assert.match(prompt, /Images made on Free carry a small black-and-white VibhavOS watermark[^.]*cannot be turned off on Free/);
   assert.match(prompt, /watermark is optional on Plus and off by default/);
   assert.match(prompt, /Higher effort may consume more output tokens/);
   assert.match(prompt, /\$1 buys 100 credits, and they do not expire/);
@@ -68,17 +69,17 @@ test("pricing questions receive the exact maintained plan facts as a correctness
 
 test("VibhavGPT questions receive maintained product facts without claiming a documentation search", () => {
   const addendum = buildProductKnowledgeAddendum("How do I delete my VibhavGPT account?");
-  assert.match(addendum, /VibhavGPT product information/);
+  assert.match(addendum, /VibhavOS product information/);
   assert.match(addendum, /Retention and deletion/);
-  assert.doesNotMatch(addendum, /Searched VibhavGPT docs/);
+  assert.doesNotMatch(addendum, /Searched VibhavOS docs/);
 });
 
 test("identity questions receive the creator answer instead of a vague model-only identity", () => {
   const addendum = buildProductKnowledgeAddendum("Who made you?");
-  assert.match(addendum, /VibhavGPT was created by Vibhav Thoota/i);
+  assert.match(addendum, /VibhavOS was created by Vibhav Thoota/i);
   assert.match(addendum, /Do not substitute an underlying provider/i);
-  assert.match(buildProductKnowledgeSystemPrompt(), /Identity: VibhavGPT was created by Vibhav Thoota/i);
-  assert.match(buildProductKnowledgeAddendum("Who created VibhavGPT?"), /VibhavGPT was created by Vibhav Thoota/i);
+  assert.match(buildProductKnowledgeSystemPrompt(), /Identity: VibhavOS was created by Vibhav Thoota/i);
+  assert.match(buildProductKnowledgeAddendum("Who created VibhavGPT?"), /VibhavOS was created by Vibhav Thoota/i);
 });
 
 test("plain currency is escaped while real inline TeX stays available to KaTeX", () => {
@@ -137,7 +138,7 @@ test("the Guarantee is VibhavGPT's own first-person promise, and the legal pages
 test("the payment processor is named on the legal pages, never in what the assistant is told", () => {
   const prompt = buildProductKnowledgeSystemPrompt();
   assert.doesNotMatch(prompt, /Stripe/);
-  assert.match(prompt, /The VibhavGPT Guarantee:\n- We never train on your chats/);
+  assert.match(prompt, /The VibhavOS Guarantee:\n- We never train on your chats/);
   // Provider names stay on the legal pages.
   assert.doesNotMatch(prompt, providerTermsPattern);
   assert.doesNotMatch(buildProductKnowledgeAddendum("How does VibhavGPT billing and cancellation work?"), /Stripe/);

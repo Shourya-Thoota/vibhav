@@ -1,53 +1,111 @@
-/* The public-site footer (site-footer.js): one grid on every public page. Tokens only. Nothing overlaps at any width from 320px:
-   the grid steps from four areas to two to one, every item wraps rather than overflows, and every link is a 44px touch target. */
+/* The public-site footer (site-footer.js): a dark band the width of the page. The brand, support and the maker's name on the left, the
+   link columns on the right; under a rule, the social marks, the Preferred Sources links and the maker's site. Every token has a
+   fallback, so the entrance (which loads no theme file) looks the same as the public pages. Nothing overlaps at any width from 320px:
+   columns drop from four to two, every item wraps rather than overflows, and every link is a 44px touch target. */
 .site-footer {
+  --sf-bg: #0d1220;
+  --sf-ink: #f2f5fb;
+  --sf-muted: #98a3b8;
+  --sf-rule: rgb(242 245 251 / 13%);
+  --sf-focus: #9cc2ff;
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr);
-  grid-template-areas:
-    "brand links social"
-    "credit credit credit";
-  gap: var(--space-lg) var(--space-xl);
-  width: min(100% - 2 * var(--page-gutter, var(--space-md)), var(--page-max, 1120px));
-  margin: var(--space-2xl) auto 0;
-  padding: var(--space-xl) 0 calc(var(--space-lg) + env(safe-area-inset-bottom));
-  border-top: var(--rule-fine) solid var(--color-rule);
-  color: var(--color-ink-2);
-  font-family: var(--font-ui);
-  font-size: var(--text-sm);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px;
+  width: min(100% - 2 * var(--page-gutter, 16px), var(--page-max, 1280px));
+  margin: 96px auto 0;
+  padding: 72px 0 calc(40px + env(safe-area-inset-bottom));
+  background-color: var(--sf-bg);
+  /* The band reaches both edges of the window without widening the page. */
+  border-image: linear-gradient(var(--sf-bg) 0 0) fill 0 / 0 / 0 100vmax;
+  color: var(--sf-ink);
+  font-family: var(--font-ui, "Inter Variable", system-ui, sans-serif);
+  font-size: var(--text-sm, 0.9375rem);
   line-height: 1.5;
+  text-align: left;
   box-sizing: border-box;
 }
 .site-footer ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
-.site-footer a { color: var(--color-ink-2); text-decoration: none; overflow-wrap: anywhere; }
-.site-footer a:hover { color: var(--color-ink); text-decoration: underline; text-underline-offset: 3px; }
-.site-footer a:focus-visible { outline: var(--ring-width) solid var(--color-focus); outline-offset: var(--ring-offset); border-radius: var(--radius-mark); transition: none; }
+.site-footer a { color: var(--sf-ink); text-decoration: none; overflow-wrap: anywhere; }
+.site-footer a:hover { color: var(--sf-ink); text-decoration: underline; text-underline-offset: 3px; }
+.site-footer a:focus-visible { outline: var(--ring-width, 2px) solid var(--sf-focus); outline-offset: var(--ring-offset, 2px); border-radius: var(--radius-mark, 4px); transition: none; }
 
-.site-footer__brand { grid-area: brand; display: grid; align-content: start; gap: var(--space-xs); min-width: 0; }
-.site-footer__mark { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: var(--hit-min); width: fit-content; color: var(--color-ink); font-family: var(--font-logo); font-size: var(--text-base); font-weight: 600; }
+.site-footer__top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 40px; }
+.site-footer__brand { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.site-footer__mark { display: inline-flex; align-items: center; gap: 8px; min-height: var(--hit-min, 44px); width: fit-content; font-family: var(--font-logo, inherit); font-size: var(--text-base, 1rem); font-weight: 650; letter-spacing: -0.025em; }
 .site-footer__mark img { width: 24px; height: 24px; }
-.site-footer__brand p { margin: 0; max-width: 36ch; color: var(--color-muted); }
-.site-footer__support { display: flex; align-items: center; width: fit-content; min-height: var(--hit-min); }
+.site-footer__support { display: flex; align-items: center; width: fit-content; min-height: var(--hit-min, 44px); }
+/* The address and its Copy email button on one line, wrapping below it only when there is no room. */
+.site-footer__contact { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.site-footer__copy {
+  display: inline-flex; align-items: center; justify-content: center; min-height: var(--hit-min, 44px); padding: 0 14px;
+  border: 1px solid var(--sf-rule); border-radius: 999px; background: transparent; color: var(--sf-muted);
+  font: inherit; font-size: var(--text-xs, 0.8125rem); white-space: nowrap; cursor: pointer;
+}
+.site-footer__copy:hover { color: var(--sf-ink); border-color: var(--sf-muted); }
+.site-footer__copy:focus-visible { outline: var(--ring-width, 2px) solid var(--sf-focus); outline-offset: var(--ring-offset, 2px); }
 
-.site-footer__links { grid-area: links; min-width: 0; }
-.site-footer__links a { display: flex; align-items: center; min-height: var(--hit-min); }
+.site-footer__maker { display: grid; gap: 6px; min-width: 0; margin-top: auto; padding-top: 32px; }
+.site-footer__wordmark { margin: 0; color: var(--sf-muted); font-size: 1.125rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.site-footer__credit { margin: 0; color: var(--sf-muted); font-size: var(--text-xs, 0.8125rem); }
 
-.site-footer__social { grid-area: social; min-width: 0; }
-.site-footer__social ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-md); }
-.site-footer__social a { display: flex; align-items: center; gap: var(--space-xs); min-height: var(--hit-min); }
-.site-footer__social svg { flex: 0 0 auto; width: 18px; height: 18px; color: var(--color-muted); }
-.site-footer__social a:hover svg { color: var(--color-ink); }
+.site-footer__links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); gap: 32px 24px; min-width: 0; align-content: start; }
+.site-footer__group { min-width: 0; }
+.site-footer__heading { margin: 0 0 8px; padding-top: 10px; color: var(--sf-muted); }
+.site-footer__links a { display: flex; align-items: center; min-height: var(--hit-min, 44px); }
 
-.site-footer__credit { grid-area: credit; margin: 0; padding-top: var(--space-md); border-top: var(--rule-fine) solid var(--color-rule); color: var(--color-muted); font-size: var(--text-xs); }
+.site-footer__bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding-top: 24px; border-top: 1px solid var(--sf-rule); }
 
-/* In the app (Settings, Usage): the same footer, filling the content column and resting at its foot. */
-.site-footer.site-footer--in-app { flex-shrink: 0; width: 100%; margin-top: auto; padding-top: var(--space-xl); }
+/* Marks only: each link keeps the platform's name for screen readers. */
+.site-footer__social { min-width: 0; }
+.site-footer__social ul { display: flex; flex-wrap: wrap; }
+.site-footer__social .social-links__label { white-space: nowrap; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.site-footer__social a { display: flex; align-items: center; justify-content: center; position: relative; width: var(--hit-min, 44px); min-height: var(--hit-min, 44px); }
+.site-footer__social svg { flex: 0 0 auto; width: 18px; height: 18px; color: var(--sf-muted); }
+.site-footer__social a:hover svg { color: var(--sf-ink); }
+
+/* "Add to Preferred Sources", one per site, each a full-size target, beside the social marks or on its own line under them. */
+.site-footer__preferred { display: flex; flex-wrap: wrap; gap: 0 24px; min-width: 0; margin: 0; }
+.site-footer__preferred a { display: flex; align-items: center; gap: 8px; min-height: var(--hit-min, 44px); color: var(--sf-muted); }
+.site-footer__preferred a:hover { color: var(--sf-ink); }
+.site-footer__preferred img { flex: 0 0 auto; width: 16px; height: auto; }
+.site-footer__legal { margin: 0; color: var(--sf-muted); font-size: var(--text-xs, 0.75rem); line-height: 1.5; }
+
+.site-footer a.site-footer__site {
+  display: inline-flex; align-items: center; min-height: 48px; margin-left: auto; padding: 0 20px;
+  border: 1px solid var(--sf-rule); border-radius: 12px; color: var(--sf-muted);
+}
+.site-footer a.site-footer__site:hover { color: var(--sf-ink); border-color: var(--sf-muted); text-decoration: none; }
+
+/* In the app (Settings, Usage): the same footer in the app's own colours, filling the content column and resting at its foot. */
+.site-footer.site-footer--in-app {
+  --sf-bg: transparent;
+  --sf-ink: var(--color-ink);
+  --sf-muted: var(--color-muted);
+  --sf-rule: var(--color-rule);
+  --sf-focus: var(--color-focus);
+  flex-shrink: 0;
+  width: 100%;
+  margin-top: auto;
+  padding-top: var(--space-xl, 32px);
+  border-top: 1px solid var(--sf-rule);
+  border-image: none;
+}
+/* The band ends the page: whatever holds it adds no space under it. */
+:has(> .site-footer:last-child:not(.site-footer--in-app)) { padding-bottom: 0; }
 /* At least this much room above it when the page is long enough to fill the column. */
-:has(+ .site-footer.site-footer--in-app) { margin-bottom: var(--space-2xl); }
+:has(+ .site-footer.site-footer--in-app) { margin-bottom: var(--space-2xl, 48px); }
 
 @media (max-width: 860px) {
-  .site-footer { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "brand brand" "links social" "credit credit"; gap: var(--space-md) var(--space-lg); }
+  .site-footer { margin-top: 64px; padding-top: 48px; gap: 32px; }
+  .site-footer__top { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  /* The maker's name follows the columns, at the foot. */
+  .site-footer__brand { display: contents; }
+  .site-footer__mark, .site-footer__contact { justify-self: start; }
+  .site-footer__links { order: 1; }
+  .site-footer__maker { order: 2; margin-top: 0; padding-top: 16px; }
+  .site-footer a.site-footer__site { margin-left: 0; }
 }
 @media (max-width: 480px) {
-  .site-footer { grid-template-columns: minmax(0, 1fr); grid-template-areas: "brand" "links" "social" "credit"; }
-  .site-footer__social ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .site-footer__links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .site-footer__social ul { display: grid; grid-template-columns: repeat(4, var(--hit-min, 44px)); }
 }

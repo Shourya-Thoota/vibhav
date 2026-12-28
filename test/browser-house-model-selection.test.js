@@ -188,7 +188,7 @@ describe("House model selection in the centered picker", { concurrency: false, t
       await routeApp(page, { tier: "pro", prefs: { preferredModel: null, lastUsedModel: null, retiredModel: "nova", responseStyle: "balanced", thinkingEffort: "low" } });
       await page.goto(`${serverUrl}/app`);
       await page.waitForSelector(".composer", { timeout: 15000 });
-      await page.getByText("VibhavGPT Nova has been retired.").first().waitFor({ timeout: 5000 });
+      await page.getByText("VibhavOS Nova has been retired.").first().waitFor({ timeout: 5000 });
       assert.match(await triggerName(page), /Choose (a|an available) model/);
     } finally {
       await context.close();

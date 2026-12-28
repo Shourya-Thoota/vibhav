@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { providerTerms, providerTermsPattern } from "./provider-terms.js";
+import { verifyRoutesBeforeEachTest } from "./route-verification.js";
 
 // One streamed chat request through the real /api/chat/stream route, on an
 // in-memory database. The model route is stubbed; it streams thinking (text,
@@ -46,12 +47,13 @@ const REPLY = "Here is the summary of your notes.";
 const frame = (chunk) => `data: ${JSON.stringify(chunk)}\n\n`;
 // Each test sets whether the stubbed model thinks before it answers.
 let modelThinks = true;
+let chunks = [REPLY];
 const modelStream = () => new Response([
   ...(modelThinks ? [
     { id: "gen-thinking", choices: [{ delta: { reasoning_details: [{ type: "reasoning.text", text: THOUGHT }] } }] },
     { choices: [{ delta: { reasoning_details: [{ type: "reasoning.encrypted", data: "OPAQUE-BLOB" }, { type: "reasoning.summary", summary: SUMMARY }] } }] },
   ] : []),
-  { choices: [{ delta: { content: REPLY } }] },
+  ...chunks.map(content => ({choices:[{delta:{content}}]})),
   { choices: [{ delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 40, completion_tokens: 12 } },
 ].map(frame).join(""), { headers: { "Content-Type": "text/event-stream" } });
 
@@ -77,7 +79,10 @@ const parseEvents = (text) => text.split("\n\n").map((block) => ({
   data: block.match(/^data:\s*(.+)$/m)?.[1],
 })).filter((item) => item.event && item.data).map((item) => ({ event: item.event, data: JSON.parse(item.data) }));
 
-test("a streamed reply shows its thinking and real stages live, and saves only how long it thought", async (t) => {
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
+
+test("a streamed reply shows its real stages live, never its raw thinking, and saves only how long it thought", async (t) => {
   assert.ok(term, "the test setup lists at least one provider name");
   await client.query("INSERT INTO user_profiles (user_id, memory_enabled) VALUES ($1, false)", [userId]);
   const { rows: [attachment] } = await client.query(
@@ -98,28 +103,26 @@ test("a streamed reply shows its thinking and real stages live, and saves only h
   assert.ok(phases.indexOf("attachments") !== -1, `attachments stage reported (${phases.join(", ")})`);
   assert.ok(phases.indexOf("attachments") < phases.lastIndexOf("thinking"), "attachments are read before the model thinks");
 
-  // Thinking arrives live, readable parts only, with provider names replaced.
+  // The model's raw thinking is never streamed to the client (the current rule, also held by router-activity-events): the stages above
+  // show progress instead. Only the reply text streams.
   const deltas = events.filter((item) => item.event === "delta").map((item) => item.data);
-  const thought = deltas.filter((delta) => typeof delta.reasoning === "string").map((delta) => delta.reasoning).join("");
-  assert.match(thought, /Reading the notes\. Unlike the model, I should keep this short\./);
-  assert.match(thought, /Plan: two sentences\./);
-  assert.doesNotMatch(thought, providerTermsPattern);
-  assert.doesNotMatch(thought, /OPAQUE-BLOB/);
+  assert.equal(deltas.some((delta) => "reasoning" in delta || "reasoningReset" in delta), false, "no thinking delta of any kind");
+  assert.doesNotMatch(JSON.stringify(events), /Reading the notes|Plan: two sentences|OPAQUE-BLOB/, "no raw thinking anywhere in the stream");
+  assert.doesNotMatch(JSON.stringify(events), providerTermsPattern);
   assert.equal(deltas.filter((delta) => typeof delta.text === "string").map((delta) => delta.text).join(""), REPLY);
-  const firstText = deltas.findIndex((delta) => typeof delta.text === "string");
-  assert.ok(deltas.findIndex((delta) => typeof delta.reasoning === "string") < firstText, "thinking streams before the reply");
 
   // The finished reply carries how long it thought, never what it thought.
   const complete = events.find((item) => item.event === "complete")?.data;
   assert.equal(complete.reply, REPLY);
-  assert.ok(Number.isSafeInteger(complete.thoughtSeconds) && complete.thoughtSeconds >= 0, `thoughtSeconds ${complete.thoughtSeconds}`);
+  // A duration is kept only from one whole second up (the rule since 2026-11-04); a scripted reply this fast thinks for less, so null.
+  assert.ok(complete.thoughtSeconds === null || (Number.isSafeInteger(complete.thoughtSeconds) && complete.thoughtSeconds >= 1), `thoughtSeconds ${complete.thoughtSeconds}`);
   for (const secret of ["Reading the notes", "Plan: two sentences", "OPAQUE-BLOB"]) assert.ok(!JSON.stringify(complete).includes(secret), secret);
 
   // Nothing of the thinking is stored; thoughtSeconds is.
   const { rows } = await client.query("SELECT role, content, metadata FROM messages ORDER BY created_at");
   assert.deepEqual(rows.map((row) => row.role), ["user", "assistant"]);
   for (const secret of ["Reading the notes", "Plan: two sentences", "OPAQUE-BLOB"]) assert.ok(!JSON.stringify(rows).includes(secret), `"${secret}" is not in the database`);
-  assert.equal(rows[1].metadata.thoughtSeconds, complete.thoughtSeconds);
+  assert.equal(rows[1].metadata.thoughtSeconds ?? null, complete.thoughtSeconds, "what is stored matches what was sent (absent means none)");
 
   // A reload brings back the reply and how long it thought, no thinking text.
   const reloaded = await (await fetch(`${base}/api/chat/conversations/${complete.conversationId}`)).json();
@@ -151,4 +154,20 @@ test("a reply that streams no thinking sends no thinking and saves no thoughtSec
   assert.equal("thoughtSeconds" in rows[0].metadata, false, "nothing about thinking is stored");
   const reloaded = await (await fetch(`${base}/api/chat/conversations/${complete.conversationId}`)).json();
   assert.equal(reloaded.history.find((message) => message.role === "assistant").thoughtSeconds, null);
+});
+
+test("a split false completion cannot reach the stream or the reloaded reply", async t => {
+  chunks = ["I’ve ", "sent the email. ", "[Download](sandbox:/fake.docx)"];
+  t.after(()=>{ chunks=[REPLY]; });
+  const base=await serve(t);
+  const response=await fetch(base+"/api/chat/stream", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({message:"Say hello in one line.",model:"lumen"})
+  });
+  const raw=await response.text();
+  assert.doesNotMatch(raw,/sent the email|fake\.docx/);
+  const complete=parseEvents(raw).find(item=>item.event==="complete")?.data;
+  assert.ok(complete?.conversationId);
+  const saved=await (await fetch(base+"/api/chat/conversations/"+complete.conversationId)).json();
+  assert.match(saved.history.find(row=>row.role==="assistant").content,/couldn’t verify/);
 });

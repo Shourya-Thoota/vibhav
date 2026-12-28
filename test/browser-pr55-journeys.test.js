@@ -262,7 +262,7 @@ test.describe("PR55 journeys (stubbed provider boundary)", { concurrency: false 
     if (server) await new Promise((resolve) => server.close(resolve));
   });
 
-  test("1. Customer model menu contains only branded Lumen/Nova/Nebula/Vulcan", async () => {
+  test("1. Customer model menu contains only branded Lumen/Vulcan/Zenith", async () => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();
     await page.goto(`${serverUrl}/?conversation=conv_journey`, { waitUntil: "domcontentloaded" });
@@ -275,7 +275,8 @@ test.describe("PR55 journeys (stubbed provider boundary)", { concurrency: false 
     const names = (
       await page.locator(".model-row__name, .ui-option, [role='option']").allTextContents()
     ).map((s) => s.trim()).filter(Boolean);
-    const branded = ["Lumen", "Nova", "Nebula", "Vulcan"];
+    const branded = ["Lumen", "Vulcan", "Zenith"];
+    assert.deepEqual(names, branded, "exactly the three current house models in order");
     for (const expected of branded) {
       assert.ok(names.some((n) => n.includes(expected)), `Missing branded choice: ${expected}; got ${names.join(" | ")}`);
     }
@@ -349,10 +350,22 @@ test.describe("PR55 journeys (stubbed provider boundary)", { concurrency: false 
     assert.ok(await skillsTab.count(), "Skills tab required");
     await skillsTab.click();
     await page.waitForSelector(".skills-library", { timeout: 10000 });
+    // Since the 2026-12 redesign, Create skill sits in the one Add custom menu (or alone on an empty library), and Use in chat in each row's menu.
+    const addCustom = page.getByRole("button", { name: "Add custom" });
+    if (await addCustom.count()) await addCustom.click();
     const createBtn = page.locator("button").filter({ hasText: /Create skill/i }).first();
     assert.ok(await createBtn.count(), "Create skill action required");
-    const useBtn = page.locator("button").filter({ hasText: /Use in chat/i }).first();
+    await page.keyboard.press("Escape");
+    // The tab opens on Discover; installed skills, with their row menus, are under Installed.
+    const installed = page.getByRole("button", { name: /^Installed/ });
+    if (await installed.count() && (await installed.getAttribute("aria-pressed")) !== "true") await installed.click();
+    const rowMenu = page.getByRole("button", { name: /^More actions for / }).first();
+    await rowMenu.waitFor({ timeout: 10000 }).catch(() => {});
+    assert.ok(await rowMenu.count(), "skill rows have their actions menu");
+    await rowMenu.click();
+    const useBtn = page.getByRole("menuitem", { name: "Use in chat" }).last();
     assert.ok(await useBtn.count(), "Use in chat required on skill rows");
+    await page.keyboard.press("Escape");
     await page.screenshot({ path: "test-results/skills-library-after.png", fullPage: true }).catch(() => {});
     await context.close();
   });
@@ -430,7 +443,7 @@ test.describe("PR55 journeys (stubbed provider boundary)", { concurrency: false 
     await context.close();
   });
 
-  test("6. A Drive mention sits inside the composer's own text on desktop and mobile, with no chip row", async () => {
+  test("6. A Drive mention sits inside the composer's own text on desktop and mobile, with one removable selection", async () => {
     fs.mkdirSync("test-results", { recursive: true });
     for (const [label, width, height] of [["desktop", 1280, 900], ["mobile", 390, 844]]) {
       const context = await browser.newContext({ viewport: { width, height } });
@@ -462,7 +475,12 @@ test.describe("PR55 journeys (stubbed provider boundary)", { concurrency: false 
       await page.locator(".composer").screenshot({ path: `test-results/composer-drive-mention-${label}.png` });
       assert.equal(box.text, "@Google Drive ", `${label} the mention is in the text itself`);
       assert.equal(box.markInside, true, `${label} the highlight stays inside the composer`);
-      assert.equal(box.chipRows, 0, `${label} there is no chip row above the text`);
+      assert.equal(box.chipRows, 1, `${label} exactly one selection row`);
+      assert.equal(await page.locator(".composer-mentions-chip").count(), 1);
+      await page.getByRole("button", { name: "Remove Google Drive", exact: true }).click();
+      assert.equal(await mention.count(), 0);
+      assert.equal(await page.locator(".composer-mentions-chips").count(), 0);
+      assert.equal((await input.inputValue()).trim(), "");
       assert.equal(box.overflow, false, `${label} has no horizontal overflow`);
       assert.equal(box.emptyThought, false, `${label} does not show Thought for 0 s`);
       await context.close();
@@ -482,36 +500,43 @@ test.describe("PR55 journeys (stubbed provider boundary)", { concurrency: false 
           const context = await engine.newContext({ viewport: { width, height }, colorScheme: viewportName === "desktop" ? "light" : "dark" });
           const page = await context.newPage();
           await page.goto(`${serverUrl}/app/extensions`, { waitUntil: "domcontentloaded" });
-          await page.waitForSelector(".ext-controls", { timeout: 15000 });
-          await page.waitForFunction(() => document.querySelectorAll(".ext-row").length === 6, null, { timeout: 15000 });
+          await page.waitForSelector(".ext-toolbar", { timeout: 15000 });
+          await page.waitForFunction(() => document.querySelectorAll(".ext-card[data-connector-id]").length === 6, null, { timeout: 15000 });
           const pageText = async () => page.locator(".extensions-page").innerText();
-          const headings = () => page.locator(".ext-group__title").allTextContents();
+          const headings = () => page.locator(".ext-section:not(.ext-section--planned) > .ext-section__head .ext-section__title").allTextContents();
           let text = await pageText();
-          assert.equal(await page.locator(".ext-row").count(), 6, `${engineName} ${viewportName} lists every published connector`);
+          assert.equal(await page.locator(".ext-card[data-connector-id]").count(), 6, `${engineName} ${viewportName} lists every published connector`);
           // No counter on screen; the count is still spoken, by a screen-reader-only status line.
           const counters = await page.evaluate(() => [...document.querySelectorAll(".extensions-page *")]
             .filter((el) => el.children.length === 0 && /\d+ (of \d+ )?connectors/.test(el.textContent))
             .map((el) => ({ text: el.textContent.trim(), spoken: Boolean(el.closest(".sr-only")) })));
           assert.deepEqual(counters, [{ text: "6 connectors", spoken: true }], `${engineName} ${viewportName}: the only count is the spoken one`);
           assert.doesNotMatch(text, /Google Workspace/, `${engineName} hides the legacy bundle`);
-          assert.deepEqual((await page.locator(".ext-row").allInnerTexts()).filter((row) => /Not connected/.test(row)), [], `${engineName} ${viewportName}: no row is tagged Not connected`);
-          assert.deepEqual(await headings(), ["Connected", "Communication", "Developer"], `${engineName} ${viewportName}: Connected first, then plain category headings`);
-          await page.getByRole("combobox", { name: "Filter connectors" }).selectOption({ label: "Not connected" });
-          text = await pageText();
-          assert.deepEqual(await headings(), ["Communication", "Developer"], `${engineName} ${viewportName} the Connected group is gone with the filter`);
-          assert.match(text, /GitHub/);
-          assert.doesNotMatch(text, /Google Drive/);
-          await page.getByRole("searchbox", { name: "Search connectors by name" }).fill("git");
-          text = await pageText();
-          assert.match(text, /GitLab/);
-          assert.doesNotMatch(text, /Weather/);
-          await page.getByRole("searchbox", { name: "Search connectors by name" }).fill("no-such-service");
-          text = await pageText();
-          assert.match(text, /No connectors match/);
-          await page.getByRole("button", { name: "Clear filters" }).first().click();
-          text = await pageText();
-          assert.equal(await page.locator(".ext-row").count(), 6, `${engineName} ${viewportName} Clear filters brings every row back`);
-          assert.doesNotMatch(text, /No connectors match/);
+          assert.deepEqual((await page.locator(".ext-card[data-connector-id]").allInnerTexts()).filter((row) => /Not connected/.test(row)), [], `${engineName} ${viewportName}: no row is tagged Not connected`);
+          assert.deepEqual((await headings()).sort(), ["Communication","Developer","Productivity","Utilities"]);
+          const ids = () => page.locator(".ext-card[data-connector-id]").evaluateAll(nodes => nodes.map(n => n.dataset.connectorId).sort());
+          const all = ["github","gitlab","gmail","googledrive","weather","web_search"];
+          assert.deepEqual(await ids(), all);
+          assert.deepEqual(await page.locator('.ext-card[data-status="disconnected"]').evaluateAll(nodes => nodes.map(n => n.dataset.connectorId).sort()), ["github","gitlab","gmail"]);
+          const show = page.getByRole("group", { name: "Show" });
+          await show.getByRole("button", { name: /^Connected/ }).click();
+          assert.deepEqual(await page.locator(".ext-item[data-connector-id]").evaluateAll(nodes => nodes.map(n => n.dataset.connectorId).sort()), ["googledrive","weather","web_search"]);
+          await show.getByRole("button", { name: "Discover" }).click();
+          await page.getByRole("combobox", { name: "Category" }).selectOption({ label: "Developer" });
+          assert.deepEqual(await ids(), ["github","gitlab"]);
+          const search = page.getByRole("searchbox", { name: "Search connectors" });
+          await search.fill("git");
+          assert.deepEqual(await ids(), ["github","gitlab"]);
+          await search.fill("gitlab");
+          assert.deepEqual(await ids(), ["gitlab"]);
+          await search.fill("no-such-service");
+          assert.deepEqual(await ids(), []);
+          assert.match(await pageText(), /Nothing matches/);
+          await page.locator(".ext-empty").getByRole("button", { name: "Clear search" }).click();
+          assert.deepEqual(await ids(), all);
+          assert.equal(await search.inputValue(), "");
+          assert.equal(await page.getByRole("combobox", { name: "Category" }).inputValue(), "all");
+          assert.doesNotMatch(await pageText(), /Nothing matches/);
           await context.close();
         }
       }

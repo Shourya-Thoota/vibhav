@@ -24,6 +24,8 @@ export function fold(text) {
 export const publicPlace = (place) => ({ id: place.id, city: place.name, region: place.region || null, country: place.country, timezone: place.timezone });
 export const placeById = (id) => load().find((place) => place.id === String(id)) ?? null;
 export const placeCount = () => load().length;
+// The listed place a stored location names (the account keeps its city, region and country, not its id), for its country code.
+export const placeForStored = ({ city, region, country } = {}) => (city ? load().find((place) => place.name === city && place.country === country && (place.region || null) === (region || null)) ?? null : null);
 
 export const SEARCH_MAX_LENGTH = 80;
 

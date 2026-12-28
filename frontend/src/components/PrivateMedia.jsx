@@ -4,6 +4,7 @@ import { fetchPrivateFile, isPrivateFileUrl } from "../api.js";
 import { Modal } from "./ui.jsx";
 import { scrollRoot } from "./DiagramViewer.jsx";
 import { DirectDownload } from "../native-download.js";
+import { replyImageSource } from "../reply-image.js";
 
 // How close to the visible area a lazy file must come before it downloads.
 export const NEAR_VIEW_MARGIN = "600px";
@@ -62,6 +63,20 @@ export function PrivateImage({ src, alt, lazy = false, ...props }) {
   return <img {...props} src={privatePath ? url : src} alt={alt} />;
 }
 
+/**
+ * An image written in a reply's Markdown (Batch 6): the account's own files and inline images are shown; an image on another site is
+ * never loaded by itself (that request could carry data out of the conversation), so it is a link naming the site instead.
+ */
+export function ReplyImage({ src, alt }) {
+  const source = replyImageSource(src);
+  if (source.kind === "private" || source.kind === "inline") return <PrivateImage src={src} alt={alt} />;
+  const label = String(alt ?? "").trim() || "Image";
+  if (source.kind === "external") {
+    return <a className="reply-image-link" href={src} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer" title={`Open the image on ${source.host}`}>{label} ({source.host})</a>;
+  }
+  return <span className="reply-image-link">{label}</span>;
+}
+
 export async function saveFile(blob, name) {
   const filename = (name || "download").replace(/[\\/:*?"<>|]/g, "_");
   if (Capacitor.isNativePlatform()) {
@@ -103,17 +118,42 @@ function FileViewer({ path, name, onClose }) {
   const { url, blob, error, retry } = usePrivateFile(path);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-  return <Modal open onClose={onClose} title={name || "File preview"} size="lg">
-    <button type="button" className="btn btn--quiet" onClick={onClose}>Close preview</button>
-    {error ? <div role="alert"><p>{error}</p><button type="button" onClick={retry}>Retry</button></div> : !url ? <p role="status">Loading file…</p> :
-      blob.type.startsWith("image/") ? <img className="private-file-preview" src={url} alt={name || "Image preview"} /> :
-      <p>Your file is ready. Use Save file to open it in your preferred app.</p>}
-    {saveError && <p role="alert">{saveError}</p>}
-    <button type="button" className="btn btn--secondary" disabled={!blob || saving} onClick={async () => {
-      setSaving(true); setSaveError("");
-      try { await saveFile(blob, name); } catch (err) { setSaveError(err.message); }
-      finally { setSaving(false); }
-    }}>{saving ? "Saving…" : "Save file"}</button>
+  const [text, setText] = useState("");
+  const type = blob?.type || "";
+  const textLike = /text|json|csv|markdown|xml/.test(type) || /\.(txt|md|csv|json|log)$/i.test(name || "");
+  const pdf = type === "application/pdf" || /\.pdf$/i.test(name || "");
+  useEffect(() => {
+    if (!blob || !textLike) { setText(""); return undefined; }
+    let cancelled = false;
+    blob.text().then((value) => { if (!cancelled) setText(value.slice(0, 200_000)); }).catch(() => { if (!cancelled) setText(""); });
+    return () => { cancelled = true; };
+  }, [blob, textLike]);
+  const bytes = blob ? (blob.size < 1024 ? `${blob.size} B` : `${Math.max(1, Math.round(blob.size / 1024))} KB`) : "";
+  return <Modal open onClose={onClose} title={name || "File preview"} size="preview">
+    <header className="file-preview__bar">
+      <div className="file-preview__id">
+        <span className="file-preview__kind" aria-hidden="true">{pdf ? "PDF" : textLike ? "TXT" : "FILE"}</span>
+        <p className="file-preview__name" title={name || "File"}>{name || "File"}</p>
+        {bytes && <p className="file-preview__meta">{type || "Unknown type"} · {bytes}</p>}
+      </div>
+      <div className="file-preview__actions">
+        <button type="button" className="btn btn--secondary" disabled={!blob || saving} onClick={async () => {
+          setSaving(true); setSaveError("");
+          try { await saveFile(blob, name); } catch (err) { setSaveError(err.message); }
+          finally { setSaving(false); }
+        }}>{saving ? "Saving…" : "Download"}</button>
+        <button type="button" className="file-preview__close" aria-label="Close preview" onClick={onClose}>×</button>
+      </div>
+    </header>
+    <div className="file-preview__body">
+      {error ? <div role="alert"><p>{error}</p><button type="button" className="btn btn--secondary" onClick={retry}>Retry</button></div>
+        : !url ? <p role="status">Loading preview…</p>
+        : pdf ? <iframe className="file-preview__frame" title={name || "PDF preview"} src={url} />
+        : textLike && text ? <pre className="file-preview__text">{text}</pre>
+        : blob?.type?.startsWith("image/") ? <img className="file-preview__image" src={url} alt={name || "Image preview"} />
+        : <p>This file type cannot be shown here. Download it to open it in another app.</p>}
+      {saveError && <p role="alert">{saveError}</p>}
+    </div>
   </Modal>;
 }
 

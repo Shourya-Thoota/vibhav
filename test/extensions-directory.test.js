@@ -6,6 +6,7 @@ import path from "node:path";
 import { STATUS_FILTERS, availableStatusFilters, groupConnectors, connectorNeedsPermissions } from "../frontend/src/components/extensions/connector-directory.js";
 import { COMPARISON_GROUPS } from "../frontend/src/plan-comparison.js";
 import { PRODUCT_KNOWLEDGE } from "../frontend/src/product-knowledge.js";
+import { connectorState } from "../frontend/src/components/extensions/extension-labels.js";
 import { defaultConnectors } from "./support/extensions-fixture.js";
 
 // The Extensions page after its redesign (connector directory and skills), the removed + menu memory switch, and the memory wording.
@@ -62,72 +63,85 @@ test("a filter is offered only when it would show something, so there is no empt
 
 // ---- The page's source ----------------------------------------------------------------------------------
 
-test("no row is tagged 'Not connected', and nothing counts the directory on screen", () => {
+// The marketplace redesign (2026-12-12, owner brief): cards carry a quiet state line only when it says something, a small action
+// at the upper right, and open their details in a panel. This replaces the 2026-11-26 rule that every card printed "Not connected"
+// and the category chips carried counts: a card that is not connected now shows its Connect action, named for the service.
+test("each state has a word, drawn by one shared function, and a card shows it only when it says something", () => {
+  const all = published();
+  const by = (id) => all.find((c) => c.id === id);
+  assert.deepEqual(connectorState(by("gmail")), { tone: "warn", label: "Needs permissions" });
+  assert.deepEqual(connectorState(by("googledrive")), { tone: "ok", label: "Connected" });
+  assert.deepEqual(connectorState(by("weather")), { tone: "ok", label: "Built in" });
+  assert.equal(connectorState(by("github")).label, "Not connected");
+  for (const [status, label] of [["needs_reconnect", "Needs reconnecting"], ["verification_required", "Verification required"], ["pending_auth", "Waiting for authorization"], ["configuration_required", "Setup required"]]) {
+    assert.equal(connectorState({ id: "x", status }).label, label, status);
+  }
+  assert.equal(connectorState({ id: "x", status: "connected", enabled: false }).label, "Turned off");
+  assert.equal(connectorState({ id: "x", availability: "planned" }).label, "Planned");
+  for (const connector of all) assert.match(connectorState(connector).label, /[A-Za-z]{4,}/, `${connector.id}: a word, not a colour alone`);
   const jsx = stripJsComments(read(JSX));
-  assert.doesNotMatch(jsx, /Not connected/, "that word is only the filter's own label, in connector-directory.js");
-  assert.doesNotMatch(jsx, /extensions-tabs__badge|extensions-filter-count|category-pill|extensions-category-pills|extensions-result-count/, "no count badge, no pill row");
-  // The only use of the count is the spoken status line.
-  assert.equal((jsx.match(/resultCountLabel/g) ?? []).length, 2, "defined once, used once");
-  assert.match(jsx, /<p className="sr-only" role="status" aria-live="polite">\{resultCountLabel\}<\/p>/);
-  assert.doesNotMatch(jsx, /\{(?:visibleConnectors|connectors|skills)\.length\}/, "no length is printed in a tab, chip or heading");
+  assert.match(jsx, /if \(!state\.label \|\| state\.label === "Not connected"\) return null;/, "no quiet word on a card that is simply not connected: its action says Connect");
+  assert.match(jsx, /<span className="ext-card__tag">Planned<\/span>/, "a planned card says Planned");
+  // Counts: only the Connected or Installed view carries one; the spoken status line stays for a screen reader.
+  assert.match(jsx, /className="ext-seg__count"/);
+  assert.doesNotMatch(jsx, /extensions-tabs__badge|extensions-filter-count|ext-chip__count/, "no badge on the tabs and no counts on the categories");
+  assert.match(jsx, /<p className="sr-only" role="status" aria-live="polite">/);
   assert.doesNotMatch(jsx, /connectors-empty|empty-skills-panel|border: 1px dashed|dashed/);
 });
 
-test("a mark appears only when it says something, always with a word", () => {
+test("a mark never stands alone: every icon on a card or row comes with its word, at least for a screen reader", () => {
   const jsx = stripJsComments(read(JSX));
-  const marks = [...jsx.matchAll(/<span className="ext-mark[^"]*">([\s\S]*?)<\/span>/g)].map((m) => m[1].replace(/<[^>]*>/g, "").replace(/\{[^}]*\}/g, "").trim());
-  // A row under the "Connected" heading no longer repeats a visible "Connected" badge (the heading says it); each row's state is still given in
-  // words, to a screen reader, and every problem state keeps a visible word.
-  assert.ok(marks.includes("Needs permissions") && marks.includes("Needs reconnecting") && marks.includes("Setup required") && marks.includes("Waiting for authorization") && marks.includes("Disabled"));
-  assert.ok(!marks.includes("Connected"), "no per-row Connected badge repeating the group heading");
-  for (const mark of marks) assert.ok(/[A-Za-z]{4,}/.test(mark), `"${mark}" is a word, not a colour or an icon alone`);
-  assert.match(jsx, /\{isConnected && <span className="sr-only">Connected<\/span>\}/, "each connected row's state is still announced");
-  assert.match(jsx, /<h2 className="ext-group__title"/, "and the visible group heading carries it");
-  // Each mark is conditional on a state; there is no unconditional status span in a row.
-  assert.match(jsx, /\{needsReconnect && \(\s*<span className="ext-mark ext-mark--warn">/);
-  assert.match(jsx, /\{needsPermissions && \(\s*<span className="ext-mark ext-mark--warn">/);
-  assert.match(jsx, /\{!enabled && <span className="ext-mark">Disabled<\/span>\}/, "a skill is marked only when it is off");
+  // The check and warning icons beside a state always sit inside .ext-state with the label.
+  assert.match(jsx, /<span className="ext-state" data-tone=\{state\.tone\}>\{state\.tone === "warn" \? <AlertTriangle aria-hidden="true" \/> :[\s\S]*?\}\{state\.label\}<\/span>/);
+  // The card's upper-right action: a named button, or a state with an sr-only word.
+  for (const name of ["`Connect ${name}`", "`Reconnect ${name}`"]) assert.ok(jsx.includes(name), name);
+  assert.match(jsx, /data-tone="ok"[^>\n]*title=\{state\.label\}><Check aria-hidden="true" \/><span className="sr-only">\{state\.label\}<\/span>/);
+  assert.match(jsx, /\{!enabled && <span className="ext-state" data-tone="off">Off<\/span>\}/, "a skill is marked only when it is off");
+  assert.match(jsx, /<h2 className="ext-section__title" id=\{id\}>\{title\}<\/h2>/, "category sections keep their headings");
 });
 
-test("every row's buttons are named for their service, and the behaviour behind them is unchanged", () => {
+test("every control is named for its service, and the behaviour behind them is unchanged", () => {
   const jsx = stripJsComments(read(JSX));
-  for (const name of ["Manage ${displayName}", "Disconnect ${displayName}", "Enable or disable ${displayName}", "${displayName} requires owner setup"]) {
-    assert.ok(jsx.includes("`" + name + "`"), `aria-label ${name}`);
-  }
-  // The connect button is named for its service, and says "Reconnect" for a connection the provider has lost.
-  assert.ok(jsx.includes("`${needsReconnect ? \"Reconnect\" : \"Connect\"} ${displayName}`"), "aria-label Connect/Reconnect ${displayName}");
+  const detail = stripJsComments(read("frontend/src/components/extensions/ConnectorDetail.jsx"));
+  for (const name of ["Connect ${name}", "Reconnect ${name}", "${name} details", "Manage ${name}"]) assert.ok(jsx.includes("`" + name + "`"), `aria-label ${name}`);
+  for (const name of ["Disconnect ${name}", "Use ${name} in chat", "${name} requires owner setup"]) assert.ok(detail.includes("`" + name + "`"), `details: aria-label ${name}`);
+  assert.doesNotMatch(jsx, /aria-label=\{`Use \$\{name\} in chat/, "chat settings only appear in details");
   // The same requests, in the same order, with the same confirmation.
   assert.ok(jsx.includes("/initiate`"));
   assert.ok(jsx.includes("/disconnect`"));
   assert.match(jsx, /method: "PATCH",\s*body: JSON\.stringify\(\{ enabled: nextState \}\)/);
   assert.match(jsx, /window\.confirm\(`Disconnect \$\{displayName\}\? Tools from this service will stop being available to your assistant\.`\)/);
   assert.match(jsx, /openConnectorAuthorization\(/);
-  // Enable, disable and disconnect live in a Manage panel under the row, opened by a disclosure.
-  assert.match(jsx, /aria-expanded=\{manageOpen\}[\s\S]*?aria-controls=\{panelId\}/);
-  assert.match(jsx, /\{isConnected && manageOpen && \(\s*<div className="ext-row__manage" id=\{panelId\}>/);
-  assert.match(jsx, /role="switch"/);
-  assert.match(jsx, /\{!isSystem && \(/, "the built-in services still cannot be disconnected");
+  assert.match(jsx, /api\("\/api\/connectors\/" \+ connector\.id \+ "\/tools\/" \+ tool, \{ method: "PATCH", body: JSON\.stringify\(\{ enabled \}\) \}\)/, "a tool's switch is the same request");
+  // Turning a connector on or off, disconnecting it and its tools live in its details, a dialog opened from the card.
+  assert.match(jsx, /<Sheet open=\{Boolean\(detail\)\} onClose=\{\(\) => setDetailId\(null\)\} labelledBy=\{detailHeading\} variant="side">/);
+  assert.match(read("frontend/src/components/extensions/Sheet.jsx"), /role="dialog"[\s\S]*aria-modal="true"/);
+  assert.match(detail, /<Switch/);
+  assert.match(read("frontend/src/components/ui/switch.jsx"), /role="switch"/, "details share the app's one native, named switch");
+  assert.match(detail, /const linked = connected && !system;/, "the built-in services still cannot be disconnected");
+  assert.match(detail, /\{linked && \(\s*<>[\s\S]*?aria-label=\{`Disconnect \$\{name\}`\}/, "Disconnect is drawn only for a linked account");
+  assert.match(detail, /Always asks for your approval first/, "actions are told apart from reads");
 });
 
-test("the Skills tab has one set of Import and Create skill actions, in every state, and no invented templates", () => {
+test("the page has one primary action, Add custom, which holds Create skill and both imports, and templates open in the editor", () => {
   const jsx = stripJsComments(read(JSX));
-  assert.equal((jsx.match(/aria-label="Import skill"/g) ?? []).length, 1, "one Import");
-  assert.equal((jsx.match(/aria-label="Create skill"/g) ?? []).length, 1, "one Create skill");
-  assert.equal((jsx.match(/onClick=\{openNewSkillModal\}/g) ?? []).length, 1);
-  assert.doesNotMatch(jsx, /extensions-actions-row/, "the second set, in the empty box, is gone");
-  assert.doesNotMatch(jsx, /skills\.length\}<\/span>|extensions-tabs__badge/, "no count chip on the tab");
-  const skills = jsx.slice(jsx.indexOf('id="ext-panel-skills"'));
-  assert.doesNotMatch(skills.slice(0, skills.indexOf("SKILL CREATION") > 0 ? skills.indexOf("SKILL CREATION") : undefined), /template|starter|example/i, "no template or starter is offered: none exists in the product");
+  assert.equal((jsx.match(/ext-btn--primary/g) ?? []).length, 1, "one filled action");
+  assert.match(jsx, /<Plus aria-hidden="true" \/><span>Add custom<\/span>/);
+  for (const item of [">Create skill</MenuItem>", ">Import skill file</MenuItem>", ">Import from GitHub</MenuItem>"]) assert.equal(jsx.split(item).length - 1, 1, item);
+  assert.doesNotMatch(jsx, /extensions-actions-row/, "no second set of actions");
+  assert.doesNotMatch(jsx, /extensions-tabs__badge/, "no count chip on the tab");
+  assert.match(jsx, /onClick=\{\(\) => newSkill\(templateDraft\(template\)\)\}/, "a template opens, editable, in the editor before anything is saved");
+  assert.match(read("frontend/src/components/extensions/SkillLibrary.jsx"), /export function templateDraft\(/);
 });
 
 test("the empty Skills state says what a skill is and what happens in chat, and each sentence is true of the code", () => {
   const jsx = read(JSX);
-  const empty = jsx.match(/<div className="ext-empty">([\s\S]*?)<\/div>/)[1];
+  const empty = jsx.match(/<div className="ext-empty" role="status" data-empty="skills">([\s\S]*?)<div className="ext-row__actions">/)[1];
   const sentences = [...empty.matchAll(/<p>([\s\S]*?)<\/p>/g)].map((m) => m[1].replace(/&rsquo;/g, "’").trim());
   assert.deepEqual(sentences, [
     "A skill is a set of instructions you save once, such as how you want a weekly update written.",
-    "In chat, type / and pick a skill. Its instructions are added to the assistant’s guidance for that reply.",
-    "If you pick none, every enabled skill applies. Disable a skill to stop that.",
+    "In chat, type @ or / and pick a skill. Its instructions are added to the assistant’s guidance for that reply.",
+    "If you pick none, an enabled skill is used only when your message matches what it is for. Turn a skill off to stop that.",
   ], "two or three plain sentences");
   // 1. A skill is saved instructions (plain prompt text, no code).
   const service = read("src/skills/service.js");
@@ -135,24 +149,30 @@ test("the empty Skills state says what a skill is and what happens in chat, and 
   assert.match(service, /declarative prompt instructions only/);
   // 2. In chat the picked skill's instructions go into the assistant's guidance for that reply.
   const chat = read("src/chat/router.js");
-  assert.match(chat, /<CustomSkills>\\nThe user has enabled the following custom skills\. Follow their instructions when responding:/);
-  assert.match(chat, /### Skill: \$\{s\.name\}\\n\$\{s\.instructions\}/);
+  // Stage 5: only the skills chosen for the request reach the model, as untrusted guidance (skills/selection.js).
+  const selection = read("src/skills/selection.js");
+  assert.match(chat, /const skillsContext = skillsPromptBlock\(skillSelection\);/);
+  assert.match(selection, /<SelectedSkills>\nThese skills were chosen for this request/);
   // 3. The picker is the slash in the message box.
   assert.match(read("frontend/src/composer-mentions.js"), /detectSkillSlash/);
   assert.match(read("frontend/src/components/composer/ComposerMentions.jsx"), /detectMentionTrigger/);
-  // 4. With none picked, every enabled skill applies; a disabled one never does.
-  assert.match(chat, /requestedSelectedSkillIds\.length\s*\?\s*userSkillsList\.filter\(\(s\) => requestedSelectedSkillIds\.includes\(s\.id\) && s\.enabled\)\s*:\s*userSkillsList\.filter\(\(s\) => s\.enabled\)/);
+  // 4. With none picked, only an enabled skill the message matches is used; a disabled one never is (test/skills-selection.test.js).
+  assert.match(selection, /const automaticAllowed = \(skill\) => Boolean\(skill\.enabled\) && skill\.settings\?\.automatic !== false;/);
+  assert.match(selection, /const automaticFor = \(skill, lookup\) => automaticAllowed\(skill\) && \(!lookup \|\| servesLookups\(skill\)\);/);
+  assert.match(selection, /\.filter\(\(skill\) => automaticFor\(skill, lookup\) && !used\.some/);
+  assert.match(selection, /\.filter\(\(\{ score \}\) => score >= AUTO_THRESHOLD\)/);
   assert.doesNotMatch(sentences.join(" "), /\b(?:leverage|seamless|robust|powerful|unlock|supercharge|effortless|cutting-edge|revolutionary|elevate)\b/i);
 });
 
 test("the page keeps its stable hooks and the shared styles the Settings connectors page still uses", () => {
   const jsx = read(JSX);
-  for (const hook of ['className="page page--wide extensions-page"', "extensions-back", 'role="tablist"', "extensions-tabs__tab", "skills-library", 'activeTab === "plugins"', 'activeTab === "skills"']) assert.ok(jsx.includes(hook), hook);
+  for (const hook of ['className="page page--wide extensions-page"', "extensions-back", 'role="tablist"', "extensions-tabs__tab", "skills-library", 'kind === "connectors"', 'kind === "skills"']) assert.ok(jsx.includes(hook), hook);
   const shared = read("frontend/src/components/extensions/extensions.css");
-  for (const rule of [".connector-row", ".connector-toggle", ".status-badge", ".connectors-list", ".skill-dialog", ".skill-dropzone", ".service-logo"]) assert.ok(shared.includes(rule), `${rule} is still there for the pages and dialogs that use it`);
+  for (const rule of [".connector-row", ".status-badge", ".connectors-list", ".skill-dialog", ".skill-dropzone", ".service-logo"]) assert.ok(shared.includes(rule), `${rule} is still there for the pages and dialogs that use it`);
   for (const gone of [".category-pill", ".extension-card", ".extensions-filter-btn", ".empty-skills-panel", ".skill-row {"]) assert.equal(shared.includes(gone), false, `${gone} is gone`);
   const settings = read("frontend/src/components/ConnectorsSettings.jsx");
   assert.match(settings, /className="connector-row"|className=\{`connector-row/, "Settings > Connectors still renders its own rows");
+  assert.match(settings, /<Switch\b/, "and its on/off control is the shared switch");
 });
 
 // ---- The stylesheet ------------------------------------------------------------------------------------
@@ -163,7 +183,7 @@ test("the stylesheet uses theme tokens only: every var() exists, and no raw colo
   const defined = new Set([...theme.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map((m) => m[1]));
   const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)/gi)].map((m) => m[1]));
   for (const token of used) assert.ok(defined.has(token), `${token} is defined in the theme`);
-  for (const token of ["--hit-min", "--gap-hit", "--ring-width", "--ring-offset", "--logo-md", "--page-narrow", "--switch-width", "--switch-height", "--switch-knob", "--switch-inset", "--switch-travel", "--veil-hover", "--veil-press", "--veil-fill", "--dur-spin", "--color-warn"]) {
+  for (const token of ["--hit-min", "--gap-hit", "--ring-width", "--ring-offset", "--logo-md", "--page-narrow", "--switch-width", "--switch-height", "--switch-knob", "--switch-inset", "--switch-travel", "--skill-meta-column", "--veil-hover", "--veil-press", "--veil-fill", "--dur-spin", "--color-warn"]) {
     assert.ok(defined.has(token), `${token} was added to the theme before the stylesheet used it`);
   }
   const body = css.replace(/@media[^{]*\{/g, "{"); // a breakpoint is a media query, which cannot read a token
@@ -185,7 +205,10 @@ test("only transform and opacity animate, and nothing moves under reduced motion
   const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
   assert.match(reduced, /transition: none;/);
   assert.match(reduced, /\.ext-spin \{ animation: none; \}/);
-  for (const selector of [".ext-btn", ".ext-btn::before", ".ext-btn__chevron", ".ext-select__control", ".ext-switch__track::after", ".extensions-tabs__tab::after"]) assert.ok(reduced.includes(selector), `${selector} stops moving`);
+  for (const selector of [".ext-btn", ".ext-btn::before", ".ext-btn__chevron", ".ext-select__control", ".extensions-tabs__tab::after"]) assert.ok(reduced.includes(selector), `${selector} stops moving`);
+  const switchCss = stripCssComments(read("frontend/src/components/ui/switch.css"));
+  for (const m of switchCss.matchAll(/transition\s*:\s*([^;]+);/g)) for (const part of m[1].split(",")) assert.ok(["transform", "none"].includes(part.trim().split(/\s+/)[0]), `the switch moves only its knob: ${part.trim()}`);
+  assert.match(switchCss, /prefers-reduced-motion: reduce\)[^}]*\.ui-switch__track::after[^}]*transition: none/, "and its knob stops under reduced motion");
 });
 
 test("every control has all eight states, with a solid ring of at least 2px", () => {
@@ -216,9 +239,10 @@ test("the accent is a fill for the one primary action and the focus ring, never 
   const css = stripCssComments(read(CSS));
   const accentLines = css.split("\n").filter((l) => /--color-accent\b(?!-)/.test(l));
   for (const line of accentLines) assert.doesNotMatch(line, /(?<![\w-])color\s*:\s*var\(--color-accent\)/, `accent is not a text colour: ${line.trim()}`);
-  // The only fill in the sheet is the primary button.
+  // The primary button and an on switch both use the accent as a fill.
   const fills = [...css.matchAll(/([^{}]+)\{[^}]*background:\s*var\(--color-accent\)/g)].map((m) => m[1].trim());
   assert.deepEqual(fills, [".ext-btn--primary"]);
+  assert.match(stripCssComments(read("frontend/src/components/ui/switch.css")), /\.ui-switch input:checked \+ \.ui-switch__track[^{]*\{[^}]*background: var\(--color-accent\)/, "an on switch is the other accent fill");
   const jsx = read(JSX);
   assert.equal((jsx.match(/ext-btn--primary/g) ?? []).length, 1, "one filled primary action in the page");
 });
@@ -249,10 +273,14 @@ test("the + menu has no memory switch and the composer no longer reads or sends 
   const app = stripJsComments(read("frontend/src/App.jsx"));
   // "Use memory when answering" is the account-wide Settings switch (Slice 3), not the removed per-chat one.
   assert.doesNotMatch(app, /Use memory(?! when answering)|useMemoryChosen|setUseMemory|memoryAccountOn|\buseMemory\b/, "none of the switch's code is left");
-  // The menu: Photos, Files, the writing tools where offered, and Response mode where it applies, with no divider left dangling.
+  // The menu: Photos, Files, then one step each for the writing tools, skills, connectors and response style where they apply, with the
+  // divider drawn only when one of them follows.
+  assert.match(app, /const responseStyleSupported = mode !== "study" && preferencesLoaded/);
   const menu = app.slice(app.indexOf(">Photos</MenuItem>"), app.indexOf("</Menu>", app.indexOf(">Photos</MenuItem>")));
   assert.match(menu, />Files<\/MenuItem>/);
-  assert.match(menu, /\{mode !== "study" && <>\s*<MenuSeparator \/>\s*<MenuGroup label="Response mode">/, "the divider belongs to Response mode, so Study does not end on one");
+  // The divider is drawn only when a step follows it, so it is never left dangling; there is no web-search switch to follow it.
+  assert.match(menu, />Files<\/MenuItem>\s*\{\(onOpenWritingTools \|\| showSkills \|\| showConnectors \|\| responseStyleSupported\) && <MenuSeparator \/>\}/, "no divider left dangling");
+  assert.doesNotMatch(menu, /automaticWebSearch|Automatic web search/);
   assert.doesNotMatch(menu, /Brain size=\{16\} \/>\} description=\{memory/);
 });
 
@@ -291,7 +319,9 @@ test("links in text take the theme's link class, not the browser's default blue"
   const link = read("frontend/src/styles.css").match(/\.link \{[^}]*\}/)[0];
   assert.match(link, /color: var\(--color-accent-text\);/);
   assert.match(read("frontend/src/components/LocationSettings.jsx"), /<a className="link" href="https:\/\/www\.geonames\.org\/"/);
-  assert.match(read("frontend/src/components/ActionApprovalCard.jsx"), /<a className="link" href=\{providerFileLink\(action\.result\)\}/);
+  const card = read("frontend/src/components/ActionApprovalCard.jsx");
+  assert.match(card, /const link = providerFileLink\(action\.result\);/);
+  assert.match(card, /<a className="link" href=\{link\}/);
   assert.match(read("frontend/src/components/ConnectorsSettings.jsx"), /<a className="link" href=\{manualAuthLink\}/);
   // Extensions shows it as the shared Banner's one action: a button-styled link, never the browser's default blue.
   assert.match(read(JSX), /action=\{<a className="btn btn--secondary" href=\{manualAuthLink\}/);

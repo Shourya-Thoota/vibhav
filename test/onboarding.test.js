@@ -11,24 +11,26 @@ test("older saved answers gain the new questions' defaults", () => {
   assert.equal(record.preferred_name, "");
   assert.equal(record.expertise, "some");
   assert.equal(record.units, "auto");
-  assert.equal(record.sky, "dark");
+  assert.equal(record.sky, "light");
   assert.equal(record.theme, "nebula");
   assert.equal(record.personality.concise_detailed, 20);
 });
 
-test("the retired Code role is no longer offered, and a saved one is dropped safely", () => {
-  assert.equal(ROLE_OPTIONS.some((option) => option.value === "code"), false);
+// The Code role was retired in #5 and is offered again as "Coding & building" (owner's survey brief, 2026-11-20), next to "3D Build
+// mode". Build is a paid workspace, so neither answer lands a new account behind a plan wall: both open in Chat.
+test("the Code role is offered again as Coding & building, lands in Chat, and unknown roles are still dropped safely", () => {
   const roleStep = ONBOARDING_STEPS.find((step) => step.id === "role");
-  assert.equal(roleStep.options.some((option) => option.value === "code" || option.label === "Code"), false);
+  assert.equal(roleStep.options.find((option) => option.value === "code")?.label, "Coding & building");
+  assert.equal(ROLE_OPTIONS.find((option) => option.value === "code")?.mode, "chat");
   const record = normalizeOnboarding({ onboarding_completed: true, role: ["code", "study", "write", "not-a-role"] });
-  assert.deepEqual(record.role, ["study", "write"]);
-  assert.deepEqual(normalizeOnboarding({ role: ["code"] }).role, []);
+  assert.deepEqual(record.role, ["code", "study", "write"]);
+  assert.deepEqual(normalizeOnboarding({ role: ["not-a-role"] }).role, []);
   assert.equal(record.onboarding_completed, true, "an older answer set still counts as finished");
 });
 
 test("unknown answers fall back instead of reaching the prompt", () => {
   const record = normalizeOnboarding({ expertise: "wizard", units: "cubits", sky: "plaid" });
-  assert.deepEqual([record.expertise, record.units, record.sky], ["some", "auto", "dark"]);
+  assert.deepEqual([record.expertise, record.units, record.sky], ["some", "auto", "light"]);
 });
 
 test("a preferred name is one short line of plain text", () => {
@@ -59,5 +61,5 @@ test("merging keeps the user's own text and replaces only the managed block", ()
 test("every step has a headline and the last step offers the sky", () => {
   for (const step of ONBOARDING_STEPS) assert.ok(step.headline, step.id);
   assert.equal(ONBOARDING_STEPS.at(-1).kind, "themes");
-  assert.deepEqual(ONBOARDING_STEPS.map((step) => step.id), ["welcome", "name", "role", "expertise", "personality", "units", "capability", "theme"]);
+  assert.deepEqual(ONBOARDING_STEPS.map((step) => step.id), ["welcome", "name", "role", "expertise", "personality", "units", "capability", "buddy", "theme"]);
 });

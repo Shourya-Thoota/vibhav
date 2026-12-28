@@ -8,7 +8,7 @@ const { app } = await import("../src/server.js");
 const { parserFailureMessage } = await import("../src/security/request-error-message.js");
 
 const SENTINEL = "SENTINEL_REQUEST_VALUE";
-const VOICE_REMOVED = { error: "Voice is no longer available in VibhavGPT.", code: "voice-removed" };
+const VOICE_REMOVED = { error: "Voice is no longer available in VibhavOS.", code: "voice-removed" };
 
 // Runs the real app on a free local port. fetch may reach only that exact origin (anything else
 // throws at once and is recorded, never forwarded), and the database pool is spied so any query or

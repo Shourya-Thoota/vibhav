@@ -88,7 +88,7 @@ export function ModelSelector({
     },
     {
       id: "lumen",
-      displayName: "VibhavGPT Lumen",
+      displayName: "VibhavOS Lumen",
       shortName: "Lumen",
       isNative: true,
       description: "Low consumption everyday assistance.",
@@ -97,7 +97,7 @@ export function ModelSelector({
     },
     {
       id: "nova",
-      displayName: "VibhavGPT Nova",
+      displayName: "VibhavOS Nova",
       shortName: "Nova",
       isNative: true,
       description: "General-purpose help with balanced reasoning capacity.",
@@ -106,7 +106,7 @@ export function ModelSelector({
     },
     {
       id: "nebula",
-      displayName: "VibhavGPT Nebula",
+      displayName: "VibhavOS Nebula",
       shortName: "Nebula",
       isNative: true,
       description: "High-compute technical analysis and coding capacity.",
@@ -115,7 +115,7 @@ export function ModelSelector({
     },
     {
       id: "vesper",
-      displayName: "VibhavGPT Vulcan",
+      displayName: "VibhavOS Vulcan",
       shortName: "Vulcan",
       isNative: true,
       description: "Flagship frontier reasoning model. Strictest request privacy.",
@@ -439,7 +439,7 @@ export function ModelSelector({
 
         {openDropdown === "plugins" && (
           <div className="selector-menu selector-menu--plugins" role="menu">
-            <div className="selector-menu__header">First-Party Connectors (VibhavGPT/*)</div>
+            <div className="selector-menu__header">First-Party Connectors</div>
             <div className="selector-menu__notice" role="note">
               Consequential external actions require explicit human approval before execution.
             </div>

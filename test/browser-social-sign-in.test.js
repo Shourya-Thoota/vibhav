@@ -29,17 +29,19 @@ async function open({ width = 1280, sky = "light", providers, query = "" }) {
   await page.locator(".auth__card").waitFor();
   return { context, page };
 }
-const buttons = (page) => page.locator(".auth__social .auth__provider").evaluateAll((els) => els.map((el) => ({ id: el.dataset.provider, text: el.textContent.trim(), h: el.getBoundingClientRect().height, w: el.getBoundingClientRect().width, svg: Boolean(el.querySelector("svg")) })));
+const buttons = (page) => page.locator(".auth__social .auth__provider").evaluateAll((els) => els.map((el) => ({ id: el.dataset.provider, text: el.textContent.trim(), h: el.getBoundingClientRect().height, w: el.getBoundingClientRect().width, logos: [...el.querySelectorAll("img.brand-logo")].filter((img) => img.getClientRects().length && img.complete && img.naturalWidth > 0).map((img) => img.getAttribute("src").replace("/brand/logos/", "")) })));
 
 test("one button per configured provider, in order, 44px, with its mark, in both skies at 375 and 1280px", { skip }, async () => {
   for (const sky of ["light", "dark"]) for (const width of [1280, 375]) {
     const { context, page } = await open({ width, sky, providers: ["discord", "google", "microsoft", "github"] });
+    await page.waitForFunction(() => [...document.querySelectorAll("img.brand-logo")].every((img) => img.complete));
     const shown = await buttons(page);
+    const files = { google: "google-g.png", github: sky === "dark" ? "github-white.svg" : "github-black.svg", microsoft: "microsoft.svg", discord: "discord.svg" };
     assert.deepEqual(shown.map((b) => b.id), ["google", "github", "microsoft", "discord"], `${sky} ${width}: the page's order, whatever order the server lists`);
     assert.deepEqual(shown.map((b) => b.text), ["Continue with Google", "Continue with GitHub", "Continue with Microsoft", "Continue with Discord"]);
     for (const b of shown) {
       assert.ok(b.h >= 43.5, `${sky} ${width} ${b.id}: a 44px target (${b.h})`);
-      assert.ok(b.svg, `${b.id}: has its mark`);
+      assert.deepEqual(b.logos, [files[b.id]], `${sky} ${b.id}: its owner's logo file, the one for this sky`);
     }
     assert.equal(new Set(shown.map((b) => Math.round(b.w))).size, 1, "all the same width");
     assert.equal(await page.locator(".auth__divider").count(), 1);

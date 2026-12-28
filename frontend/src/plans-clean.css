@@ -1,47 +1,110 @@
-/* The Plans page, decluttered: the title and the period switch, four plain plans (price, purpose, principal allowance, one action), and everything
-   longer behind "Compare all features". Scoped under main.pricing so it wins over the older layered plan styles without !important, and built
-   from existing tokens only. Nothing here hides information: the comparison is a native <details>, keyboard and screen-reader operable. */
+/* The Plans page (2026-12-25): a serif title, the period switch, and four roomy rounded cards, each with its mark, serif name, purpose,
+   price, one black action and the list of what it adds; then the comparison, the Guarantee and the questions. Scoped under main.pricing
+   so it wins over the older layered plan styles without !important, and built from existing tokens only. */
+
+
+main.pricing { --plan-display: "Source Serif 4", Georgia, serif; }
 
 main.pricing .plans {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr));
-  gap: var(--space-md, 16px);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-lg, 24px);
   align-items: stretch;
 }
+@media (min-width: 640px) { main.pricing .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { main.pricing .plans { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-md, 16px); } }
 
-/* A plan is a quiet column, not a lifted card: one hairline, no shadow, no hover movement. */
+/* No container behind the four plans: each plan sits directly on the page background, in both skies. */
+main.pricing .plans.rate-card { overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+
 main.pricing .plans .plan {
-  padding: var(--space-lg, 20px);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: transparent;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 32px 26px 28px;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 11%, transparent);
+  border-radius: 26px;
+  background: var(--color-paper-raised, var(--color-paper));
   box-shadow: none;
-  transform: none;
   gap: 0;
+  transition: box-shadow 180ms ease, border-color 180ms ease;
 }
-main.pricing .plans .plan:hover { transform: none; box-shadow: none; }
-main.pricing .plans .plan[data-featured] { background: transparent; border-color: var(--line); }
+/* The featured plan carries the accent in its outline and a soft lift. */
+main.pricing .plans .plan[data-featured] {
+  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  box-shadow: 0 18px 44px -28px color-mix(in srgb, var(--color-accent) 60%, transparent);
+}
 /* The one marker that matters: which plan this account is on. */
-main.pricing .plans .plan[data-current] { border-color: var(--accent); box-shadow: none; }
-
-main.pricing .plan__name { font-size: 1rem; font-weight: 600; }
-main.pricing .plan__price { margin-top: 10px; }
-main.pricing .plan__equivalent { margin: 2px 0 0; font-size: 0.82rem; color: var(--muted); }
-main.pricing .plan__blurb { margin: 12px 0 0; font-size: 0.9rem; color: var(--muted); }
-main.pricing .plan__allowance {
-  margin: 10px 0 0;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  font-size: 0.88rem;
-  line-height: 1.5;
+main.pricing .plans .plan[data-current] { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  main.pricing .plans .plan:hover { box-shadow: 0 20px 44px -30px color-mix(in srgb, #000 45%, transparent); }
+  main.pricing .plans .plan[data-current]:hover { box-shadow: 0 0 0 1px var(--color-accent); }
 }
-/* The action sits at the bottom of every card, so the four line up whatever the text above is. */
-main.pricing .plans .plan > .btn,
-main.pricing .plans .plan > .plan__current { margin-top: auto; }
-main.pricing .plans .plan > .plan__allowance + .btn,
-main.pricing .plans .plan > .plan__allowance + .plan__current { margin-top: 16px; }
-main.pricing .plans .plan { display: flex; flex-direction: column; }
+
+main.pricing .plans .plan__head { display: grid; justify-items: start; gap: 20px; }
+main.pricing .plan__mark { color: var(--color-ink); }
+main.pricing .plan__moon { fill: var(--color-paper-raised, var(--color-paper)); }
+main.pricing .plans .plan__name {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--plan-display);
+  font-size: 2rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+}
+main.pricing .plans .plan__blurb { margin: 8px 0 0; color: var(--color-ink-2); font-size: 0.95rem; line-height: 1.5; }
+main.pricing .plans .plan__price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 22px 0 0;
+  color: var(--color-ink);
+  font-family: var(--font-ui, inherit);
+  font-size: 1.85rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+main.pricing .plans .plan__price small { color: var(--color-muted); font-size: 0.86rem; font-weight: 500; letter-spacing: 0; }
+/* The monthly equivalent of a yearly price; its line is kept when monthly, so the four actions stay level. */
+main.pricing .plans .plan__equivalent { min-height: 1.4em; margin: 4px 0 0; color: var(--color-muted); font-size: 0.82rem; line-height: 1.4; }
+
+/* The action: full width, black by day and light by night, a 44px target. */
 main.pricing .plans .plan .btn { min-height: var(--hit-min, 44px); }
+main.pricing .plans .plan > .btn { width: 100%; margin-top: 18px; border-radius: 12px; font-weight: 600; }
+main.pricing .plans .plan > .btn,
+main.pricing .plans .plan .pay-choice__button.btn--primary,
+main.pricing .plans .plan > .btn:hover:not(:disabled) { border-color: transparent; background: var(--color-ink); background-image: none; color: var(--color-paper); box-shadow: none; text-decoration: none; }
+main.pricing .plans .plan > .btn:hover:not(:disabled) { background: color-mix(in srgb, var(--color-ink) 86%, var(--color-paper)); }
+main.pricing .plans .plan > a.btn { display: inline-flex; align-items: center; justify-content: center; }
+main.pricing .plans .plan > .pay-choice { margin-top: 18px; }
+main.pricing .plans .plan > .plan__current { margin-top: 18px; border-radius: 12px; }
+main.pricing .plans .plan > .plan__start + .plan__current { min-height: 0; margin-top: 10px; }
+main.pricing .plans .plan__trial { margin: 10px 0 0; color: var(--color-muted); font-size: 0.82rem; line-height: 1.45; text-align: center; text-wrap: balance; }
+
+/* What the plan adds, under a hairline. The hairlines line up across the row when the action above has the same height. */
+main.pricing .plan__includes { margin-top: 24px; padding-top: 22px; border-top: 1px solid color-mix(in srgb, var(--color-ink) 10%, transparent); }
+main.pricing .plan__includes-title { margin: 0 0 12px; color: var(--color-ink); font-size: 0.9rem; font-weight: 650; }
+main.pricing .plan__features { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+main.pricing .plan__features li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; color: var(--color-ink-2); font-size: 0.9rem; line-height: 1.55; overflow-wrap: anywhere; }
+main.pricing .plan__features svg { margin-top: 0.22em; color: var(--color-ink); }
+/* Side by side, the price block and the fine print reserve the same room, so the actions and hairlines line up across the row. */
+@media (min-width: 1100px) {
+  main.pricing .plans .plan__blurb { min-height: 4.6em; }
+  main.pricing .plans .plan__price { min-height: 2.2em; align-content: flex-start; }
+  main.pricing .plans .plan__trial { min-height: 2.9em; }
+}
+main.pricing .plans__footnote { margin: var(--space-lg, 24px) 0 0; color: var(--color-muted); font-size: 0.85rem; line-height: 1.6; text-align: center; }
+
+@media (max-width: 560px) {
+  main.pricing .plans .plan { padding: 24px 20px 22px; border-radius: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  main.pricing .plans .plan { transition: none; }
+}
 
 /* Compare all features: one quiet line that opens the table. */
 main.pricing details.compare {
@@ -96,6 +159,16 @@ main.pricing aside.pricing__guarantee a { display: inline-flex; align-items: cen
 /* The period switch and the saving read as one line, wrapping cleanly on a phone. */
 main.pricing .pricing__period { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 main.pricing .pricing__saving { font-size: 0.85rem; color: var(--muted); }
+
+/* The public page: title and switch centred, the comparison and Guarantee in a narrower centred column. */
+.pricing-page main.pricing .pricing__header { flex-direction: column; align-items: center; gap: 24px; margin-bottom: var(--space-2xl, 40px); text-align: center; }
+.pricing-page main.pricing .pricing__title { font-family: var(--plan-display); font-size: clamp(2.3rem, 1.5rem + 2.3vw, 3.3rem); font-weight: 500; letter-spacing: -0.02em; }
+.pricing-page main.pricing .pricing__period { flex-direction: column; justify-content: center; gap: 10px; }
+.pricing-page main.pricing details.compare,
+.pricing-page main.pricing aside.pricing__guarantee,
+.pricing-page main.pricing .public-faq { width: 100%; max-width: 60rem; margin-inline: auto; }
+.pricing-page main.pricing aside.pricing__guarantee { justify-items: center; text-align: center; }
+.pricing-page main.pricing aside.pricing__guarantee a { justify-self: center; }
 
 /* Side by side, the purpose line reserves the same room in every plan, so the allowance and the action line up across the row. */
 @media (min-width: 1000px) {

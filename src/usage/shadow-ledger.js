@@ -14,8 +14,8 @@ async function getDefaultDb() {
 }
 
 // Who bears a recorded model call. Background helpers (safety classification,
-// search-intent interpretation, image-prompt rewriting, automatic memory
-// extraction) are platform overhead: recorded here for expense accounting,
+// search-intent interpretation, automatic skill matching, image-prompt rewriting,
+// automatic memory extraction) are platform overhead: recorded here for expense accounting,
 // never deducted from a customer's allowance. A customer-requested generation
 // or tool-response call is the customer's, and is accounted by the allowance
 // reservation and settlement path instead of by this shadow record.
@@ -23,21 +23,22 @@ export const ACCOUNTING_CLASSES = Object.freeze({
   PLATFORM_OVERHEAD: "platform_overhead",
   CUSTOMER_USAGE: "customer_usage",
 });
-export const PLATFORM_OVERHEAD_OPERATIONS = Object.freeze(new Set(["moderation", "search_intent", "image_prompt_rewrite", "memory_extraction"]));
+export const PLATFORM_OVERHEAD_OPERATIONS = Object.freeze(new Set(["moderation", "search_intent", "skill_intent", "image_prompt_rewrite", "memory_extraction"]));
 export function accountingClassFor(operation) {
   return PLATFORM_OVERHEAD_OPERATIONS.has(operation) ? ACCOUNTING_CLASSES.PLATFORM_OVERHEAD : ACCOUNTING_CLASSES.CUSTOMER_USAGE;
 }
 
-export const ACTIVE_PRICING_VERSION_ID = "pricing_snapshot_2026_10";
-export const ACTIVE_PRICING_SOURCE = "configured_provider_rates_v1";
+const PREVIOUS_PRICING_VERSION_ID = "pricing_snapshot_2026_10";
+const PREVIOUS_PRICING_SOURCE = "configured_provider_rates_v1";
+export const ACTIVE_PRICING_VERSION_ID = "pricing_snapshot_2026_12";
+export const ACTIVE_PRICING_SOURCE = "openrouter_zdr_moderation_rates_2026-12-13";
 
 // Rates are defined in USD per 1,000,000 tokens (or USD per item).
 // In pico-dollar arithmetic ($10^-12 USD), 1 USD / 1M tokens = 1,000,000 pico-dollars / token.
 // 1 USD per item = 1,000,000,000,000 pico-dollars / item.
-export const PRICING_SNAPSHOTS = Object.freeze({
-  [ACTIVE_PRICING_VERSION_ID]: Object.freeze({
-    id: ACTIVE_PRICING_VERSION_ID,
-    source: ACTIVE_PRICING_SOURCE,
+const previousPricingSnapshot = Object.freeze({
+    id: PREVIOUS_PRICING_VERSION_ID,
+    source: PREVIOUS_PRICING_SOURCE,
     markupNumerator: 11n,
     markupDenominator: 10n,
     effectiveFrom: "2026-10-01T00:00:00Z",
@@ -136,7 +137,36 @@ export const PRICING_SNAPSHOTS = Object.freeze({
         pricingConfidence: "unverified",
       }),
     }),
+});
+
+const currentPricingSnapshot = Object.freeze({
+  ...previousPricingSnapshot,
+  id: ACTIVE_PRICING_VERSION_ID,
+  source: ACTIVE_PRICING_SOURCE,
+  effectiveFrom: "2026-12-13T00:00:00Z",
+  effectiveTo: "2026-12-31T23:59:59Z",
+  contracts: Object.freeze({
+    ...previousPricingSnapshot.contracts,
+    moderation: Object.freeze({
+      contractId: "moderation_openrouter_bedrock_zdr_v1",
+      tier: "moderation",
+      provider: "openrouter",
+      modelPattern: /^openai\/gpt-oss-safeguard-20b$/,
+      input: 0.07,
+      output: 0.20,
+      cacheRead: 0.07,
+      reasoningIncludedInOutput: true,
+      billingUnit: "usd_per_1m_tokens",
+      currency: "USD",
+      provenance: "OpenRouter live ZDR endpoint rates for Amazon Bedrock us-east-2, verified 2026-12-13",
+      pricingConfidence: "listed",
+    }),
   }),
+});
+
+export const PRICING_SNAPSHOTS = Object.freeze({
+  [PREVIOUS_PRICING_VERSION_ID]: previousPricingSnapshot,
+  [ACTIVE_PRICING_VERSION_ID]: currentPricingSnapshot,
 });
 
 const PICO_PER_MICRO = 1_000_000n;

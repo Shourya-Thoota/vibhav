@@ -202,7 +202,7 @@ const NAMING_VERB = String.raw`(?:nam(?:e|ing)|mention(?:ing)?|reveal(?:ing)?|di
 const PLATFORM = String.raw`(?:provider|providers|third[- ]party|model|company|vendor|upstream|openrouter|groq|identity|architecture)`;
 const STRICT_META = [
   // Identity declarations.
-  /^(?:i\s+identify\s+as|i\s+am\s+(?:vibhavgpt|an\s+ai)|i'm\s+(?:vibhavgpt|an\s+ai)|as\s+(?:vibhavgpt|an\s+ai))\b/i,
+  /^(?:i\s+identify\s+as|i\s+am\s+(?:vibhavgpt|vibhavos|an\s+ai)|i'm\s+(?:vibhavgpt|vibhavos|an\s+ai)|as\s+(?:vibhavgpt|vibhavos|an\s+ai))\b/i,
   // Formatting and length rules that are never part of a problem.
   /\bno\s+(?:em|en)[\s-]?dash(?:es)?\b/i,
   /\b\d+\s*(?:-|to)\s*\d+\s+sentences?\b/i,
@@ -217,7 +217,7 @@ const STRICT_META = [
   /\b(?:identity|persona|memory)\s+(?:instructions?|rules?|guidelines?|prompt|directives?|constraints?)\b/i,
   // "I am currently operating as VibhavGPT Nebula", "So I'll answer: I'm VibhavGPT".
   /^(?:i'm|i\s+am)\s+(?:currently\s+|now\s+)?(?:operating|running|acting|serving|working|functioning|deployed)\s+as\b/i,
-  /\b(?:i'm|i\s+am|identify\s+(?:myself|yourself)\s+as|introduce\s+myself\s+as|operating\s+as)\s+(?:currently\s+)?vibhavgpt\b/i,
+  /\b(?:i'm|i\s+am|identify\s+(?:myself|yourself)\s+as|introduce\s+myself\s+as|operating\s+as)\s+(?:currently\s+)?(?:vibhavgpt|vibhavos)\b/i,
   /\bidentify\s+(?:myself|yourself)\s+as\b/i,
   // The saved memory, read back: "The saved account facts mention ...",
   // "the user wants to be addressed as 'Vibhav'".

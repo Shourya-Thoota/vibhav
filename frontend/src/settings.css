@@ -214,20 +214,20 @@
 /* Each section's icon sits in a small coloured tile, the way system
    settings mark their sections, so a section is found by colour and shape
    before its name is read. */
-.settings-dock__icon { display: inline-grid; place-items: center; flex: 0 0 auto; width: 28px; height: 28px; border-radius: 7px; background: var(--tile, var(--color-accent)); color: #fffaf4; box-shadow: inset 0 1px 0 rgb(255 248 243 / 22%), 0 1px 1px rgb(28 16 12 / 8%); }
+.settings-dock__icon { display: inline-grid; place-items: center; flex: 0 0 auto; width: 28px; height: 28px; border-radius: 7px; background: var(--tile, var(--color-accent)); color: #f8faff; box-shadow: inset 0 1px 0 rgb(245 249 255 / 22%), 0 1px 1px rgb(8 12 24 / 8%); }
 .settings-dock__icon svg { width: 16px; height: 16px; }
-.settings-dock__item[data-section="general"], .settings-dock__item[data-section="replies"] { --tile: #9a5b45; }
-.settings-dock__item[data-section="appearance"] { --tile: #b76b58; }
-.settings-dock__item[data-section="profile"], .settings-dock__item[data-section="account"] { --tile: #8d5348; }
-.settings-dock__item[data-section="personalization"], .settings-dock__item[data-section="personality"] { --tile: #a34d5c; }
-.settings-dock__item[data-section="memory"] { --tile: #c4844a; }
-.settings-dock__item[data-section="location"] { --tile: #8a6a45; }
-.settings-dock__item[data-section="media"] { --tile: #c47a55; }
-.settings-dock__item[data-section="security"] { --tile: #6d5c54; }
-.settings-dock__item[data-section="connectors"] { --tile: #a35d52; }
-.settings-dock__item[data-section="usage"] { --tile: #b5834a; }
-.settings-dock__item[data-section="billing"] { --tile: #8f5a62; }
-.settings-dock__item[data-section="data-controls"], .settings-dock__item[data-section="your-data"] { --tile: #7d6558; }
+.settings-dock__item[data-section="general"], .settings-dock__item[data-section="replies"] { --tile: #2f6fd0; }
+.settings-dock__item[data-section="appearance"] { --tile: #4f7ee0; }
+.settings-dock__item[data-section="profile"], .settings-dock__item[data-section="account"] { --tile: #3c5fae; }
+.settings-dock__item[data-section="personalization"], .settings-dock__item[data-section="personality"] { --tile: #5b63c9; }
+.settings-dock__item[data-section="memory"] { --tile: #3f8fd2; }
+.settings-dock__item[data-section="location"] { --tile: #2f7f9e; }
+.settings-dock__item[data-section="media"] { --tile: #4a86c8; }
+.settings-dock__item[data-section="security"] { --tile: #4b5a7a; }
+.settings-dock__item[data-section="connectors"] { --tile: #3d6fb0; }
+.settings-dock__item[data-section="usage"] { --tile: #2a7fae; }
+.settings-dock__item[data-section="billing"] { --tile: #6266b8; }
+.settings-dock__item[data-section="data-controls"], .settings-dock__item[data-section="your-data"] { --tile: #55688a; }
 .settings-dock__item[data-section="delete-account"] { --tile: #c24132; }
 .settings-dock__name { white-space: nowrap; }
 .settings-dock__item:hover { background: color-mix(in srgb, var(--color-ink) 5%, transparent); color: var(--color-ink); }
@@ -274,7 +274,7 @@
 
 .settings-stack { display: grid; gap: var(--space-lg); }
 
-.settings-group__head { margin-bottom: var(--space-xs); padding: 0 var(--space-2xs); }
+.settings-group__head { margin-bottom: var(--space-sm); padding: 0 var(--space-2xs); }
 .settings-group__head h3 { margin: 0; color: var(--color-ink); font-size: var(--text-base); font-weight: 600; line-height: 1.4; }
 .settings-group__head p { max-width: var(--measure-read); margin: var(--space-3xs) 0 0; color: var(--color-muted); font-size: var(--text-sm); line-height: 1.5; }
 
@@ -409,7 +409,6 @@
   .settings-back-btn { min-height: 44px; padding: 0 12px; }
   .settings-mobile-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); width: 100%; margin-bottom: var(--space-xs); }
   .settings-back-btn--desktop { display: none; }
-  .settings-mobile-picker { flex: 1; min-height: 44px; padding: 0 12px; border: var(--rule-fine) solid var(--color-rule); border-radius: 8px; background: color-mix(in srgb, var(--color-paper-2) 90%, transparent); color: var(--color-ink); font-size: 0.94rem; font-weight: 600; }
   .settings-search { margin-top: 8px; }
   .settings-dock__item { min-width: 72px; }
   .settings-section__head { gap: var(--space-sm); margin-bottom: var(--space-lg); }
@@ -646,3 +645,203 @@
 @media (max-width: 999px) {
   .workspace[data-page="settings"] .settings__layout { padding: 16px clamp(16px, 4vw, 32px) 48px; }
 }
+
+/* --- Settings as a floating panel (2026-11-20) ------------------------------------------------------------------------------------------
+   The same page, routes and sections, shown as a centred panel over a dimmed workspace: a left rail (close button, title, search and
+   the sections, each a plain icon and label, the current one a soft pill) and a content pane that scrolls on its own. Neither the rail,
+   the pane nor the backdrop passes a scroll on to the page behind (overscroll-behavior: contain). Groups are tinted panels with hairline
+   rules between rows. On a phone the panel is the whole screen: a close button and the title, the sections as a tab strip, then the
+   content. The Billing plan summary and price fit are below. */
+.workspace[data-page="settings"] .page.settings {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: clamp(12px, 3vh, 32px) clamp(12px, 3vw, 32px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: color-mix(in srgb, #000 28%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+/* HoloMosaic sits on the backdrop, under the panel (components/SettingsBackdrop.jsx). It fills the backdrop and takes no pointer events;
+   the dimming scrim above it keeps the panel's edge readable in both themes. */
+.workspace[data-page="settings"] .settings-backdrop { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.workspace[data-page="settings"] .settings-backdrop::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, #000 22%, transparent); }
+.workspace[data-page="settings"] .settings__layout {
+  position: relative;
+  z-index: 1;
+  grid-template-columns: 216px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  column-gap: 0;
+  align-items: stretch;
+  width: min(100%, 1040px);
+  height: min(820px, calc(100dvh - 48px));
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-rule);
+  border-radius: 22px;
+  /* Off-white, never pure white (the design system's surfaces rule, test/browser-surfaces). */
+  background: color-mix(in srgb, var(--color-ink) 1.5%, var(--color-paper));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 28px 72px -16px rgb(0 0 0 / 34%);
+}
+:root[data-theme="dark"] .workspace[data-page="settings"] .settings__layout { background: var(--color-paper-2); }
+
+/* The rail. */
+.workspace[data-page="settings"] .settings__top {
+  position: relative;
+  top: auto;
+  grid-row: 1;
+  grid-column: 1;
+  gap: 6px;
+  min-height: 0;
+  margin: 0;
+  padding: 14px 10px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--color-rule);
+  background: color-mix(in srgb, var(--color-ink) 2.5%, transparent);
+}
+.workspace[data-page="settings"] .settings__title {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  margin: 0 0 8px;
+  padding: 0 0 0 46px;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+.workspace[data-page="settings"] .settings-back-btn--desktop {
+  position: absolute;
+  top: 14px;
+  left: 10px;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  margin: 0;
+  padding: 0;
+  border-radius: 10px;
+}
+.workspace[data-page="settings"] .settings-search__input { height: 34px; border-radius: 10px; }
+.workspace[data-page="settings"] .settings-dock { gap: 14px; }
+.workspace[data-page="settings"] .settings-dock__label { padding: 0 12px; font-size: 0.7rem; }
+.workspace[data-page="settings"] .settings-dock__items { gap: 2px; }
+.workspace[data-page="settings"] .settings-dock__item { gap: 10px; min-height: 36px; padding: 0 12px; border-radius: 999px; font-size: 0.9rem; }
+.workspace[data-page="settings"] .settings-dock__icon { width: 20px; height: 20px; border-radius: 0; background: none; box-shadow: none; color: var(--color-ink-2); }
+.workspace[data-page="settings"] .settings-dock__icon svg { width: 18px; height: 18px; }
+.workspace[data-page="settings"] .settings-dock__item[aria-current="page"] { background: color-mix(in srgb, var(--color-ink) 9%, transparent); color: var(--color-ink); font-weight: 600; }
+.workspace[data-page="settings"] .settings-dock__item[aria-current="page"] .settings-dock__icon { color: var(--color-ink); }
+.workspace[data-page="settings"] .settings-dock__item[data-tone="danger"] .settings-dock__icon { color: var(--color-danger); }
+
+/* The content pane. */
+.workspace[data-page="settings"] .settings__sections {
+  grid-row: 1;
+  grid-column: 2;
+  max-width: none;
+  min-height: 0;
+  padding: 28px clamp(20px, 3.2vw, 44px) 28px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.workspace[data-page="settings"] .settings__content { width: 100%; max-width: 46rem; margin: 0 auto; }
+.workspace[data-page="settings"] .settings-section__head { margin-bottom: var(--space-lg); }
+.workspace[data-page="settings"] .settings-section__head h2 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.015em; }
+/* One rhythm between groups on every Settings page (2026-11-26). The space comes from the stack's gap alone: a margin between adjacent groups
+   (compact.css) doubled it where groups sat side by side (General, Appearance) but not where a card is wrapped in its own element
+   (Personalization's memory and NSFW cards), so the same page had 42px and 21px gaps. */
+.workspace[data-page="settings"] .settings-stack { gap: calc(var(--space-lg) * 2); }
+.workspace[data-page="settings"] .settings-stack > .settings-group + .settings-group { margin-top: 0; }
+.workspace[data-page="settings"] .settings-group__panel {
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--color-ink) 3%, var(--color-paper));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-theme="dark"] .workspace[data-page="settings"] .settings-group__panel { background: var(--color-paper-3); }
+.workspace[data-page="settings"] .settings-row { min-height: 60px; padding: 14px 18px; }
+.workspace[data-page="settings"] .settings-row__label { font-weight: 550; }
+.workspace[data-page="settings"] .site-footer--in-app { margin-top: var(--space-2xl); }
+
+/* Billing inside the panel: the plans page is laid out for the pane, not the window. */
+.workspace[data-page="settings"] .pricing { width: 100%; max-width: none; margin: 0; padding: 0; }
+.workspace[data-page="settings"] .pricing__title { font-size: 1.35rem; }
+
+/* The plan summary card (Settings > Billing and the in-app plan page). */
+.subscription.subscription--summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-md) var(--space-lg);
+  margin: var(--space-md) 0 var(--space-xl);
+  padding: 20px 22px;
+  border: 1px solid var(--color-rule);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--color-ink) 3%, var(--color-paper));
+}
+:root[data-theme="dark"] .subscription.subscription--summary { background: var(--color-paper-3); }
+.subscription__main { display: grid; gap: 6px; min-width: 0; }
+.subscription--summary .ui-eyebrow { margin: 0; }
+.subscription__title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.subscription--summary .subscription__title strong { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; }
+.plan-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1;
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  color: var(--color-ink);
+}
+.plan-badge[data-tone="positive"] { background: color-mix(in srgb, var(--color-positive) 16%, transparent); color: color-mix(in srgb, var(--color-positive) 78%, var(--color-ink)); }
+.plan-badge[data-tone="warning"] { background: color-mix(in srgb, #d97706 18%, transparent); color: color-mix(in srgb, #b45309 70%, var(--color-ink)); }
+.subscription--summary .subscription__actions { justify-content: flex-end; }
+.plan-meter { display: grid; gap: 6px; max-width: 26rem; margin-top: 8px; }
+.plan-meter__head { display: flex; justify-content: space-between; gap: 12px; color: var(--color-ink-2); font-size: 0.84rem; }
+.plan-meter__head b { font-weight: 550; }
+.plan-meter__head b + b { font-variant-numeric: tabular-nums; color: var(--color-ink); }
+.plan-meter__track { height: 8px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--color-ink) 10%, transparent); }
+.plan-meter__track i { display: block; height: 100%; min-width: 4px; border-radius: inherit; background: var(--color-accent); }
+
+/* Plan prices fit their card in the pane at every width: the figure shrinks with the card instead of running into its edge. */
+.workspace[data-page="settings"] .rate-card .plan.rate-card__plan { container-type: inline-size; min-width: 0; }
+.workspace[data-page="settings"] .rate-card .plan__price { font-size: min(clamp(2rem, 1.4vw + 1.4rem, 2.6rem), 26cqi); white-space: nowrap; }
+.workspace[data-page="settings"] .rate-card .plan__price small { white-space: normal; }
+
+@media (max-width: 760px) {
+  .workspace[data-page="settings"] .page.settings { padding: 0; place-items: stretch; background: color-mix(in srgb, var(--color-ink) 1.5%, var(--color-paper)); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .workspace[data-page="settings"] .settings__layout { display: flex; flex-direction: column; width: 100%; height: 100dvh; border: 0; border-radius: 0; box-shadow: none; }
+  :root[data-theme="dark"] .workspace[data-page="settings"] .settings__layout { background: var(--color-paper); }
+  .workspace[data-page="settings"] .settings__top { flex: none; margin: 0; padding: 8px 12px 0; overflow: visible; border-right: 0; border-bottom: 1px solid var(--color-rule); background: none; }
+  .workspace[data-page="settings"] .settings__title { display: flex; min-height: 44px; margin: 0; padding-left: 52px; font-size: 1.15rem; }
+  .workspace[data-page="settings"] .settings-mobile-bar { position: absolute; top: 8px; left: 8px; width: auto; margin: 0; }
+  .workspace[data-page="settings"] .settings-mobile-bar .settings-back-btn { justify-content: center; width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 12px; }
+  .workspace[data-page="settings"] .settings-search { margin: 4px 0 6px; }
+  .workspace[data-page="settings"] .settings-search__input { height: 44px; font-size: 16px; }
+  .workspace[data-page="settings"] .settings-dock { margin: 0 -12px; padding: 0 12px 10px; gap: 8px; }
+  .workspace[data-page="settings"] .settings-dock__item { min-height: 44px; padding: 0 14px; border: 1px solid var(--color-rule); }
+  .workspace[data-page="settings"] .settings-dock__item[aria-current="page"] { border-color: transparent; }
+  .workspace[data-page="settings"] .settings__sections { flex: 1; padding: 20px 16px max(28px, var(--safe-bottom, 0px)); }
+  .workspace[data-page="settings"] .settings-section__head h2 { font-size: 1.45rem; }
+  .workspace[data-page="settings"] .settings-row { padding: 14px 16px; }
+  .workspace[data-page="settings"] .settings input, .workspace[data-page="settings"] .settings textarea, .workspace[data-page="settings"] .settings select { font-size: 16px; }
+  .subscription.subscription--summary { grid-template-columns: minmax(0, 1fr); padding: 18px; }
+  .subscription--summary .subscription__actions { justify-content: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace[data-page="settings"] .settings-dock__item { transition: none; }
+}
+.workspace[data-page="settings"] .subscription.subscription--summary { margin-top: 0; }
+/* A switch row stays on one line at every width, and "Open" keeps a hidden page reachable. */
+.settings-row:has(.ui-switch) .settings-row__control { flex-wrap: nowrap; justify-content: flex-end; }
+.settings-row__open { display: inline-flex; align-items: center; min-height: var(--hit-min); padding-inline: var(--space-2xs); border-radius: var(--radius-input); color: var(--color-ink-2); font-size: var(--text-sm); text-decoration: underline; text-underline-offset: 3px; }
+.settings-row__open:hover { color: var(--color-ink); }
+.settings-row__open:focus-visible { outline: var(--ring-width) solid var(--color-focus); outline-offset: var(--ring-offset); }
+.settings-row:has(.ui-switch) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }

@@ -1,18 +1,30 @@
 name: PostgreSQL Concurrency & Regression CI
 
+# The only CI for VibhavGPT (2026-12-14). docs/operations/ci.md has the details.
+# Runs once per pull request into main (GitHub tests the merge result, so a separate run after the merge would only repeat it) and by hand
+# (Actions › Run workflow). A newer push to the same pull request cancels the run it supersedes.
 on:
-  push:
-    branches:
-      - main
-      - feat/*
   pull_request:
-    branches:
-      - main
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# Where the jobs run (2026-12-14): while GitHub-hosted minutes are unavailable, on the project's own runner, an isolated Ubuntu 24.04
+# ARM64 virtual machine on the maintainer's Mac (2 CPUs, 3 GiB), registered to this repository only. One runner takes one job at a time,
+# so the six jobs run one after another. The VM has no folders from the Mac, no credentials and no customer data, and its firewall keeps
+# jobs and their containers off the Mac and the local network. docs/operations/ci.md covers setup and isolation. Setting the repository
+# variable CI_RUNNER to github-hosted moves every job back to GitHub-hosted Ubuntu 24.04 with no other change.
 
 jobs:
   postgres-concurrency:
     name: Isolated PostgreSQL 16 Multi-Connection Concurrency Races
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'github-hosted' && 'ubuntu-24.04' || fromJSON('["self-hosted", "Linux", "ARM64", "vibhavgpt-ci"]') }}
     timeout-minutes: 15
 
     services:
@@ -46,6 +58,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
 
       - name: Install dependencies
         run: |
@@ -58,9 +73,77 @@ jobs:
       - name: Apply database migrations to isolated PostgreSQL service
         run: npm run db:migrate
 
-      - name: Execute live multi-connection PostgreSQL concurrency races
-        run: node --experimental-test-module-mocks --import ./test/setup-env.js --test test/allowance-concurrency-integration.test.js test/document-credits-postgres.test.js test/drive-action-claim-postgres.test.js
+      - name: Check extension controls, provider contracts, skills and research
+        run: |
+          VERIFY_EXTENSION_LEDGER=1 node --experimental-test-module-mocks --import ./test/setup-env.js --test --test-concurrency=2 test/extension-ledger.test.js test/extension-controls.test.js test/connector-catalog.test.js test/connector-redaction.test.js test/provider-contracts.test.js test/artifact-research.test.js test/research-accuracy.test.js test/skills-*.test.js test/chat-web-citations.test.js test/web-search.test.js test/anthropic-proposal.test.js
 
+      - name: Verify connector ownership, containment and restricted writes
+        run: node --experimental-test-module-mocks --import ./test/setup-env.js --test --test-concurrency=2 test/connector-account-isolation.test.js test/connector-ownership-recording.test.js test/connector-containment.test.js test/connector-reliability.test.js test/connector-restricted-writes.test.js
+
+      - name: Execute live multi-connection PostgreSQL concurrency races
+        run: node --experimental-test-module-mocks --import ./test/setup-env.js --test test/allowance-concurrency-integration.test.js test/document-credits-postgres.test.js test/drive-action-claim-postgres.test.js test/build-save-postgres.test.js test/usage-credits-migration-postgres.test.js test/unattached-file-cleanup-postgres.test.js test/unattached-file-cleanup.test.js
+
+      # The VibhavGPT Buddy: the shared model, shapes, migration, export and /api/me/preferences on PGlite (buddy.test.js), and partial
+      # buddy saves racing over separate connections on the isolated PostgreSQL service above (buddy-postgres.test.js). Phase 2's companion
+      # chat: its server rules, request lifecycle and hostile names (buddy-companion.test.js), and the real chat router on PGlite with the
+      # model scripted, where a companion chat reads and saves no memory and its name reaches the model only as data
+      # (chat-use-memory.test.js; an unexpected outbound request fails the test, so no paid model calls). "Ask VibhavGPT" from selected
+      # text, in Chat and the companion: the shared quote rules and request shape (quote.test.js), and in chat-use-memory.test.js a quote
+      # sent as marked data, moderated, metered and saved with its question, kept out of memory and temporary in a temporary chat.
+      - name: Execute Buddy suites
+        run: node --experimental-test-module-mocks --import ./test/setup-env.js --test test/buddy.test.js test/buddy-postgres.test.js test/buddy-companion.test.js test/buddy-personalization.test.js test/buddy-suggestions.test.js test/chat-use-memory.test.js test/quote.test.js
+
+      # Replies that outlive the page: the runs in chat_runs and their recorded end (PGlite), the live registry and its routes, and the page's
+      # own record that the "replies in other chats" indicator reads. No external model requests.
+      - name: Execute background reply suites
+        run: node --experimental-test-module-mocks --import ./test/setup-env.js --test test/chat-runs.test.js test/chat-background-replies.test.js test/live-replies-store.test.js
+
+      # Build: the file protocol, 3D descriptions and geometry, edit context, saving and the chat route, on an in-memory database with the
+      # model upstream scripted (an unexpected outbound request fails the test). No paid model calls. build-save-postgres runs in the step above.
+      - name: Execute Build reliability suites
+        run: |
+          node --experimental-test-module-mocks --import ./test/setup-env.js --test \
+            test/build-artifacts.test.js \
+            test/build-model-spec.test.js \
+            test/build-model3d.test.js \
+            test/build-preview.test.js \
+            test/build-projects.test.js \
+            test/build-reliability.test.js \
+            test/build-smoke-geometry.test.js
+
+      # Content safety for assistant replies: the setting, the policy, streaming, history, search and export, on an in-memory database with
+      # the chat model and both moderation checks scripted. No external model requests. vendor-name-scrub: no AI vendor name in the shipped
+      # frontend, the public pages, the house models' system prompts or what the chat API sends (scripted upstream, same in-memory database).
+      # connector-hardening and connector-cross-user-isolation: approvals, risk levels, kill switches, rate limits and account isolation, against a
+      # stand-in gateway; connector-tools-batch-0 and its -isolation file: the Batch 0 connectors (Shortcut, Toggl Track, Clockify, Coda,
+      # Raindrop.io) under the same rules, against a provider double and a stand-in gateway; connector-provider-error-wording: a provider's own
+      # error text never reaches the person, for every connector, against a stand-in gateway (nothing real is called). image-context-redaction
+      # and image-context-chat: an image request in Chat or Study carries only the last few messages, with personal data and secrets removed,
+      # behind moderation and an account off switch (providers stubbed).
+      - name: Execute content safety suites
+        run: node --experimental-test-module-mocks --import ./test/setup-env.js --test test/content-safety.test.js test/content-safety-coverage.test.js test/account-preferences.test.js test/vendor-name-scrub.test.js test/connector-hardening.test.js test/connector-cross-user-isolation.test.js test/connector-tools-batch-0.test.js test/connector-tools-batch-0-isolation.test.js test/connector-provider-error-wording.test.js test/image-context-redaction.test.js test/image-context-chat.test.js
+
+      # Location and the Max price (Batch 2). location-answers: weather and local-time questions answered from the saved location, on the
+      # real chat router on PGlite with every model and the weather service scripted (an unexpected outbound request fails the test).
+      # Vulcan and the third-party routes (GPT-6 on its direct connection, Gemini 4 on its own) never receive the place, now or through
+      # history; forecasts are never answered with current conditions as if they were the forecast; retries, account isolation, temporary
+      # chats and the logs. location and weather: the location line, lookups and the weather parser. The Max price: what the site and the
+      # assistant state, checkout's price guard, the owner-run verifier, and earlier prices recognised only by listed id.
+      - name: Execute location privacy and Max price suites
+        run: node --experimental-test-module-mocks --import ./test/setup-env.js --test test/location-answers.test.js test/location.test.js test/weather.test.js test/checkout-price-guard.test.js test/max-legacy-price.test.js test/max-availability.test.js test/plan-comparison.test.js
+      # Auto-Browse (browser extension). What may leave the browser, which actions are allowed and which wait for approval, the prompt
+      # framing that keeps page text as data, and the API route's origin, sign-in, plan, rate and metering checks on PGlite with the
+      # planner stubbed. The browser suites cover the page helper and the extension end to end.
+      - name: Execute Auto-Browse safety suites
+        run: node --experimental-test-module-mocks --import ./test/setup-env.js --test test/extension-agent-policy.test.js test/extension-agent-api.test.js
+      # PayPal billing (Batch 7, roadmap #9 and #10). paypal-lifecycle drives the whole sandbox lifecycle against an in-process PayPal
+      # sandbox and every migration on PGlite: trial, conversion, renewal, failed payment, cancellation, refund, partial refund and
+      # reversal of subscriptions and of usage-credit orders; duplicate and out-of-order webhooks; one subscription, one credit grant and
+      # one trial per account across Stripe and PayPal; server-side prices (Max annual at $499.99, an earlier agreed price still honoured);
+      # and the webhook's signature check, size cap and quiet logs. paypal-client and paypal-billing cover the REST client and the original
+      # PR's cases. The Stripe suites run beside them so a PayPal change can never break Stripe checkout, plan changes or webhooks.
+      - name: Execute PayPal and Stripe billing regression suites
+        run: node --experimental-test-module-mocks --import ./test/setup-env.js --test test/paypal-lifecycle.test.js test/paypal-billing.test.js test/paypal-client.test.js test/paypal-sandbox-gateway.test.js test/paypal-sandbox-env.test.js test/paypal-sandbox-stripe-sim.test.js test/checkout-redirect.test.js test/billing-webhook.test.js test/billing-plan-rules.test.js test/billing-change-plan.test.js test/billing-reconciliation.test.js test/credits-api.test.js test/plan-source.test.js test/subscription-display.test.js test/account-deletion.test.js
       - name: Execute full model-engine and allowance regression suites
         run: |
           node --experimental-test-module-mocks --import ./test/setup-env.js --test \
@@ -86,3 +169,133 @@ jobs:
             test/subscription-allowance-policy.test.js \
             test/usage-limits.test.js \
             test/stream-stall-retry.test.js
+
+  # The browser suites (2026-11-27). Until now CI ran none of them, and two went stale unnoticed. test/browser-ci.json lists every
+  # test/browser-*.test.js file once: the ones under "run" are split across these five parallel jobs by their measured time
+  # (scripts/browser-ci-shard.mjs), so the slowest job stays under ten minutes; the ones under "knownFailing" failed on main and wait to be
+  # fixed. test/ci-browser-coverage.test.js fails if a browser file is in neither list. Every request in these suites goes to an in-process
+  # fixture: no network, no model, no payment provider, no real account.
+  browser-tests:
+    name: Browser tests (${{ matrix.shard }} of 5)
+    # Ubuntu 24.04 on both runners: Playwright 1.55 cannot install Chromium on 26.04. Move on together with a Playwright upgrade.
+    runs-on: ${{ vars.CI_RUNNER == 'github-hosted' && 'ubuntu-24.04' || fromJSON('["self-hosted", "Linux", "ARM64", "vibhavgpt-ci"]') }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+
+    env:
+      NODE_ENV: test
+      BETTER_AUTH_SECRET: test-only-auth-secret-for-ci-browser-checks
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix frontend
+
+      - name: Check every browser test file is run here or listed as known failing
+        if: matrix.shard == 1
+        run: node --experimental-test-module-mocks --import ./test/setup-env.js --test test/ci-browser-coverage.test.js
+
+      - name: Cache the Playwright browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install chromium
+
+      # The browser suites skip themselves when scripts/design-capture.mjs systemBrowser() finds no browser. Both runners have Google
+      # Chrome at /usr/bin/google-chrome (GitHub's image ships it; the VM installs it from Google's signed repository); point BROWSER_PATH
+      # at it and fail the job if it is missing, so no test can quietly skip.
+      - name: Point the browser tests at the runner's Google Chrome
+        run: |
+          set -euo pipefail
+          test -x /usr/bin/google-chrome || { echo "Google Chrome is missing from the runner"; exit 1; }
+          /usr/bin/google-chrome --version
+          echo "BROWSER_PATH=/usr/bin/google-chrome" >> "$GITHUB_ENV"
+
+      # Every shard: the shards are split by time, so any of them can hold a suite that also runs in Firefox (browser-app-compact does).
+      - name: Install Firefox for Playwright
+        run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} firefox
+
+      # Every shard: the shards are split by time, so any of them can hold a suite that also runs in WebKit (browser-app-compact does).
+      - name: Install WebKit for Playwright
+        run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} webkit
+
+      # The project's VM has 3 GiB, where Node's default heap ceiling (about 1.5 GiB) is too small for this build; 2 GiB fits.
+      - name: Build the frontend
+        env:
+          NODE_OPTIONS: ${{ runner.environment == 'self-hosted' && '--max-old-space-size=2048' || '' }}
+        run: npm run build --prefix frontend
+
+      - name: Run this job's browser test files
+        run: node --experimental-test-module-mocks --import ./test/setup-env.js --test --test-concurrency=2 $(node scripts/browser-ci-shard.mjs ${{ matrix.shard }} 5)
+
+      # Exercise the editor, keyboard and touch paths on the other two engines,
+      # installed above for these shards. Launch failures must fail these jobs.
+      - name: Check Skills workflows in Firefox
+        if: matrix.shard == 4
+        run: |
+          SKILLS_ENGINE=firefox node --experimental-test-module-mocks --import ./test/setup-env.js --test --test-name-pattern='Skills tab|Local workflows|Manage skills|Skills discovery|GitHub|skill card|Slash skills|permissions' test/browser-skills-ui.test.js
+      - name: Check Skills workflows in WebKit
+        if: matrix.shard == 5
+        run: |
+          SKILLS_ENGINE=webkit node --experimental-test-module-mocks --import ./test/setup-env.js --test --test-name-pattern='Skills tab|Local workflows|Manage skills|Skills discovery|GitHub|skill card|Slash skills|permissions' test/browser-skills-ui.test.js
+
+      # Real Caddy routing (2026-12-05). Production serves frontend/ with Caddy 2.11.9 (Railpack's default, as the frontend service's build
+      # log shows). The official release is downloaded here and checked three ways before it runs: the tarball's SHA-256 and the checksums
+      # file's SHA-256 against the values pinned below (GitHub's digests for those release assets), and the tarball's SHA-512 against the
+      # release's own checksums file. scripts/caddy-routing-check.mjs then starts it on the built site the way production does (caddy fmt,
+      # validate, run) and sends real HTTP requests: marketing queries, sign-in and two-factor returns, billing returns, password resets,
+      # deep links, query-preserving redirects, www, public pages, static files and 404s. Any failed check fails this job. Both steps run
+      # on shard 1, after its browser tests, whether or not those passed.
+      - name: Install Caddy 2.11.9 (official release, checksums verified)
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        env:
+          CADDY_VERSION: 2.11.9
+          CADDY_TARBALL_SHA256: 5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb
+          CADDY_TARBALL_SHA256_ARM64: 5e377cff994fc9362a6fcf695c53f226cfca3a3ef85bd3a3687cf252d6310165
+          CADDY_CHECKSUMS_SHA256: e4e1e43b78299733b19b8aeab8abebcf57aef4f5dae617be125016f9e4e0299f
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/caddy"
+          mkdir -p "$dir"
+          cd "$dir"
+          base="https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}"
+          # The runner's own architecture: the project's VM is ARM64, GitHub-hosted runners are amd64.
+          case "$(uname -m)" in
+            x86_64) arch=amd64; tarball_sha256="$CADDY_TARBALL_SHA256" ;;
+            aarch64|arm64) arch=arm64; tarball_sha256="$CADDY_TARBALL_SHA256_ARM64" ;;
+            *) echo "No pinned Caddy build for $(uname -m)"; exit 1 ;;
+          esac
+          tarball="caddy_${CADDY_VERSION}_linux_${arch}.tar.gz"
+          checksums="caddy_${CADDY_VERSION}_checksums.txt"
+          curl -fsSLO "$base/$tarball"
+          curl -fsSLO "$base/$checksums"
+          echo "${tarball_sha256}  $tarball" | sha256sum -c -
+          echo "${CADDY_CHECKSUMS_SHA256}  $checksums" | sha256sum -c -
+          grep -E "[[:space:]]${tarball}\$" "$checksums" | sha512sum -c -
+          tar -xzf "$tarball" caddy
+          ./caddy version
+          ./caddy version | grep -q "^v${CADDY_VERSION} "
+          echo "CADDY_BIN=$dir/caddy" >> "$GITHUB_ENV"
+
+      - name: Check routing over real HTTP with Caddy 2.11.9
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        run: node scripts/caddy-routing-check.mjs --caddy="$CADDY_BIN"

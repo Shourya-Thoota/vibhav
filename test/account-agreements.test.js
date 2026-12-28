@@ -132,13 +132,26 @@ test("if the record can't be read, work is refused rather than let through", asy
 });
 
 test("the gate is mounted before the routes it guards, and covers every route that does work", async () => {
-  const server = await readFile(new URL("../src/server.js", import.meta.url), "utf8");
-  const gateAt = server.indexOf("app.use(GATED_PATHS, createAgreementsGate());");
-  assert.ok(gateAt > 0);
+  // Read from the real app's own middleware stack, not from server.js's text (2026-11-26: a text search found an earlier body-parser line
+  // for /api/voice and reported the gate out of order). The app starts background timers when imported, so it is read in a short-lived
+  // child process that prints the order and exits.
+  const { execFile } = await import("node:child_process");
+  const probe = `
+    const { app } = await import(${JSON.stringify(new URL("../src/server.js", import.meta.url).href)});
+    const { GATED_PATHS } = await import(${JSON.stringify(new URL("../src/account/agreements.js", import.meta.url).href)});
+    const stack = (app.router ?? app._router).stack;
+    const matches = (layer, path) => { try { return Boolean(layer.match(path + "/probe")); } catch { return false; } };
+    const gate = stack.findIndex((layer) => GATED_PATHS.every((path) => matches(layer, path)) && !matches(layer, "/api/me/agreements") && !matches(layer, "/elsewhere"));
+    const routers = Object.fromEntries(GATED_PATHS.map((path) => [path, stack.flatMap((layer, index) => layer.name === "router" && matches(layer, path) ? [index] : [])]));
+    console.log(JSON.stringify({ gate, routers }));
+    process.exit(0);`;
+  const output = await new Promise((resolve, reject) => execFile(process.execPath, ["--import", new URL("./setup-env.js", import.meta.url).href, "--input-type=module", "-e", probe], { timeout: 60_000, env: process.env }, (error, stdout) => (error ? reject(error) : resolve(stdout))));
+  const { gate, routers } = JSON.parse(output.trim().split("\n").at(-1));
+  assert.ok(gate >= 0, "the gate is mounted on every gated path at once");
   for (const path of ["/api/voice", "/api/uploads", "/api/chat", "/api/build", "/api/generation", "/api/memory", "/api/library"]) {
-    const mount = server.indexOf(`app.use("${path}"`);
-    assert.ok(mount > gateAt, `${path} is mounted after the gate`);
     assert.ok(agreements.GATED_PATHS.includes(path), `${path} is gated`);
+    assert.ok(routers[path]?.length > 0, `${path} has a router`);
+    for (const index of routers[path]) assert.ok(index > gate, `${path}'s router (layer ${index}) runs after the gate (layer ${gate})`);
   }
   for (const open of ["/api/account", "/api/billing", "/api/me/preferences"]) assert.ok(!agreements.GATED_PATHS.includes(open), `${open} stays open`);
 });

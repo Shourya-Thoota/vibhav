@@ -32,7 +32,10 @@ export function useMentionedDraft(initialText = "") {
     return result.caret;
   }, []);
 
+  // Only restore a snapshot taken from this composer. Never infer permissions
+  // from pasted text that happens to look like a connector mention.
+  const restore = useCallback((snapshot) => commit(snapshot), []);
   const read = useCallback(() => latest.current, []);
 
-  return { draft: state.text, mentions: state.mentions, setDraft, insertMention, deleteMention, read };
+  return { draft: state.text, mentions: state.mentions, setDraft, insertMention, deleteMention, read, restore };
 }

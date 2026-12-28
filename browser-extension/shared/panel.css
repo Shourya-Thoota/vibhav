@@ -1,0 +1,47 @@
+:root {
+  color-scheme: light dark;
+  --ink: light-dark(#172339, #f0f4ff);
+  --muted: light-dark(#485973, #bdcbe2);
+  --line: light-dark(#a0aec3, #66768e);
+  --accent: light-dark(#154eac, #a3c4ff);
+  --paper: light-dark(#f7f9fd, #101827);
+  font: 15px/1.5 system-ui, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+header, main { padding: 18px clamp(12px, 5vw, 24px); }
+header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+strong { font-size: 17px; }
+h1 { font-size: 22px; line-height: 1.2; letter-spacing: -.03em; margin: 6px 0; }
+p { color: var(--muted); font-size: 14px; margin: 10px 0 16px; }
+button, textarea, a { font: inherit; color: var(--accent); }
+button, a { font-weight: 600; cursor: pointer; min-height: 42px; padding: 9px; }
+button { width: 100%; border: 1px solid currentColor; border-radius: 10px; background: transparent; }
+#clear { width: auto; border: none; }
+#copy { background: var(--accent); color: var(--paper); border: none; }
+#copy:disabled { background: var(--line); color: var(--ink); cursor: default; }
+a { display: block; text-align: center; margin-top: 6px; }
+label { display: block; font-weight: 600; margin: 22px 0 8px; }
+textarea { display: block; width: 100%; resize: vertical; min-height: 145px; height: 27vh; padding: 12px; color: var(--ink); background: light-dark(white,#19263b); border: 1px solid var(--line); border-radius: 10px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+details { margin-top: 16px; border-block: 1px solid var(--line); padding: 12px 0; }
+summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+#file { max-width: 100%; font: inherit; }
+#preview { width: 100%; height: auto; margin-top: 12px; border: 1px solid var(--line); }
+#remove-image { margin-top: 6px; border: none; }
+
+#quotes { padding-left: 1.6em; overflow-wrap: anywhere; }
+#quotes li { border-block-start: 1px solid var(--line); padding: 10px 0; }
+#quotes label { margin: 0; padding-block: 8px; cursor: pointer; }
+#quotes input { width: 18px; height: 18px; margin: 0 6px 0 0; vertical-align: middle; accent-color: var(--accent); }
+#append:disabled { color: var(--muted); cursor: default; }
+#quotes blockquote { white-space: pre-wrap; margin: 6px 0; max-height: 10em; overflow: auto; }
+#quotes button, #cancel { border: none; }
+#quotes button { padding-inline: 0; width: auto; }
+
+#title { margin-top: 8px; }
+
+[hidden] { display: none !important; }

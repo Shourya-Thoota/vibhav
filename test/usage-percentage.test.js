@@ -18,18 +18,9 @@ test("overall percentage divides all model usage by total monthly allowances", (
   assert.equal(overallTokenPercentage(null, ["lumen"]), 0);
 });
 
-test("token dashboard uses percentages and omits raw input/output and reserved counts", async () => {
-  const source = await readFile(new URL("../frontend/src/App.jsx", import.meta.url), "utf8");
-  // Two cards, one per window, each from the combined counters and shown only when that window has an allowance.
-  assert.match(source, /combined\.rolling\.limit > 0 && \(\s*<UsageCard\s+title="Current usage"\s+used=\{combined\.rolling\.used\}\s+limit=\{combined\.rolling\.limit\}/);
-  assert.match(source, /combined\.monthly\.limit > 0 && \(\s*<UsageCard\s+title="This month"\s+used=\{combined\.monthly\.used\}\s+limit=\{combined\.monthly\.limit\}/);
-  assert.match(source, /<strong>\{percentage\}%<\/strong> used/, "the card says the percent used, not raw counts");
-  assert.match(source, /earliestRelease\(usage\.nextRollingTokenReleaseAt\)/, "the 5-hour reset is the server's own release time, never made up");
-  assert.match(source, /Nothing used in the last 5 hours/, "and when nothing is in the window, it says so instead of inventing a time");
-  assert.doesNotMatch(source, /Tokens by model|Includes pending usage:|overallPercentage/);
-  assert.match(source, /Monthly caps reset on the first day at 00:00 UTC\. The 5-hour window rolls continuously/);
-  assert.doesNotMatch(source, /monthly\.input\.toLocaleString|monthly\.output\.toLocaleString|reserved\.toLocaleString/);
-});
+// The per-window token dashboard this file once described ("Current usage" and "This month" cards) was removed from the product. What the
+// Usage page shows now (one percent of the month's allowance, never raw or reserved token counts) is checked on the rendered page in
+// test/browser-app-wiring.test.js.
 
 test("pending holds count in both the model percentages and the overall summary", async () => {
   const { modelTokenUsage } = await import("../frontend/src/usage-percentage.js");

@@ -1,0 +1,4 @@
+{"format": "vibhavgpt-model/1", "name": "Circular Coaster", "units": "mm", "parts": [
+    {"type": "cylinder", "radius":55, "height": 5},
+    {"type": "cylinder", "radius":53, "height": 6, "position": [0, 0, 2]}
+]}

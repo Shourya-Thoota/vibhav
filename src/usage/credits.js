@@ -106,8 +106,10 @@ export function creditSpendByWindow(events, schedule, { debitMicros, holdMicros 
  * allowance is refused even for a zero-cost hold, exactly as the monthly
  * budget behaves today.
  */
-export function evaluateCreditAdmission({ plan, period, now, carryMode, activatedAt = null, events, incomingHoldMicros, debitMicros, holdMicros }) {
-  const schedule = allocationSchedule({ periodStart: period.start, periodEnd: period.end, monthlyCredits: monthlyCreditsFor(plan), activatedAt });
+// `monthlyCredits` overrides the plan's allowance for one account (a limited complimentary account, COMP_LIMITED_ACCOUNTS); unset, the plan's.
+export function evaluateCreditAdmission({ plan, monthlyCredits, period, now, carryMode, activatedAt = null, events, incomingHoldMicros, debitMicros, holdMicros }) {
+  const credits = Number.isInteger(monthlyCredits) && monthlyCredits > 0 ? monthlyCredits : monthlyCreditsFor(plan);
+  const schedule = allocationSchedule({ periodStart: period.start, periodEnd: period.end, monthlyCredits: credits, activatedAt });
   const spentByWindowMicros = creditSpendByWindow(events, schedule, { debitMicros, holdMicros });
   const balance = computeCreditBalance({ schedule, now, carryMode, spentByWindowMicros });
   const hold = Math.max(0, Number(incomingHoldMicros) || 0);
@@ -119,7 +121,7 @@ export function evaluateCreditAdmission({ plan, period, now, carryMode, activate
  * this week's allocation, the monthly allowance, or one request that needs
  * more than what is left. Each sentence stands alone; `resetAt` carries the
  * accurate time (the week's reset, the next allocation, or the monthly reset)
- * and the screen words it. Security rate limits and image & document credits (once Flex Credits) have their own
+ * and the screen words it. Security rate limits and usage credits (legacy names: image & document credits, Flex Credits) have their own
  * errors and are never reported as AI credits.
  */
 export function creditDenial({ balance, incomingHoldMicros }) {
@@ -200,7 +202,7 @@ export function creditsSummary({ policy, plan, period, schedule, balance, flexCr
     resetsAt: iso(balance.resetsAtMs),
     exhausted: balance.exhausted,
     schedule: schedule.windows.map((window) => ({ startsAt: iso(window.startMs), endsAt: iso(window.endMs), credits: window.credits })),
-    // Purchased Flex Credits are a separate balance. They pay for images and
+    // Purchased usage credits (legacy: Flex Credits) are a separate balance. They pay for images and
     // documents beyond plan allowances and never add AI credits.
     purchased: { kind: "flex", balance: flexCreditBalance, coversText: false },
   };

@@ -1,0 +1,1 @@
+Created a 3D printable circular coaster with a raised rim, 100 mm across and 4 mm thick. The raised rim is 6 mm high. Check the model in your slicer or CAD app before printing.

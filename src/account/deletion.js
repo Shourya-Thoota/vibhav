@@ -1,9 +1,11 @@
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import {
   attachments, billingCustomers, conversationGroups, conversations, creditLedger, imageFolders, memoryFacts, shadowCostLedger, subscriptions,
   accountPreferences, profilePictures, savedAvatars, usageEvents, userProfiles, voiceLiveSessions,
-  userConnectors, pendingToolActions, userSkills, connectorAccountOwners, buildProjects, buildRevisions, accountAgreements,
+  userConnectors, pendingToolActions, userSkills, connectorAccountOwners, buildProjects, buildRevisions, accountAgreements, dictationUsage,
+  paypalCreditOrders, paypalSubscriptions,
 } from "../db/schema.js";
+import { deleteStudyData } from "../study/store.js";
 
 /* ==========================================================================
    Account deletion: everything the account owns, in one transaction.
@@ -37,7 +39,7 @@ export function deletionBlock(subscription, now = new Date()) {
   if (!subscription || subscription.tier === "free" || !OPEN_PLAN_STATUSES.has(subscription.status)) return null;
   const periodEndsAt = subscription.currentPeriodEndsAt ? new Date(subscription.currentPeriodEndsAt) : null;
   if (periodEndsAt && periodEndsAt <= now) return null;
-  if (subscription.billingSource !== "stripe") return { error: OTHER_PLAN_BLOCK, code: ACTIVE_SUBSCRIPTION_CODE };
+  if (!["stripe", "paypal"].includes(subscription.billingSource)) return { error: OTHER_PLAN_BLOCK, code: ACTIVE_SUBSCRIPTION_CODE };
   if (subscription.cancelAtPeriodEnd === true) return null;
   return { error: WEB_PLAN_BLOCK, code: ACTIVE_SUBSCRIPTION_CODE };
 }
@@ -58,6 +60,18 @@ async function tableExists(tx, name) {
 export async function deleteAccountData(db, userId) {
   if (typeof userId !== "string" || !userId) throw new Error("A user id is required to delete an account.");
   return db.transaction(async (tx) => {
+    const hasPayPalSubscriptions = await tableExists(tx, "paypal_subscriptions");
+    if (hasPayPalSubscriptions) {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`);
+      const [current] = await tx.select().from(subscriptions).where(eq(subscriptions.userId, userId)).limit(1);
+      const block = current?.billingSource === "paypal" && deletionBlock(current);
+      if (block) throw Object.assign(new Error(block.error), { code: block.code });
+      // A buyer can have PayPal open in another tab. Drop the identity and URL,
+      // keeping only the reference the webhook needs to cancel a late approval.
+      await tx.update(paypalSubscriptions).set({ userId: sql`'deleted-paypal-checkout:' || ${paypalSubscriptions.id}::text`,
+        approvalUrl: null, status: "ABANDONED", updatedAt: new Date() })
+        .where(and(eq(paypalSubscriptions.userId, userId), inArray(paypalSubscriptions.status, ["CREATING", "APPROVAL_PENDING", "APPROVED"])));
+    }
     // Attachments go before the image folders they are filed in. Their
     // stored files are collected here and removed after the commit.
     const storedFiles = (await tx.delete(attachments).where(eq(attachments.userId, userId)).returning({ storedName: attachments.storedName }))
@@ -72,6 +86,9 @@ export async function deleteAccountData(db, userId) {
     await tx.delete(creditLedger).where(eq(creditLedger.userId, userId));
     // Third-party model charges (Slice 7) first: they reference the usage rows (and would cascade with them), but are named here.
     await tx.execute(sql`delete from marketplace_charges where user_id = ${userId}`);
+    // Restart-safe reply records (drizzle/0063); their holds cascade with them, and are named here as well.
+    await tx.execute(sql`delete from chat_run_holds where user_id = ${userId}`);
+    await tx.execute(sql`delete from chat_runs where user_id = ${userId}`);
     await tx.delete(usageEvents).where(eq(usageEvents.userId, userId));
     await tx.delete(shadowCostLedger).where(eq(shadowCostLedger.userId, userId));
     await tx.delete(voiceLiveSessions).where(eq(voiceLiveSessions.userId, userId));
@@ -79,6 +96,7 @@ export async function deleteAccountData(db, userId) {
     await tx.delete(profilePictures).where(eq(profilePictures.userId, userId));
     await tx.delete(accountPreferences).where(eq(accountPreferences.userId, userId));
     await tx.delete(accountAgreements).where(eq(accountAgreements.userId, userId));
+    await tx.delete(dictationUsage).where(eq(dictationUsage.userId, userId));
     await tx.delete(savedAvatars).where(eq(savedAvatars.userId, userId));
     await tx.delete(userProfiles).where(eq(userProfiles.userId, userId));
     await tx.delete(userConnectors).where(eq(userConnectors.userId, userId));
@@ -87,9 +105,13 @@ export async function deleteAccountData(db, userId) {
     await tx.delete(buildProjects).where(eq(buildProjects.userId, userId));
     await tx.delete(pendingToolActions).where(eq(pendingToolActions.userId, userId));
     await tx.delete(userSkills).where(eq(userSkills.userId, userId));
+    // The Study library, every answer given in it, and the learning profile.
+    await deleteStudyData(tx, userId);
     // A reply waiting for, or holding, a chat slot (rows live seconds; none should remain once no reply is in progress).
     await tx.execute(sql`delete from chat_capacity_leases where user_id = ${userId}`);
     await tx.delete(subscriptions).where(eq(subscriptions.userId, userId));
+    if (hasPayPalSubscriptions) await tx.delete(paypalSubscriptions).where(eq(paypalSubscriptions.userId, userId));
+    if (await tableExists(tx, "paypal_credit_orders")) await tx.delete(paypalCreditOrders).where(eq(paypalCreditOrders.userId, userId));
     await tx.delete(billingCustomers).where(eq(billingCustomers.userId, userId));
 
     // Sign-in records.

@@ -11,7 +11,8 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 
 test("the old /api/study detect and humanize endpoints are gone", () => {
   const server = read("src/server.js");
-  assert.doesNotMatch(server, /\/api\/study|studyRouter|study\/router/);
+  assert.doesNotMatch(server, /\/api\/study\/(?:detect|humanize)/i);
+  assert.doesNotMatch(read("src/study/router.js"), /["'`]\/(?:detect|humanize)/i);
   assert.doesNotMatch(read("frontend/src/components/StudyWritingTools.jsx"), /\/api\/study/, "nothing calls them");
   assert.doesNotMatch(read(".env.example"), /CLEVER_AI_API/, "no settings left for them");
 });
@@ -45,34 +46,22 @@ async function renderTools(props = {}) {
 }
 
 const DETECTOR_URL = "https://widgets.cleverhumanizer.ai/embed/95f9d2d141d74ec580880c266b813f7b?theme=light";
-const HUMANIZER_URL = "https://widgets.cleverhumanizer.ai/embed/1e5f37671c4f49c696409a6a12345c5f?theme=light";
 const frames = (html) => [...html.matchAll(/<div class="writing-tools-widget-wrapper" style="display:(block|none)" data-tab="(\w+)"><iframe ([^>]*)><\/iframe><\/div>/g)]
   .map(([, display, tab, attributes]) => ({ display, tab, attributes }));
 
-test("both Clever AI tools are sandboxed frames on their exact light-theme embed URLs", async () => {
+test("only the detector is embedded in a sandbox", async () => {
   const { html, WIDGETS, embedUrl } = await renderTools();
-  assert.deepEqual(WIDGETS.map((widget) => embedUrl(widget.id)), [DETECTOR_URL, HUMANIZER_URL]);
-  const [detector, humanizer] = frames(html);
+  assert.deepEqual(WIDGETS.map((widget) => embedUrl(widget.id)), [DETECTOR_URL]);
+  const [detector] = frames(html);
   assert.equal(detector.tab, "detector");
-  assert.equal(humanizer.tab, "humanizer");
   assert.ok(detector.attributes.includes(`src="${DETECTOR_URL}"`), "the Detector frame's URL");
-  assert.ok(humanizer.attributes.includes(`src="${HUMANIZER_URL}"`), "the Humanizer frame's URL");
-  for (const { attributes } of [detector, humanizer]) {
+  for (const { attributes } of [detector]) {
     assert.match(attributes, /loading="lazy"/);
     assert.match(attributes, /sandbox="allow-scripts allow-same-origin allow-forms allow-popups"/);
     assert.doesNotMatch(attributes, /allow-top-navigation|allow-modals/, "nothing more than the four permissions");
     assert.match(attributes, /style="width:100%;height:600px;border:none;display:block"/);
   }
   assert.match(detector.attributes, /title="AI Detector"/);
-  assert.match(humanizer.attributes, /title="AI Humanizer"/);
-});
-
-test("switching tabs only hides a frame: both stay mounted, so nothing reloads or loses its text", async () => {
-  const { html } = await renderTools();
-  assert.deepEqual(frames(html).map(({ tab, display }) => `${tab}:${display}`), ["detector:block", "humanizer:none"], "the active tab's frame shows, the other is mounted but hidden");
-  const component = read("frontend/src/components/StudyWritingTools.jsx");
-  assert.match(component, /\{WIDGETS\.map\(\(widget\) => <WidgetFrame key=\{widget\.tab\} widget=\{widget\} visible=\{tab === widget\.tab\} \/>\)\}/, "every frame always renders; only visibility follows the tab");
-  assert.match(component, /style=\{\{ display: visible \? "block" : "none" \}\}/);
 });
 
 test("Clever AI's script never runs on the page; only verified resize messages from its frames are accepted", () => {
@@ -87,21 +76,29 @@ test("the screen keeps the VibhavGPT header and tells people Clever AI handles t
   const { html } = await renderTools({ onBack: () => {} });
   assert.match(html, /Close<\/button>/);
   assert.doesNotMatch(html, /writing-tools__eyebrow|writing-tools__title|VIBHAVGPT WRITING TOOLS/i, "no kicker or duplicate title above the tool");
-  assert.match(html, /<span>AI Detector<\/span>[\s\S]*<span>AI Humanizer<\/span>/);
-  assert.match(html, /<p class="writing-tools__notice">Writing tools run via Clever AI\. Text processed through these tools is handled according to provider guidelines and does not affect your VibhavGPT chat history\.<\/p>/);
-  assert.doesNotMatch(html, /VibhavGPT AI Detector|VibhavGPT Humanizer/, "Clever's tools aren't presented as VibhavGPT's own");
-  assert.match(read("frontend/src/App.jsx"), /writingToolsOpen \? <div className="writing-tools-inline"><StudyWritingTools key=\{writingToolsTab\} api=\{api\}/, "it lives in Study mode, in place on the home screen");
+  assert.doesNotMatch(html, /AI Humanizer/);
+  assert.match(html, /<p class="writing-tools__notice">Writing tools run via Clever AI\. Text processed through these tools is handled according to provider guidelines and does not affect your VibhavOS chat history\.<\/p>/);
+  assert.doesNotMatch(html, /VibhavOS AI Detector|VibhavOS Humanizer/, "Clever's tools aren't presented as VibhavOS's own");
+  assert.match(read("frontend/src/App.jsx"), /writingToolsOpen \? <div className="writing-tools-inline"><StudyWritingTools onBack=/, "it lives in Study mode, in place on the home screen");
 });
 
 test("the Privacy Policy discloses that Clever AI processes Writing Tools text", () => {
   const knowledge = read("frontend/src/product-knowledge.js");
-  assert.match(knowledge, /The Writing Tools in Study \(the AI Detector and the AI Humanizer\) are provided by Clever AI and run in a window served by Clever AI: text you enter in them goes directly to Clever AI, is processed under Clever AI's own data policies, and is not saved with your VibhavGPT conversations or chat history\./);
+  assert.match(knowledge, /Clever AI provides the AI Detector in Study. Text you enter goes directly to Clever AI/);
 });
 
-test("each frame sits in a white card that never clips it, so the widget's footer shows", () => {
+test("each frame sits in a card on the app's paper surface that never cuts the frame short, so the widget's footer shows", async () => {
+  // The current look, kept by the owner (2026-11-26): the card takes the theme's paper surface, and its overflow: hidden only rounds the
+  // frame's corners because nothing limits the card's height. Read as declared properties per selector, not source text.
+  const { declarations } = await import("./support/css-rules.js");
   const css = read("frontend/src/writing-tools.css");
-  assert.match(css, /\.writing-tools-widget-wrapper \{[^}]*max-width: 820px;[^}]*border-radius: 16px;[^}]*border: 1px solid rgba\(0, 0, 0, 0\.08\);[^}]*background: #ffffff;[^}]*box-shadow: 0 4px 20px rgba\(0, 0, 0, 0\.06\);/);
-  assert.match(css, /\.writing-tools__notice \{[^}]*margin: 14px auto 0;[^}]*font-size: 13px;[^}]*line-height: 1\.5;[^}]*color: var\(--color-muted\);[^}]*text-align: center;/);
+  const card = declarations(css, ".writing-tools-widget-wrapper");
+  assert.deepEqual([card["max-width"], card["border-radius"], card.border, card.background, card["box-shadow"]], ["820px", "16px", "1px solid rgba(0, 0, 0, 0.08)", "var(--color-paper-2)", "0 4px 20px rgba(0, 0, 0, 0.06)"]);
+  assert.equal(card.overflow, "hidden", "rounded corners");
+  assert.equal(card.height ?? null, null, "no fixed height");
+  assert.equal(card["max-height"] ?? null, null, "and no height limit, so overflow: hidden never cuts the frame short");
+  const notice = declarations(css, ".writing-tools__notice");
+  assert.deepEqual([notice.margin, notice["font-size"], notice["line-height"], notice.color, notice["text-align"]], ["14px auto 0", "13px", "1.5", "var(--color-muted)", "center"]);
   assert.doesNotMatch(css, /position: absolute|pointer-events: none|::after|::before/, "no overlay or mask over the frame");
   assert.match(css, /@media \(max-width: 760px\)/, "it adapts to phones, at the app's phone width");
 });

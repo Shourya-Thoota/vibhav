@@ -8,6 +8,8 @@
 //   bad_arguments         the request was rejected as malformed (our side, not the user's)
 //   timeout               the provider did not answer in time
 //   provider_failure      the provider failed, or the cause is not identifiable
+//   turned_off            VibhavGPT has turned this connector or tool off for now (kill-switch.js); nothing was sent
+//   rate_limited          the person's per-minute connector budget is spent (rate-limit.js); nothing was sent
 //
 // "Unsupported capability" is decided before a call (no tool exists or it is
 // unmapped) and never reaches this classifier.
@@ -36,7 +38,10 @@ export function classifyToolFailure(error) {
   const reason = String(error?.reason ?? "");
 
   if (code === "schema_rejected") return "bad_arguments";
-  if (PLATFORM_KEY.test(message)) return "provider_failure";
+  // Refused by the app before anything was sent (kill-switch.js, rate-limit.js).
+  if (code === "connector_turned_off") return "turned_off";
+  if (code === "connector_rate_limited") return "rate_limited";
+  if (code === "platform_key_rejected" || PLATFORM_KEY.test(message)) return "provider_failure";
   if (QUOTA_REASON.test(reason) || status === 429) return "quota";
   if (NOT_CONNECTED.test(message)) return "authorization_expired";
   if (AUTH_REASON.test(reason) || status === 401) return "authorization_expired";
@@ -62,15 +67,19 @@ const NEXT = "Do not guess the answer and do not say the account has no such dat
 export function toolFailureContent(category, serviceName, { reference = null } = {}) {
   switch (category) {
     case "permission":
-      return `${serviceName} is connected but did not allow this read with the current permissions. Tell the user to reconnect ${serviceName} in Extensions > Connectors and grant the missing access. ${NEXT}`;
+      return `${serviceName} is connected but did not allow this read with the current permissions. Tell the user to Reconnect ${serviceName} in Settings -> Connectors and grant the missing access. ${NEXT}`;
     case "authorization_expired":
-      return `${serviceName} sign-in has expired or was revoked. Tell the user to reconnect ${serviceName} in Extensions > Connectors. ${NEXT}`;
+      return `${serviceName} sign-in has expired or was revoked. Tell the user to Reconnect ${serviceName} in Settings -> Connectors. ${NEXT}`;
     case "quota":
       return `${serviceName}'s usage limit was reached, so no data was read. This is not a problem with the user's account and reconnecting will not help. Say ${serviceName} is at its usage limit and the user can try again later. ${NEXT}`;
     case "bad_arguments":
       return `${serviceName} rejected this request as malformed, so no data was read. This is a problem on our side, not the user's account. Say the lookup could not be completed and may be retried later. ${NEXT}`;
     case "timeout":
       return `${serviceName} did not respond in time, so no data was read. Say it timed out and the user can try again. ${NEXT}`;
+    case "turned_off":
+      return `${serviceName} is turned off for now by VibhavOS, so nothing was read. Say ${serviceName} is temporarily unavailable and the user can try again later. Do not tell them to reconnect. ${NEXT}`;
+    case "rate_limited":
+      return `Too many ${serviceName} requests were made in the last minute, so this one was not sent. Say the user can try again in about a minute. ${NEXT}`;
     default:
       return `${serviceName} failed while reading this, so no data was returned. We could not identify the cause. Say the lookup could not be completed, do not promise that trying again will work${reference ? `, and give the user this reference so support can look into it: ${reference}` : ""}. ${NEXT}`;
   }

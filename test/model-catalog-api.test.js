@@ -641,7 +641,7 @@ test("catalog presentation: strict allowlisted DTO recursively excludes wholesal
   assert.equal(catalog.models.length, 1);
   const model = catalog.models[0];
   assert.equal(model.id, "vesper");
-  assert.equal(model.developer, "VibhavGPT");
+  assert.equal(model.developer, "VibhavOS");
   assert.equal(/anthropic|claude|openai/i.test(JSON.stringify(catalog)), false);
 
   // 7A. Verify exact allowlisted keys on model object

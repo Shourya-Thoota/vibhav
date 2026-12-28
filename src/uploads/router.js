@@ -4,7 +4,7 @@ import path from "node:path";
 import { rm } from "node:fs/promises";
 import { Router } from "express";
 import { accessPayload } from "../../frontend/src/access-status.js";
-import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+import rateLimit, { ipKeyGenerator, MemoryStore } from "express-rate-limit";
 import multer from "multer";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "../db/client.js";
@@ -21,11 +21,15 @@ import {
   removeFiles,
   uploadRoot,
   uploadLimitsForUser,
+  MAX_FILES,
 } from "./service.js";
 
 const absoluteMaxFileBytes = 80 * 1024 * 1024;
 // Max had no row, so its uploads were rate limited as Free's; it uses Pro's.
-export const UPLOAD_REQUEST_LIMITS = { free: 8, plus: 25, pro: 60, paid: 60, max: 60 };
+// Counted in files, not requests (Batch 3B, #34). A request can carry up to MAX_FILES files (Study sends several at once; the composer
+// sends one per request, for per-file progress, cancel and retry), so a request count would let one request spend up to ten times the
+// allowance. These are the files a plan may upload in 15 minutes: what 8, 25 and 60 requests of up to 3 files allowed before.
+export const UPLOAD_FILE_LIMITS = { free: 24, plus: 75, pro: 180, paid: 180, max: 180 };
 export const UNAUTHENTICATED_UPLOAD_REQUEST_LIMIT = 30;
 
 const unauthenticatedUploadLimiter = rateLimit({
@@ -50,16 +54,44 @@ async function resolveUploadRequestTier(req, _res, next) {
   }
 }
 
+const UPLOAD_LIMIT_MESSAGE = { error: "Please wait before uploading more files." };
+const uploadFileLimit = (req) => UPLOAD_FILE_LIMITS[req.uploadRequestTier] ?? UPLOAD_FILE_LIMITS.free;
+// One store for both steps below, so a file counts the same however the files are split across requests.
+const uploadFileStore = new MemoryStore();
+
+// Step 1, before the body is read: the request's first file. Rejects a caller already at the limit without reading any upload.
 const uploadLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: (req) => UPLOAD_REQUEST_LIMITS[req.uploadRequestTier] ?? UPLOAD_REQUEST_LIMITS.free,
+  limit: uploadFileLimit,
+  store: uploadFileStore,
   keyGenerator: (req) => ["plus", "pro"].includes(req.uploadRequestTier)
     ? `user:${req.authSession.user.id}`
     : ipKeyGenerator(req.ip),
   standardHeaders: "draft-8",
   legacyHeaders: false,
-  message: { error: "Please wait before uploading more files." },
+  message: UPLOAD_LIMIT_MESSAGE,
 });
+
+// Step 2, once the files are parsed: each file after the first. A request that would pass the limit is refused whole, its files are
+// deleted, and the extra files it was charged for are given back (only the request itself stays counted, as any refused request is).
+export async function chargeAdditionalUploadFiles(req, res, next, { store = uploadFileStore, remove = removeFiles } = {}) {
+  try {
+    const files = Array.isArray(req.files) ? req.files : [];
+    const { key, limit } = req.rateLimit ?? {};
+    if (files.length <= 1 || key === undefined) return next();
+    let totalHits = req.rateLimit.used ?? 0;
+    let resetTime;
+    const extra = files.length - 1;
+    for (let charged = 0; charged < extra; charged += 1) ({ totalHits, resetTime } = await store.increment(key));
+    if (totalHits <= limit) return next();
+    for (let refunded = 0; refunded < extra; refunded += 1) await store.decrement(key);
+    await remove(files.map((file) => ({ storedName: path.basename(file.path) })));
+    if (resetTime) res.set("Retry-After", String(Math.max(1, Math.ceil((resetTime.getTime() - Date.now()) / 1000))));
+    return res.status(429).json(UPLOAD_LIMIT_MESSAGE);
+  } catch (error) {
+    return next(error);
+  }
+}
 
 const storage = multer.diskStorage({
   destination: async (_req, _file, callback) => {
@@ -72,7 +104,7 @@ const storage = multer.diskStorage({
   },
   filename: (_req, file, callback) => callback(null, `${randomUUID()}${path.extname(file.originalname).toLowerCase()}`),
 });
-const upload = multer({ storage, limits: { files: 3, fileSize: absoluteMaxFileBytes, fields: 0, parts: 4 } });
+const upload = multer({ storage, limits: { files: MAX_FILES, fileSize: absoluteMaxFileBytes, fields: 0, parts: MAX_FILES + 1 } });
 
 export const uploadRouter = Router();
 uploadRouter.use(loadOptionalSession, unauthenticatedUploadLimiter);
@@ -89,14 +121,14 @@ uploadRouter.get("/limits", async (req, res, next) => {
 
 // Browsing a gallery or opening materials must not spend the upload budget.
 uploadRouter.post("/", resolveUploadRequestTier, uploadLimiter, (req, res, next) => {
-  upload.array("files", 3)(req, res, (error) => {
+  upload.array("files", MAX_FILES)(req, res, (error) => {
     if (error) {
       const status = error.code === "LIMIT_FILE_SIZE" ? 413 : 400;
       return res.status(status).json({ error: error.code === "LIMIT_FILE_SIZE" ? "A file exceeds the 80 MB maximum." : "We couldn't upload those files." });
     }
     return next();
   });
-}, async (req, res, next) => {
+}, (req, res, next) => chargeAdditionalUploadFiles(req, res, next), async (req, res, next) => {
   const files = Array.isArray(req.files) ? req.files : [];
   let saved = [];
   try {

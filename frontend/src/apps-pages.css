@@ -36,7 +36,7 @@ a { color: inherit; }
 
 .nav { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
 .nav__links { display: flex; align-items: center; flex-wrap: wrap; gap: 0 20px; }
-.brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-family: var(--display); font-size: 1.1rem; font-weight: 650; letter-spacing: -0.02em; text-decoration: none; }
+.brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-family: var(--font-logo); font-size: 1.1rem; font-weight: 650; letter-spacing: -0.025em; text-decoration: none; }
 .brand img { width: 30px; height: 30px; border-radius: var(--radius-icon); }
 .nav-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); font-size: 0.94rem; text-decoration: none; white-space: nowrap; }
 .nav-link:hover { color: var(--ink); }
@@ -195,12 +195,14 @@ h2 { margin: 0 0 18px; font-family: var(--display); font-size: 1.6rem; font-weig
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent);
 }
-.app-card__icon--windows { background: color-mix(in srgb, var(--sky-blue) 14%, transparent); color: var(--sky-blue); }
-.app-card__icon--android { background: color-mix(in srgb, var(--color-accent-pine) 16%, transparent); color: var(--color-accent-pine); }
+.app-card__icon--windows { background: color-mix(in srgb, var(--sky-blue) 14%, transparent); color: var(--ink-2); }
+.app-card__icon--android { background: color-mix(in srgb, var(--color-accent-pine) 16%, transparent); }
 .app-card__icon--web { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink-2); }
 .app-card__fact { margin: 2px 0 0; color: var(--muted); font-size: 0.9rem; font-weight: 500; }
 .app-card__text { margin: 0; color: var(--ink-2); }
 .app-card__actions { display: grid; justify-items: start; gap: 6px; padding-top: 4px; }
+/* The longest label stays on one line in a three-across card. */
+.app-card__actions :is(.button, .download) { padding-inline: 14px; font-size: 0.94rem; }
 .app-card .platform__hint { margin: 0; }
 .app-card .qr { margin: 4px 0 0; }
 .app-card .qr svg { width: 112px; height: 112px; }

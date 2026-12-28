@@ -2,14 +2,17 @@ import { asc, eq } from "drizzle-orm";
 import { Router } from "express";
 import { db } from "../db/client.js";
 import { attachments, conversationGroups, conversations, creditLedger, imageFolders, memoryFacts, messages, subscriptions, usageEvents, userProfiles } from "../db/schema.js";
-import { deleteAccountData, deletionBlock } from "./deletion.js";
+import { ACTIVE_SUBSCRIPTION_CODE, deleteAccountData, deletionBlock } from "./deletion.js";
 import { auth } from "../auth.js";
 import { expressCookieOptions } from "../auth/native-oauth.js";
 import { requireSession } from "../middleware/require-session.js";
 import { removeFiles } from "../uploads/service.js";
 import { profilePictureForExport } from "../profile/picture.js";
 import { loadPreferences } from "../profile/preferences.js";
+import { storedReplyView } from "../chat/output-safety.js";
+import { config } from "../config.js";
 import { avatarsForExport } from "../avatars/avatars.js";
+import { studyForExport } from "../study/store.js";
 
 export const accountRouter = Router();
 accountRouter.use(requireSession);
@@ -46,9 +49,9 @@ accountRouter.get("/export", async (req, res, next) => {
       profilePicture: picture,
       savedAvatars: savedAvatarsExport,
       // Appearance and location choices, as stored.
-      accountPreferences: preferences ? { accent: preferences.accent, imageWatermark: preferences.imageWatermark, locationMode: preferences.locationMode, locationCity: preferences.locationCity, locationRegion: preferences.locationRegion, locationCountry: preferences.locationCountry, locationTimezone: preferences.locationTimezone, updatedAt: preferences.updatedAt } : null,
+      accountPreferences: preferences ? { accent: preferences.accent, imageWatermark: preferences.imageWatermark, locationMode: preferences.locationMode, locationCity: preferences.locationCity, locationRegion: preferences.locationRegion, locationCountry: preferences.locationCountry, locationTimezone: preferences.locationTimezone, buddy: preferences.buddy ?? null, buddyProfile: preferences.buddyProfile ?? null, updatedAt: preferences.updatedAt } : null,
       conversations: userConversations,
-      messages: [...conversationMessages, ...remainingMessages.flat()],
+      messages: [...conversationMessages, ...remainingMessages.flat()].map((message) => (message.role === "assistant" && config.contentSafetyEnforcement ? { ...message, content: storedReplyView(message.content, message.metadata, { matureContent: preferences?.matureContent === true }).content } : message)),
       memory: facts,
       attachments: await db.select().from(attachments).where(eq(attachments.userId, userId)).orderBy(asc(attachments.createdAt)),
       imageFolders: await db.select().from(imageFolders).where(eq(imageFolders.userId, userId)).orderBy(asc(imageFolders.createdAt)),
@@ -56,6 +59,8 @@ accountRouter.get("/export", async (req, res, next) => {
       usage,
       credits,
       subscription: subscription[0] ? { tier: subscription[0].tier, status: subscription[0].status } : null,
+      // The Study library: subjects, saved sets, answers and the learning profile.
+      studyLibrary: await studyForExport(userId, db),
     };
     res.setHeader("Content-Disposition", 'attachment; filename="vibhavgpt-account-data.json"');
     return res.json(exported);
@@ -94,6 +99,7 @@ export function deleteAccountHandler({ database = db, removeStoredFiles = remove
       }
       return res.status(204).end();
     } catch (error) {
+      if (error.code === ACTIVE_SUBSCRIPTION_CODE) return res.status(409).json({ error: error.message, code: error.code });
       return next(error);
     }
   };

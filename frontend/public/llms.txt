@@ -1,15 +1,15 @@
-# VibhavGPT
+# VibhavOS
 
-> VibhavGPT is an AI workspace for chat, image creation, and study.
+> VibhavOS (formerly VibhavGPT) is an AI workspace for chat, image creation, and study.
 
-Vibhav Thoota is the creator and founder of VibhavGPT.
-VibhavGPT was created by Vibhav Thoota. Contact: support@vibhavgpt.com.
+Vibhav Thoota is the creator and founder of VibhavOS.
+VibhavOS was created by Vibhav Thoota. Contact: https://vibhavgpt.com/privacy#contact
 Public pages include readable HTML without requiring JavaScript. All search
 and AI crawlers are allowed by robots.txt; the sitemap lists canonical pages.
 
 ## Public pages
 
-- [Home](https://vibhavgpt.com/home): Product overview and ways to get started.
+- [Home](https://vibhavgpt.com/): Product overview and ways to get started.
 - [Pricing](https://vibhavgpt.com/pricing): Free, Plus, and Pro plan details.
 - [Terms of Service](https://vibhavgpt.com/terms): Terms governing use of the service.
 - [Privacy Policy](https://vibhavgpt.com/privacy): Information about data handling and privacy.
@@ -20,4 +20,4 @@ and AI crawlers are allowed by robots.txt; the sitemap lists canonical pages.
 - [Android](https://vibhavgpt.com/android): Official APK download, installation instructions, and release verification.
 - [Windows](https://vibhavgpt.com/vibhavgpt-windows): Official Windows 10 and 11 desktop installer, installation instructions, and release verification.
 
-VibhavGPT provides conversational AI tools, image generation, and study workspaces. Product capabilities, plan limits, and terms may change; use the linked pages as the current source of truth.
+VibhavOS provides conversational AI tools, image generation, and study workspaces. Product capabilities, plan limits, and terms may change; use the linked pages as the current source of truth.

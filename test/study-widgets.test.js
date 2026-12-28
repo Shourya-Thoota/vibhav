@@ -181,10 +181,10 @@ test("a wrong answer offers Ask VibhavGPT to explain, which sends the explanatio
   const item = parseStudyBlock("quiz", QUIZ).questions[0];
   assert.equal(explainMessage(item, 2), 'Can you explain why the correct answer to "What does mitosis produce?" is "Two identical cells", and why "One cell" is incorrect?');
   const wrong = render.feedback({ item, chosen: 2, last: false, onAsk: () => {}, onNext: () => {} });
-  assert.match(wrong, /class="btn btn--secondary quiz__ask"[^>]*>.*Ask VibhavGPT to explain<\/button><button type="button" class="btn btn--primary">Next question<\/button>/, "next to Next question");
+  assert.match(wrong, /class="btn btn--secondary quiz__ask"[^>]*>.*Ask VibhavOS to explain<\/button><button type="button" class="btn btn--primary">Next question<\/button>/, "next to Next question");
   assert.doesNotMatch(render.feedback({ item, chosen: 0, last: false, onAsk: () => {}, onNext: () => {} }), /quiz__ask/, "not after a right answer");
   assert.doesNotMatch(render.feedback({ item, chosen: 2, last: false, onNext: () => {} }), /quiz__ask/, "not where the reply cannot be continued");
-  assert.match(render.feedback({ item, chosen: 2, last: true, asked: true, onAsk: () => {}, onNext: () => {} }), /disabled=""[^>]*>.*Asked VibhavGPT<\/button>.*See your score/, "once asked, it says so");
+  assert.match(render.feedback({ item, chosen: 2, last: true, asked: true, onAsk: () => {}, onNext: () => {} }), /disabled=""[^>]*>.*Asked VibhavOS<\/button>.*See your score/, "once asked, it says so");
 
   // The button's own click handler, called directly: it marks the question
   // as asked and sends exactly the explanation request.
@@ -208,7 +208,7 @@ test("a wrong answer offers Ask VibhavGPT to explain, which sends the explanatio
   const app = read("frontend/src/App.jsx");
   assert.match(app, /if \(parsed\?\.kind === "quiz"\) return <InteractiveQuiz quiz=\{parsed\} onAsk=\{onAsk\} onResult=\{onResult\} \/>;/);
   assert.match(app, /onAsk=\{askFromWidget\}/);
-  assert.match(app, /const askFromWidget = \(content\) => \{[\s\S]*?if \(busyRef\.current \|\| busy\) \{[\s\S]*?setQueue\([\s\S]*?void startTurn\(content, \[\]\);/);
+  assert.match(app, /const askFromWidget = \(content\) => \{[\s\S]*?if \(busyRef\.current \|\| busy \|\| queue\.length\) \{[\s\S]*?setQueue\([\s\S]*?void startTurn\(content, \[\]\);/);
 });
 
 test("both widgets, their cards and their end screens are locked to one size, whatever their text", async () => {

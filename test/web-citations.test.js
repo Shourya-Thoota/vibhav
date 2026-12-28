@@ -166,3 +166,28 @@ test("client: the cited flag reaches the Sources list; replies saved before it l
   assert.deepEqual([...tracked.values()].map(({ n, cited }) => [n, cited]), [[1, true], [2, false]]);
   assert.equal("cited" in sourcesByNumber([{ n: 1, title: "Old", url: "https://c.example/" }]).get(1), false);
 });
+
+test("validate separate clauses, post-sentence references, grouped numbers and exact decimals", () => {
+  const evidence = new Map([[1,"Height 8\u202f848.86 metres. In 2019, 330.5 people. A visitor’s   experience."],[2,"Year 2018"]]);
+  const check = s => groundCitations(s, [{url:"https://example.org/a"},{url:"https://example.org/b"}], {evidence,withholdUnsupported:true});
+  assert.deepEqual(check("Height 8,848.86 metres [1], but year 1999 [2].").cited,[1]);
+  assert.doesNotMatch(check("Height 330. [1]").text,/330/);
+  assert.deepEqual(check("Height 8,848.86 metres. [1] Year 2018 [2].").cited,[1,2]);
+  assert.deepEqual(check("“A visitor's experience” [1].").cited,[1]);
+});
+
+test("tight context retains numbered excerpts and the complete grounding rules",async()=>{
+  const {searchReference}=await import("../src/search/citations.js");
+  const {fitConversationContext}=await import("../src/chat/context-window.js");
+  const pages=Array.from({length:5},(_,i)=>({title:"Report "+i,url:"https://example.org/"+i,content:"Verified data. ".repeat(300)}));
+  const reference=searchReference({answer:"unverified summary"},new SourceRegistry().add(pages),"Only use dated facts.");
+  const result=fitConversationContext({referenceMessages:[reference], currentMessage:{role:"user",content:"latest data"},maxInputTokens:1600});
+  assert.ok(result.ok);
+  const text=result.messages.find(m=>m.content.includes("<WebSearchResults>"))?.content;
+  assert.match(text,/\[1\] Report 0/);
+  assert.match(text,/\[5\] Report 4/);
+  assert.match(text,/<\/WebSearchResults>\nOnly use dated facts\./);
+  assert.ok(text.endsWith(CITATION_RULE));
+  assert.doesNotMatch(text,/unverified summary/);
+  assert.ok(result.estimatedTokens<=1600);
+});

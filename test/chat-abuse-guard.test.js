@@ -1,3 +1,4 @@
+process.env.COMPOSIO_API_KEY = "ck_test_fixture_only";
 /**
  * Independent chat abuse protection: a per-user request-burst limit and a per-user
  * concurrent-request limit, both separate from the credit balance.
@@ -15,6 +16,7 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { verifyRoutesBeforeEachTest } from "./route-verification.js";
 
 process.env.DATABASE_URL ||= "postgresql://unused:unused@127.0.0.1:9/unused";
 process.env.BETTER_AUTH_SECRET ||= "test-only-auth-secret-not-used-for-anything-real";
@@ -44,6 +46,7 @@ mock.module(adapterHref, {
     checkComposioFilesAccess: adapter.checkComposioFilesAccess,
     accountBelongsToUser: adapter.accountBelongsToUser,
     accountGrantedToUser: adapter.accountGrantedToUser,
+    verifiedAccountIds: adapter.verifiedAccountIds,
     TOOLKIT_METADATA: adapter.TOOLKIT_METADATA,
     TOOL_SLUG_MAP: adapter.TOOL_SLUG_MAP,
     COMPOSIO_AUTH_TRUSTED_HOSTS: adapter.COMPOSIO_AUTH_TRUSTED_HOSTS,
@@ -62,6 +65,8 @@ mock.module(adapterHref, {
 
 const { config, limitFromEnv } = await import("../src/config.js");
 config.moderationApiKey = "";
+// The classifier falls back to the router key since moderation moved there (43fa86f); its approval is what keeps it off here.
+config.moderationDataPolicyApproved = false;
 config.providerKeys.primaryFree = "";
 config.providerKeys.paid = "fixture-key";
 // The free tier these requests use: Lumen on its production route type (the router's paid zero-retention route), at the fixture
@@ -87,6 +92,9 @@ function makeGuard(limits, start = 1_000_000) {
   const guard = createChatAbuseGuard({ settings: () => limits, now: () => t, log: (line) => lines.push(line), sweepMs: 3_600_000 });
   return { guard, lines, tick: (ms) => { t += ms; }, at: () => t };
 }
+
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
 
 test("burst: the first N requests in the window are admitted, the next is refused with how long to wait", () => {
   const { guard, tick } = makeGuard({ burstMax: 3, burstWindowMs: 60 * SECOND, maxConcurrent: 0 });

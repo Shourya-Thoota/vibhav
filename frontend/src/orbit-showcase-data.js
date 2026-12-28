@@ -16,19 +16,23 @@ import { PRODUCT_KNOWLEDGE } from "./product-knowledge.js";
 import { TOKEN_QUOTAS } from "./token-quotas.js";
 import { PLAN_IDS, PLAN_NAMES, comparisonGroupsFor } from "./plan-comparison.js";
 import { normalizeCarryMode } from "./credits-policy.js";
-import { HOUSE_INTELLIGENCE, INTELLIGENCE_LABELS } from "./model-marketplace.js";
+import { HOUSE_INTELLIGENCE, INTELLIGENCE_LABELS, THIRD_PARTY_MODELS, PLAN_ORDER as MODEL_PLAN_ORDER } from "./model-marketplace.js";
 import { IMAGES_PER_MONTH, IMAGES_PER_WEEK, countText } from "./plan-entitlements.js";
 
-/** The seven models, in the order the product lists them (Zenith, the flagship, Slice 7). */
+/** The seven house models, in the order the product lists them (Zenith, the flagship, Slice 7). */
 // Nova and Nebula were retired on 2026-11-14.
 // Tecton (Build) and Prism (images) were added on 2026-11-14; Aura, the second image model, on 2026-11-16 (owner request).
-export const ORBIT_MODEL_IDS = Object.freeze(["lumen", "vesper", "zenith", "tecton", "study", "prism", "aura"]);
+export const ORBIT_HOUSE_MODEL_IDS = Object.freeze(["lumen", "vesper", "zenith", "tecton", "study", "prism", "aura"]);
+/** Every showcase slide: house models, then the external catalog slide. */
+export const ORBIT_MODEL_IDS = Object.freeze([...ORBIT_HOUSE_MODEL_IDS, "external"]);
+const EXTERNAL_MODELS_ID = "external";
+const EXTERNAL_ACCENT = "#d946ef";
 // The image models: every plan includes them, counted by number of images (one allowance, shared).
 const IMAGE_MODELS = new Set(["prism", "aura"]);
 
 // Intelligence label (the picker's own) and colour per model. Study is a mode, not a picker row, so it has no label; the product says
 // Study uses low-cost reasoning settings (PRODUCT_KNOWLEDGE.thinkingEffort).
-const ORBIT_COLORS = Object.freeze({ lumen: "#10b981", nova: "#eab308", nebula: "#f97316", vesper: "#ef4444", zenith: "#a855f7", tecton: "#0ea5e9", prism: "#ec4899", aura: "#f59e0b" });
+const ORBIT_COLORS = Object.freeze({ lumen: "#10b981", nova: "#eab308", nebula: "#f97316", vesper: "#ef4444", zenith: "#a855f7", tecton: "#0ea5e9", prism: "#ec4899", aura: "#f59e0b", external: EXTERNAL_ACCENT });
 // Tecton and Prism are not picker rows, so they have no intelligence label: they are named for what they do.
 const ORBIT_KIND = Object.freeze({ tecton: "Coding", prism: "Images", aura: "Images" });
 export const ORBIT_COMPUTE = Object.freeze(Object.fromEntries(Object.entries(ORBIT_COLORS).map(([id, color]) => [id, Object.freeze({ level: ORBIT_KIND[id] ?? INTELLIGENCE_LABELS[HOUSE_INTELLIGENCE[id]], color })])));
@@ -46,6 +50,7 @@ export const ORBIT_BEST_FOR = Object.freeze({
   prism: Object.freeze(["Pictures from a description", "The image model"]),
   aura: Object.freeze(["Another look", "A second image model"]),
   study: Object.freeze(["Learning", "Worked examples", "Practice"]),
+  external: Object.freeze(["Additional models", "Leading AI providers"]),
 });
 
 // Every plan in the comparison table, in its column order (Free, Plus, Pro, Max): generated, never a hand-written list.
@@ -109,28 +114,65 @@ const TOKEN_NAME = Object.freeze({ lumen: "Lumen", nova: "Nova", study: "Study",
  * The five slides for a credits mode ("expiry", "carry" or none). Plain data: the same object feeds the static
  * HTML and the interactive section.
  */
+function houseSlide(id, mode) {
+  const name = TOKEN_NAME[id];
+  const compute = ORBIT_COMPUTE[id];
+  const summary = description(name);
+  return {
+    id,
+    title: "VibhavOS",
+    subtitle: name,
+    label: name,
+    image: `/home/models/${id}.svg`,
+    alt: ORBIT_ALT[id],
+    accent: compute?.color ?? STUDY_ACCENT,
+    badge: { label: compute ? compute.level : "Guided tutoring", dot: compute?.color ?? STUDY_ACCENT },
+    availability: `Included in ${plansIncluding(id)}`,
+    overview: sentence(summary),
+    bestFor: [...ORBIT_BEST_FOR[id]],
+    allowance: allowanceLine(id, mode),
+  };
+}
+
+/** "Available from Plus; some models need Pro or Max": the least plan any external model needs, then the higher floors some need. */
+export function externalAvailability() {
+  const ranks = [...new Set(THIRD_PARTY_MODELS.map((model) => MODEL_PLAN_ORDER.indexOf(model.minPlan)).filter((rank) => rank > 0))].sort((a, b) => a - b);
+  const names = ranks.map((rank) => PLAN_NAMES[MODEL_PLAN_ORDER[rank]]);
+  if (names.length === 0) return "Available on paid plans";
+  const higher = names.slice(1);
+  return higher.length ? `Available from ${names[0]}; some models need ${higher.join(" or ")}` : `Available from ${names[0]}`;
+}
+
+/**
+ * The External models card's credits line (2026-11-27): one string for the interactive card and the prerendered homepage, whatever the
+ * credits mode, so the two can never say different things again. Before this, the line had two wordings chosen by the credits mode, and the
+ * cave homepage's island passed no mode at all, so it showed the "credits off" wording while the prerendered page showed the "carry" one.
+ * External models are paid from AI credits in every mode (THIRD_PARTY_BILLING_NOTE), never from purchased usage credits, so the line names
+ * AI credits. No markup figure is shown here; the billing terms stay where they are disclosed (Pricing, the credits copy and the Terms).
+ */
+export const EXTERNAL_MODELS_CREDITS_LINE = "Uses AI credits. Credit usage varies by model.";
+
+function externalModelsSlide() {
+  const availability = externalAvailability();
+  return {
+    id: EXTERNAL_MODELS_ID,
+    title: "VibhavOS",
+    subtitle: "External models",
+    label: "External models",
+    image: `/home/models/${EXTERNAL_MODELS_ID}.svg`,
+    alt: ORBIT_ALT[EXTERNAL_MODELS_ID],
+    accent: EXTERNAL_ACCENT,
+    badge: { label: "Extended catalog", dot: EXTERNAL_ACCENT },
+    availability,
+    overview: "Explore additional models from leading AI providers. Availability varies by model and subscription plan.",
+    bestFor: [...ORBIT_BEST_FOR[EXTERNAL_MODELS_ID]],
+    allowance: EXTERNAL_MODELS_CREDITS_LINE,
+  };
+}
+
 export function orbitSlides(creditsMode = null) {
   const mode = normalizeCarryMode(creditsMode);
-  return ORBIT_MODEL_IDS.map((id) => {
-    const name = TOKEN_NAME[id];
-    const compute = ORBIT_COMPUTE[id];
-    const summary = description(name);
-    return {
-      id,
-      title: "VibhavGPT",
-      subtitle: name,
-      eyebrow: "VibhavGPT models",
-      label: name,
-      image: `/home/models/${id}.svg`,
-      alt: ORBIT_ALT[id],
-      accent: compute?.color ?? STUDY_ACCENT,
-      badge: { label: compute ? compute.level : "Guided tutoring", dot: compute?.color ?? STUDY_ACCENT },
-      availability: `Included in ${plansIncluding(id)}`,
-      overview: sentence(summary),
-      bestFor: [...ORBIT_BEST_FOR[id]],
-      allowance: allowanceLine(id, mode),
-    };
-  });
+  return [...ORBIT_HOUSE_MODEL_IDS.map((id) => houseSlide(id, mode)), externalModelsSlide()];
 }
 
 // Descriptions of the artwork, for people who cannot see it.
@@ -144,6 +186,7 @@ const ORBIT_ALT = Object.freeze({
   prism: "A pale glass sphere with a soft band of spectrum across it, standing for Prism, the image model.",
   aura: "A warm amber sphere wrapped in a soft glow, standing for Aura, the second image model.",
   study: "A blue-violet sphere with an open book across its face, standing for Study.",
+  external: "A bright cyan sphere with two thin rings, standing for External models in the extended catalog.",
 });
 
 /** The two actions under every slide. "Try it" goes where the page's own sign-up buttons go. */

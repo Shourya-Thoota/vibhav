@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
-import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react"
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react"
 
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
@@ -32,7 +32,6 @@ export type OrbitSlide = {
   /** The heavy second title line. */
   subtitle: string
   /** Small line above the title. */
-  eyebrow: string
   /** Label under the thumbnail. */
   label: string
   /** A transparent, roughly square image: the orb. */
@@ -45,6 +44,8 @@ export type OrbitSlide = {
   availability: string
   overview: string
   bestFor: string[]
+  /** The companies whose models a catalog slide offers (External models only). House slides never carry one. */
+  providers?: readonly string[]
   /** One line about the allowance, in the pricing page's wording. */
   allowance: string
 }
@@ -143,9 +144,9 @@ const VISIBLE = 4
 const CSS =
   ".osh-trk{position:relative;width:100%}" +
   // The stage is transparent so the page's own wash shows through: no seam in either theme.
-  ".osh-root{--osh-fg:var(--color-foreground,var(--color-ink,#1c1612));--osh-bg:var(--color-background,var(--color-paper,#f6f0e6));" +
-  "--osh-primary:var(--color-primary,var(--color-accent,#4f46e5));--osh-muted:var(--color-muted-foreground,var(--color-muted,#5a4e45));" +
-  "--osh-rule:var(--color-rule,rgb(62 48 38/16%));--osh-focus:var(--color-focus,var(--osh-primary));" +
+  ".osh-root{--osh-fg:var(--color-foreground,var(--color-ink,#101828));--osh-bg:var(--color-background,var(--color-paper,#f7f9fd));" +
+  "--osh-primary:var(--color-primary,var(--color-accent,#4f46e5));--osh-muted:var(--color-muted-foreground,var(--color-muted,#4b5565));" +
+  "--osh-rule:var(--color-rule,rgb(30 44 72/16%));--osh-focus:var(--color-focus,var(--osh-primary));" +
   "position:sticky;overflow:hidden;width:100%;color:var(--osh-fg);" +
   "font-family:var(--font-body,system-ui),system-ui,sans-serif;container-type:inline-size;-webkit-tap-highlight-color:transparent}" +
   ".osh-root *{box-sizing:border-box}" +
@@ -165,11 +166,12 @@ const CSS =
   "filter:drop-shadow(0 16px 22px rgba(0,0,0,.22)) drop-shadow(0 3px 5px rgba(0,0,0,.12))}" +
   ".osh-head{position:absolute;left:388px;top:96px;width:330px;height:150px}" +
   ".osh-hd{position:absolute;inset:0;visibility:hidden}" +
-  ".osh-eye{font-size:12.5px;font-weight:600;letter-spacing:.01em;margin:0 0 4px 2px;color:var(--osh-muted)}" +
+  // --osh-ts scales the title block. It is 1 on the wide stage; the stacked layouts below set it. Scaling the type, not the box with a
+  // transform, keeps the block's layout height equal to what is drawn, so the actions under it never sit on top of the title.
   ".osh-h{margin:0;font:inherit}" +
-  ".osh-t1,.osh-t2{display:block;white-space:nowrap;line-height:1;text-transform:uppercase;margin:0}" +
-  ".osh-t1{font-weight:200;letter-spacing:-.015em;margin-top:6px}" +
-  ".osh-t2{font-weight:800;letter-spacing:-.025em;margin-top:6px}" +
+  ".osh-t1,.osh-t2{display:block;white-space:nowrap;line-height:1;text-transform:uppercase;margin:0;font-size:calc(var(--osh-fs) * var(--osh-ts,1))}" +
+  ".osh-t1{font-weight:200;letter-spacing:-.015em;margin-top:calc(6px * var(--osh-ts,1))}" +
+  ".osh-t2{font-weight:800;letter-spacing:-.025em;margin-top:calc(6px * var(--osh-ts,1))}" +
   ".osh-acts{position:absolute;left:396px;top:280px;display:flex;gap:30px;font-size:13.5px;font-weight:600}" +
   ".osh-act{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:0 4px;color:var(--osh-fg);text-decoration:none}" +
   ".osh-act:hover{text-decoration:underline;text-underline-offset:5px}" +
@@ -213,17 +215,31 @@ const CSS =
   // to unreadable type here, so the stage stacks instead, centred: orb, title, actions, card, pager. The thumbnail strip is
   // hidden; the pager (a row of touch-sized dots below the card), swipes, the arrow keys and the scroll cover it.
   "@container (max-width:899px){" +
-  ".osh-canvas{position:relative;left:auto;top:auto;width:100%;height:100%;transform:none;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 14px 6px}" +
+  ".osh-canvas{position:relative;left:auto;top:auto;width:100%;height:100%;transform:none;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 14px 6px;overflow-x:clip}" +
+  // The arc is wider than the stage on purpose; the canvas clips it at the stage's sides (overflow-x only, so the dots' tall hit areas
+  // still reach past it) instead of letting it widen what the stage can scroll.
   ".osh-arc{width:200%;height:auto;left:-60%;top:-30px}" +
   ".osh-pager{order:9;position:relative;left:auto;top:auto;flex-direction:row;gap:0;margin-top:2px;z-index:2}" +
   ".osh-dot{width:44px;height:32px}" +
   ".osh-dot i{width:14px;height:4px;border-radius:4px;transition:width .45s cubic-bezier(.3,.7,.2,1),opacity .3s}" +
   ".osh-dot[aria-current]{height:32px}" +
   ".osh-dot[aria-current] i{width:30px;height:4px}" +
+  // A 44 x 44 touch target around each dot (2026-11-26) without making the dots taller: the stage still fits one screen.
+  ".osh-dot{position:relative}" +
+  ".osh-dot::before{content:'';position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}" +
+  // A narrow stage (2026-12-14): the pager takes the stage's full width, past the canvas's side padding, and each dot gives up the spare
+  // width it has over 40px, so every model keeps a finger-sized dot and the row never runs past the stage's edges.
+  ".osh-pager{align-self:stretch;justify-content:center;margin-inline:-14px}" +
+  ".osh-dot{flex:0 1 44px;min-width:40px}" +
+  // The card's Overview / Best for tabs get the same 44px tall hit area, with no change to how they look or where they sit.
+  ".osh-tabs{position:relative;z-index:2}.osh-tab{position:relative;z-index:1}" +
+  ".osh-tab::before{content:'';position:absolute;left:-6px;right:-6px;top:50%;height:44px;transform:translateY(-50%)}" +
   ".osh-plates{position:relative;left:auto;top:auto;flex:none;width:clamp(96px,min(50vw,27svh),230px);height:clamp(96px,min(50vw,27svh),230px)}" +
   ".osh-orbit>img{width:100%;height:100%}" +
-  ".osh-head{position:relative;left:auto;top:auto;flex:none;width:100%;height:80px;margin-top:4px}" +
-  ".osh-hd{text-align:center;transform:scale(.7);transform-origin:50% 0}" +
+  // Every slide's heading shares one grid cell, so the box is as tall as the tallest of them (hidden ones included) and does not
+  // jump between slides; the actions follow it in the column instead of a fixed offset.
+  ".osh-head{position:relative;left:auto;top:auto;flex:none;width:100%;height:auto;display:grid;margin-top:4px;--osh-ts:.7}" +
+  ".osh-hd{position:relative;inset:auto;grid-area:1/1;text-align:center}" +
   ".osh-acts{position:relative;left:auto;top:auto;flex:none;margin-top:0;gap:22px}" +
   ".osh-card{position:relative;left:auto;top:auto;flex:0 1 auto;min-height:0;width:100%;max-width:400px;margin-top:4px;padding:10px 14px;overflow:hidden}" +
   ".osh-tabs{margin-bottom:8px}" +
@@ -234,7 +250,7 @@ const CSS =
   ".osh-strip{display:none}" +
   "}" +
   "@container (max-width:359px){" +
-  ".osh-head{height:68px;margin-top:2px}" +
+  ".osh-head{margin-top:2px}" +
   ".osh-name{margin-top:4px;font-size:16px}" +
   ".osh-tabs{margin-bottom:6px}" +
   ".osh-card{padding:8px 12px}" +
@@ -243,8 +259,7 @@ const CSS =
   // A tablet, 640 to 899px wide: the same stack with more room, so it is larger.
   "@container (min-width:640px) and (max-width:899px){" +
   ".osh-plates{width:clamp(180px,30svh,300px);height:clamp(180px,30svh,300px)}" +
-  ".osh-head{height:128px;margin-top:10px}" +
-  ".osh-hd{transform:scale(.95)}" +
+  ".osh-head{margin-top:10px;--osh-ts:.95}" +
   ".osh-card{max-width:460px;padding:16px 18px}" +
   ".osh-name{font-size:19px}" +
   ".osh-tabs{margin-bottom:12px}" +
@@ -252,9 +267,7 @@ const CSS =
   // A short phone (about 640px or less): a smaller orb and title, and the lines that repeat what the card's heading says go.
   "@media (max-width:639px) and (max-height:700px){" +
   ".osh-plates{width:clamp(80px,min(44vw,21svh),200px);height:clamp(80px,min(44vw,21svh),200px)}" +
-  ".osh-head{height:70px;margin-top:2px}" +
-  ".osh-hd{transform:scale(.58)}" +
-  ".osh-eye{display:none}" +
+  ".osh-head{margin-top:2px;--osh-ts:.58}" +
   ".osh-acts{gap:16px}" +
   ".osh-act{min-height:40px}" +
   ".osh-av{display:none}" +
@@ -270,9 +283,7 @@ const CSS =
   "@media (max-width:899px) and (max-height:520px){" +
   ".osh-canvas{justify-content:flex-start;padding-top:2px}" +
   ".osh-plates{width:clamp(56px,24svh,120px);height:clamp(56px,24svh,120px)}" +
-  ".osh-head{height:50px;margin-top:0}" +
-  ".osh-hd{transform:scale(.46)}" +
-  ".osh-eye{display:none}" +
+  ".osh-head{margin-top:0;--osh-ts:.46}" +
   ".osh-av{display:none}" +
   ".osh-acts{gap:16px}" +
   ".osh-card{max-width:520px;max-height:max(72px,calc(100svh - 300px));overflow:auto;padding:8px 12px;margin-top:2px}" +
@@ -364,7 +375,6 @@ export function OrbitShowcase({
       return {
         orbit: orbits.current[i],
         head,
-        eye: head && head.querySelector(".osh-eye"),
         t1: head && head.querySelector(".osh-t1"),
         t2: head && head.querySelector(".osh-t2"),
         body: bodies.current[i],
@@ -381,7 +391,7 @@ export function OrbitShowcase({
         const p = parts(i)
         gsap.set([p.orbit, p.head, p.body], { autoAlpha: 0 })
       }
-      gsap.set([b.orbit, b.head, b.body, b.eye], { autoAlpha: 1, rotation: 0, y: 0 })
+      gsap.set([b.orbit, b.head, b.body], { autoAlpha: 1, rotation: 0, y: 0 })
       gsap.set(b.t1, { clipPath: SHOW })
       gsap.set(b.t2, { clipPath: SHOW })
       arc.current.a0 = rest[0]
@@ -402,10 +412,8 @@ export function OrbitShowcase({
     // title: thin line clips away to the right, heavy line to the left, then the next wipes in
     tl.to(a.t1, { clipPath: HIDE_1, duration: 0.42, ease: "power2.in" }, 0)
       .to(a.t2, { clipPath: HIDE_2, duration: 0.42, ease: "power2.in" }, 0.06)
-      .to(a.eye, { autoAlpha: 0, duration: 0.25 }, 0)
       .set(a.head, { autoAlpha: 0 }, 0.5)
       .set(b.head, { autoAlpha: 1 }, 0.5)
-      .fromTo(b.eye, { autoAlpha: 0, y: 6 }, { autoAlpha: 1, y: 0, duration: 0.4, ease: "power2.out" }, 0.55)
       .fromTo(b.t1, { clipPath: HIDE_1 }, { clipPath: SHOW, duration: 0.7, ease: "power3.out" }, 0.55)
       .fromTo(b.t2, { clipPath: HIDE_2 }, { clipPath: SHOW, duration: 0.7, ease: "power3.out" }, 0.62)
     // card: cross-fade, the incoming rows rise in turn
@@ -563,10 +571,9 @@ export function OrbitShowcase({
           <div className="osh-head">
             {slides.map((s, i) => (
               <div key={s.id} ref={(el) => { heads.current[i] = el }} className="osh-hd" aria-hidden={i !== index}>
-                <p className="osh-eye">{s.eyebrow}</p>
                 <h3 className="osh-h">
-                  <span className="osh-t1" style={{ fontSize: fitSize(s.title.length, 56, 330, 0.56) + "px" }}>{s.title}</span>
-                  <span className="osh-t2" style={{ fontSize: fitSize(s.subtitle.length, 62, 320, 0.64) + "px" }}>{s.subtitle}</span>
+                  <span className="osh-t1" style={{ "--osh-fs": fitSize(s.title.length, 56, 330, 0.56) + "px" } as CSSProperties}>{s.title}</span>
+                  <span className="osh-t2" style={{ "--osh-fs": fitSize(s.subtitle.length, 62, 320, 0.64) + "px" } as CSSProperties}>{s.subtitle}</span>
                 </h3>
               </div>
             ))}

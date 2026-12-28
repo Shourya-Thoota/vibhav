@@ -46,17 +46,17 @@ async function open(b, { path = "/app/build", width = 1280, reducedMotion = "no-
 }
 const titles = (page) => page.locator(".sidebar .conversation-item__open span").allInnerTexts();
 
-test("Build has its own sidebar: the VibhavGPT header only, New build, Search builds, the way back, and only builds under Your builds", { skip }, async () => {
+test("Build has its own sidebar: the VibhavGPT header only, New build, Search builds, the way back, and only builds under Builds", { skip }, async () => {
   const { context, page, searches } = await open(browser);
   const sidebar = page.locator(".sidebar");
   assert.equal(await sidebar.getAttribute("data-variant"), "build");
   assert.equal(await page.locator(".sidebar").count(), 1, "one sidebar, not two");
   // One header: VibhavGPT. No extra "VibhavGPT Tecton" row under it (owner, 2026-11-15).
-  assert.doesNotMatch(await sidebar.innerText(), /VibhavGPT Tecton/);
+  assert.doesNotMatch(await sidebar.innerText(), /VibhavOS Tecton/);
   assert.equal(await sidebar.locator(".sidebar__build-title").count(), 0);
   await sidebar.getByRole("button", { name: "New build" }).waitFor();
   assert.deepEqual(await titles(page), ["Habit tracker build", "Landing page build"], "builds only");
-  assert.match(await sidebar.locator(".conversation-history__head").innerText(), /Your builds/);
+  assert.match(await sidebar.locator(".sb-history .sb-section__title").innerText(), /^Builds$/, "the list is headed for builds");
   for (const name of ["Chat", "Image"]) assert.equal(await sidebar.getByRole("link", { name }).count(), 1, `back to ${name}`);
   assert.equal(await sidebar.getByRole("link", { name: "Memory" }).count(), 0, "no Chat navigation copied in");
   assert.equal(await sidebar.locator(".library__section").count(), 0, "no projects in Build");
@@ -133,7 +133,7 @@ test("Build's composer names Tecton and shows no chat model's thinking level, wh
   await page.evaluate(() => { localStorage.setItem("vibhavgpt-marketplace-thinking", JSON.stringify({ "gpt-6-luna": "high" })); });
   const box = page.locator("textarea").first();
   await box.waitFor();
-  assert.equal(await box.getAttribute("aria-label"), "Message VibhavGPT Tecton");
+  assert.equal(await box.getAttribute("aria-label"), "Message VibhavOS Tecton");
   assert.equal(await page.locator(".composer__level").count(), 0, "no thinking-level control in Build");
   assert.equal(await page.locator(".model-trigger").count(), 0, "no model picker in Build");
   await context.close();

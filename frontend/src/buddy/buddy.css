@@ -1,0 +1,468 @@
+/* The VibhavGPT Buddy (buddy/BuddyFigure.jsx). A fixed square box, so it never moves what is around it. The clay body is tilted a few
+   degrees, as in the concept art; the eyes move through --buddy-look-x/y (drawing units), written by the script at most once a frame. */
+.buddy {
+  --buddy-look-x: 0;
+  --buddy-look-y: 0;
+  display: inline-block;
+  flex: none;
+  width: var(--buddy-size, 64px);
+  height: var(--buddy-size, 64px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 0;
+  vertical-align: middle;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button.buddy { cursor: pointer; border-radius: 999px; }
+button.buddy:focus-visible { outline: 2px solid var(--color-accent, currentColor); outline-offset: 4px; }
+.buddy__svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 5px var(--buddy-glow)); }
+.buddy__figure {
+  transform-box: fill-box;
+  transform-origin: 50% 60%;
+  transform: rotate(-8deg);
+  transition: transform 340ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.buddy__rim { opacity: 0.6; }
+.buddy__socket { opacity: 0.35; }
+.buddy__eyes {
+  transform: translate(calc(var(--buddy-look-x) * 1px), calc(var(--buddy-look-y) * 1px));
+  transition: transform 180ms ease-out;
+}
+.buddy__eye, .buddy__socket { transform-box: fill-box; transform-origin: 50% 50%; transition: transform 110ms ease; }
+.buddy[data-blink] .buddy__eye, .buddy[data-blink] .buddy__socket { transform: scaleY(0.12); }
+button.buddy:hover .buddy__figure { transform: rotate(-3deg) translateY(-2px); }
+button.buddy:hover .buddy__eye, button.buddy:hover .buddy__socket,
+.buddy[data-pop] .buddy__eye, .buddy[data-pop] .buddy__socket { transform: scaleY(0.6) translateY(-12%); }
+.buddy[data-pop] .buddy__figure { animation: buddy-pop 540ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes buddy-pop {
+  0% { transform: rotate(-8deg) translateY(0) scale(1); }
+  35% { transform: rotate(-2deg) translateY(-6px) scale(1.06); }
+  70% { transform: rotate(-6deg) translateY(1px) scale(0.98); }
+  100% { transform: rotate(-3deg) translateY(-2px) scale(1); }
+}
+
+/* Phase 2: depth and moods. The figure is three nested groups, so each motion has its own transform: .buddy__float (bobbing, hops and
+   mood moves), .buddy__figure (the resting tilt, hover and press) and .buddy__breath (breathing). The ground shadow stays put and
+   shrinks a little as the buddy rises. Face parts for moods (closed happy eyes, cheeks, mouth) are drawn but hidden until needed. */
+.buddy__float, .buddy__breath, .buddy__ground, .buddy__mouth, .buddy__happy-eye { transform-box: fill-box; }
+.buddy__float { transform-origin: 50% 100%; }
+.buddy__breath { transform-origin: 50% 92%; }
+.buddy__ground { transform-origin: 50% 50%; }
+.buddy__shine { opacity: 0.5; }
+.buddy__happy-eye, .buddy__cheeks, .buddy__mouth { opacity: 0; transition: opacity 160ms ease; }
+.buddy__eye { transition: transform 110ms ease, opacity 160ms ease; }
+.buddy__mouth { transform-origin: 50% 0; }
+.buddy[data-alive] .buddy__breath { animation: buddy-breathe 4.4s ease-in-out infinite; }
+.buddy[data-alive] .buddy__float { animation: buddy-float 6.5s ease-in-out infinite; }
+.buddy[data-alive] .buddy__ground { animation: buddy-ground 6.5s ease-in-out infinite; }
+@keyframes buddy-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.012, 1.03); } }
+@keyframes buddy-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+@keyframes buddy-ground { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.92); opacity: 0.8; } }
+
+/* Happy and giggling: closed smiling eyes, rosy cheeks and a smile. */
+.buddy:is([data-mood="happy"], [data-mood="giggle"]) :is(.buddy__eye, .buddy__socket) { opacity: 0; }
+.buddy:is([data-mood="happy"], [data-mood="giggle"]) .buddy__happy-eye { opacity: 1; }
+.buddy:is([data-mood="happy"], [data-mood="giggle"]) .buddy__cheeks { opacity: 0.8; }
+.buddy:is([data-mood="happy"], [data-mood="giggle"], [data-mood="wave"], [data-mood="talking"]) .buddy__mouth { opacity: 1; }
+.buddy[data-mood="wave"] .buddy__cheeks { opacity: 0.5; }
+.buddy[data-mood="happy"] .buddy__float { animation: buddy-hop 720ms cubic-bezier(0.34, 1.56, 0.64, 1) 1; }
+.buddy[data-mood="giggle"] .buddy__float { animation: buddy-giggle 1s ease-in-out 1; }
+.buddy[data-mood="wave"] .buddy__float { animation: buddy-wave 1s ease-in-out 1; }
+.buddy[data-mood="talking"] .buddy__mouth { animation: buddy-talk 360ms ease-in-out infinite alternate; }
+/* Thinking: eyes up and to the side, and a slow sway. */
+.buddy[data-mood="thinking"] .buddy__eyes { transform: translate(-1.6px, -2.4px); }
+.buddy[data-mood="thinking"] .buddy__float { animation: buddy-sway 2.4s ease-in-out infinite; }
+/* Sleepy: heavy eyelids and slow breathing. */
+.buddy[data-mood="sleepy"] :is(.buddy__eye, .buddy__socket) { transform: scaleY(0.32) translateY(30%); }
+.buddy[data-mood="sleepy"] .buddy__breath { animation-duration: 7s; }
+@keyframes buddy-hop { 0% { transform: translateY(0) scale(1, 1); } 25% { transform: translateY(1px) scale(1.06, 0.92); } 55% { transform: translateY(-7px) scale(0.97, 1.04); } 80% { transform: translateY(0) scale(1.04, 0.96); } 100% { transform: translateY(0) scale(1, 1); } }
+@keyframes buddy-giggle { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(-7deg); } 30% { transform: rotate(6deg); } 45% { transform: rotate(-5deg); } 60% { transform: rotate(4deg); } 75% { transform: rotate(-2deg); } }
+@keyframes buddy-wave { 0% { transform: translateY(0) rotate(0); } 20% { transform: translateY(-5px) rotate(-6deg); } 45% { transform: translateY(-3px) rotate(6deg); } 70% { transform: translateY(-1px) rotate(-3deg); } 100% { transform: translateY(0) rotate(0); } }
+@keyframes buddy-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@keyframes buddy-talk { from { transform: scaleY(0.35); } to { transform: scaleY(1.15); } }
+
+/* Completely still: no blink, no looking, no hover tilt, squint or bounce (the script stops too). */
+@media (prefers-reduced-motion: reduce) {
+  .buddy__figure, .buddy__eyes, .buddy__eye, .buddy__socket { transition: none; animation: none; }
+  .buddy .buddy__float, .buddy .buddy__breath, .buddy .buddy__ground, .buddy .buddy__mouth, .buddy__happy-eye, .buddy__cheeks { transition: none; animation: none !important; transform: none; }
+  button.buddy:hover .buddy__figure, .buddy[data-pop] .buddy__figure { transform: rotate(-8deg); animation: none; }
+  button.buddy:hover .buddy__eye, button.buddy:hover .buddy__socket,
+  .buddy[data-blink] .buddy__eye, .buddy[data-blink] .buddy__socket,
+  .buddy[data-pop] .buddy__eye, .buddy[data-pop] .buddy__socket { transform: none; }
+  .buddy__eyes { transform: none; }
+}
+/* The app's own "Reduce motion" setting (data-motion="reduce" on <html>) stops it the same way. */
+:root[data-motion="reduce"] .buddy .buddy__float, :root[data-motion="reduce"] .buddy .buddy__breath, :root[data-motion="reduce"] .buddy .buddy__ground,
+:root[data-motion="reduce"] .buddy .buddy__mouth, :root[data-motion="reduce"] .buddy__happy-eye, :root[data-motion="reduce"] .buddy__cheeks { transition: none; animation: none !important; transform: none; }
+:root[data-motion="reduce"] .buddy__figure, :root[data-motion="reduce"] .buddy__eyes,
+:root[data-motion="reduce"] .buddy__eye, :root[data-motion="reduce"] .buddy__socket { transition: none; animation: none; }
+:root[data-motion="reduce"] button.buddy:hover .buddy__figure, :root[data-motion="reduce"] .buddy[data-pop] .buddy__figure { transform: rotate(-8deg); animation: none; }
+:root[data-motion="reduce"] button.buddy:hover .buddy__eye, :root[data-motion="reduce"] button.buddy:hover .buddy__socket,
+:root[data-motion="reduce"] .buddy[data-blink] .buddy__eye, :root[data-motion="reduce"] .buddy[data-blink] .buddy__socket,
+:root[data-motion="reduce"] .buddy[data-pop] .buddy__eye, :root[data-motion="reduce"] .buddy[data-pop] .buddy__socket,
+:root[data-motion="reduce"] .buddy__eyes { transform: none; }
+
+/* The home surface: above the new-chat greeting, centred, a 64px box (56px on a phone). A short screen leaves it out, so the greeting
+   and the composer come first. */
+.buddy-home { display: flex; justify-content: center; margin: 0 auto 10px; }
+/* Sizes below are set as width/height: the component writes --buddy-size inline, which a stylesheet cannot override. */
+@media (max-width: 760px) { .buddy-home .buddy { width: 56px; height: 56px; } }
+@media (max-height: 520px) { .buddy-home { display: none; } }
+
+/* The customiser (buddy/BuddyCustomizer.jsx): a live preview beside the controls, stacked on a narrow screen. */
+.buddy-editor { display: grid; grid-template-columns: minmax(150px, 200px) 1fr; gap: var(--space-lg, 24px); align-items: start; }
+@media (max-width: 640px) { .buddy-editor { grid-template-columns: 1fr; } }
+.buddy-editor__stage {
+  position: sticky;
+  margin: 0;
+  top: var(--space-md, 16px);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-sm, 10px);
+  padding: var(--space-lg, 24px) var(--space-md, 16px);
+  border: 1px solid var(--color-rule, rgb(127 127 127 / 25%));
+  border-radius: var(--radius-card, 16px);
+  background: var(--color-paper-2, transparent);
+  text-align: center;
+}
+/* On a phone the preview is a compact row (buddy, then its name), so the controls start on the first screen. */
+@media (max-width: 640px) {
+  .buddy-editor__stage { position: static; grid-template-columns: auto 1fr; justify-items: start; align-items: center; padding: var(--space-sm, 12px) var(--space-md, 16px); text-align: left; }
+  .buddy-editor__stage .buddy { width: 72px; height: 72px; }
+}
+.buddy-editor__stage[data-off] .buddy { opacity: 0.35; filter: grayscale(1); }
+.buddy-editor__name { margin: 0; font-family: var(--font-display, inherit); font-size: 1.125rem; color: var(--color-ink, inherit); overflow-wrap: anywhere; }
+.buddy-editor__status { margin: 0; font-size: var(--text-sm, 0.875rem); color: var(--color-muted, inherit); }
+.buddy-editor__controls { display: grid; gap: var(--space-lg, 22px); min-width: 0; }
+.buddy-editor__more[data-off] { opacity: 0.55; }
+.buddy-editor fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.buddy-editor legend, .buddy-editor__label { display: block; margin-bottom: var(--space-xs, 8px); font-size: var(--text-sm, 0.875rem); font-weight: 600; color: var(--color-ink, inherit); }
+.buddy-editor__hint { margin: var(--space-2xs, 4px) 0 0; font-size: var(--text-sm, 0.8125rem); color: var(--color-muted, inherit); }
+
+.buddy-shapes { display: flex; flex-wrap: wrap; gap: var(--space-xs, 8px); }
+.buddy-shape {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 72px;
+  padding: 8px 6px 6px;
+  border: 1px solid var(--color-rule, rgb(127 127 127 / 25%));
+  border-radius: var(--radius-input, 12px);
+  background: transparent;
+  color: var(--color-ink, inherit);
+  font: inherit;
+  font-size: var(--text-sm, 0.8125rem);
+  cursor: pointer;
+}
+.buddy-shape[aria-checked="true"] { border-color: var(--color-accent, currentColor); box-shadow: 0 0 0 1px var(--color-accent, currentColor) inset; }
+.buddy-shape:focus-visible, .buddy-swatch:focus-visible { outline: 2px solid var(--color-accent, currentColor); outline-offset: 2px; }
+
+.buddy-swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+.buddy-swatch {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--swatch);
+  box-shadow: inset 0 -3px 0 rgb(0 0 0 / 14%), 0 0 0 1px rgb(0 0 0 / 10%);
+  cursor: pointer;
+}
+.buddy-swatch[aria-checked="true"] { border-color: var(--color-paper, #fff); box-shadow: 0 0 0 2px var(--color-ink, currentColor); }
+
+.buddy-custom { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md, 16px) var(--space-lg, 24px); margin-top: var(--space-md, 16px); }
+.buddy-custom__fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-sm, 12px); min-width: 0; }
+
+/* The colour wheel (BuddyColorWheel.jsx): hue around the disc (red at the top, clockwise), strength from the white centre outward, and a
+   dark veil for brightness. The handle shows the chosen colour. */
+.buddy-wheel { display: flex; align-items: center; gap: var(--space-md, 16px); }
+.buddy-wheel__disc {
+  position: relative;
+  flex: none;
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle closest-side, #fff, rgb(255 255 255 / 0%)),
+    conic-gradient(from 0deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%), 0 1px 3px rgb(0 0 0 / 12%);
+  cursor: crosshair;
+  touch-action: none;
+}
+.buddy-wheel__disc::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #000; opacity: var(--wheel-dim, 0); pointer-events: none; }
+.buddy-wheel__handle {
+  position: absolute;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 35%), 0 2px 6px rgb(0 0 0 / 30%);
+  cursor: grab;
+}
+.buddy-wheel__handle:focus-visible { outline: 2px solid var(--color-accent, currentColor); outline-offset: 3px; }
+.buddy-wheel[data-disabled] { opacity: 0.5; }
+.buddy-wheel[data-disabled] .buddy-wheel__disc { cursor: not-allowed; }
+.buddy-wheel__brightness { display: grid; gap: 6px; font-size: var(--text-sm, 0.75rem); color: var(--color-muted, inherit); }
+.buddy-wheel__brightness input {
+  width: 28px;
+  height: 148px;
+  margin: 0;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  accent-color: var(--wheel-pure);
+  cursor: pointer;
+}
+@media (max-width: 640px) { .buddy-wheel__disc { width: 132px; height: 132px; } .buddy-wheel__brightness input { height: 132px; } }
+.buddy-custom label { display: grid; gap: 4px; font-size: var(--text-sm, 0.75rem); color: var(--color-muted, inherit); }
+.buddy-custom input[type="text"], .buddy-custom input[type="number"], .buddy-editor__name-input {
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--color-rule, rgb(127 127 127 / 25%));
+  border-radius: var(--radius-input, 10px);
+  background: var(--color-paper, transparent);
+  color: var(--color-ink, inherit);
+  font: inherit;
+  font-size: 0.9375rem;
+}
+.buddy-custom input[type="text"] { width: 9ch; font-variant-numeric: tabular-nums; text-transform: lowercase; }
+.buddy-custom input[type="number"] { width: 7.5ch; font-variant-numeric: tabular-nums; }
+.buddy-custom input[aria-invalid="true"] { border-color: var(--color-danger, #c62828); }
+.buddy-editor__name-input { width: min(100%, 20rem); }
+/* Settings › Appearance › Buddy: one compact status on the left of the footer and the two save controls on the right, as in the other
+   Settings groups. On a phone the status takes its own line and the two buttons share the next, each a full touch target. */
+.buddy-status { display: grid; gap: var(--space-3xs); min-width: 0; }
+.buddy-status p { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs); margin: 0; font-size: 0.86rem; line-height: 1.4; }
+.buddy-status__state { color: var(--color-ink-2); font-weight: 600; }
+.buddy-status__dot { width: 8px; height: 8px; border-radius: var(--radius-round); background: var(--color-muted); }
+.buddy-status__state[data-enabled="true"] .buddy-status__dot { background: var(--color-positive); box-shadow: 0 0 0 3px var(--color-positive-soft); }
+.buddy-status__progress { display: inline-flex; align-items: center; gap: var(--space-3xs); color: var(--color-muted); font-weight: 500; }
+.buddy-status__progress[data-progress="saved"] { color: var(--color-positive); }
+.buddy-status__progress[data-progress="unsaved"] { color: var(--color-ink-2); }
+.buddy-status__error { color: var(--color-danger); font-weight: 500; }
+.buddy-status__error svg { flex: 0 0 auto; }
+/* Batch 4: the name check's message, and the personalization card (BuddyPersonalizationCard.jsx). */
+.buddy-editor__name-input[aria-invalid="true"] { border-color: var(--color-danger); }
+.buddy-editor__name-error { margin: 6px 0 0; font-size: var(--text-sm, 0.875rem); line-height: 1.4; color: var(--color-danger); }
+.buddy-profile__disclosure { margin: var(--space-md) var(--space-lg) var(--space-xs); padding: var(--space-sm, 12px) var(--space-md, 16px); border-radius: var(--radius-md, 12px); background: color-mix(in srgb, var(--color-accent) 8%, transparent); font-size: var(--text-sm, 0.875rem); line-height: 1.5; }
+.buddy-profile__disclosure p { margin: 0; }
+.buddy-profile__disclosure p + p { margin-top: 4px; color: var(--color-muted); }
+.buddy-profile__reset { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs, 8px); padding: var(--space-xs) var(--space-lg) var(--space-md); }
+#buddy-personalization .note--error { margin: 0 var(--space-lg) var(--space-sm); }
+.buddy-profile__reset p { flex: 1 1 100%; margin: 0; font-size: var(--text-sm, 0.875rem); }
+#buddy-personalization textarea.input { resize: vertical; min-height: 0; font: inherit; }
+.buddy-settings__actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-xs); margin-left: auto; }
+@media (max-width: 760px) {
+  #buddy-settings .settings-group__footer, #buddy-personalization .settings-group__footer { flex-wrap: wrap; }
+  #buddy-settings .buddy-status, #buddy-personalization .buddy-status { flex: 1 1 100%; }
+  .buddy-profile__disclosure { margin: var(--space-md) var(--space-md) var(--space-xs); }
+  .buddy-profile__reset { padding: var(--space-xs) var(--space-md) var(--space-md); }
+  #buddy-personalization .note--error { margin: 0 var(--space-md) var(--space-sm); }
+  .buddy-settings__actions { flex: 1 1 100%; flex-wrap: nowrap; }
+  .buddy-settings__actions .btn { flex: 1 1 0; min-width: 0; min-height: 44px; }
+}
+
+/* --- Phase 2: the corner buddy, its tab and the companion chat (BuddyCompanion.jsx) ------------------------------------------------- */
+.buddy-dock {
+  position: fixed;
+  z-index: 60;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(calc(22px + env(safe-area-inset-bottom)), var(--buddy-lift, 0px));
+  display: grid;
+  place-items: center;
+}
+/* On the new-chat home the buddy above the greeting is the way in, so the corner one steps aside. */
+.workspace:has(.buddy-home) .buddy-dock { display: none; }
+.buddy-dock__buddy { width: 56px; height: 56px; }
+.buddy-dock__hide {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--color-rule, rgb(127 127 127 / 30%));
+  border-radius: 999px;
+  background: var(--color-paper, #fff);
+  color: var(--color-muted, #555);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 12%);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+/* A larger invisible target than the dot it draws, kept clear of the buddy's middle. */
+.buddy-dock__hide::before { content: ""; position: absolute; inset: -5px; }
+.buddy-dock:hover .buddy-dock__hide, .buddy-dock:focus-within .buddy-dock__hide { opacity: 1; }
+.buddy-dock__hide:focus-visible { outline: 2px solid var(--color-accent, currentColor); outline-offset: 2px; }
+/* Touch screens have no hover: the hide control is always shown, beside the buddy rather than on it, with a 44px target. */
+@media (hover: none) {
+  .buddy-dock__hide { opacity: 1; top: 50%; right: calc(100% + 2px); width: 28px; height: 28px; margin-top: -14px; }
+  .buddy-dock__hide::before { inset: -8px; }
+}
+
+/* Quick-hidden: a small tab at the right edge, the buddy peeking out. */
+.buddy-tab {
+  position: fixed;
+  z-index: 60;
+  right: 0;
+  bottom: max(calc(96px + env(safe-area-inset-bottom)), calc(var(--buddy-lift, 0px) + 12px));
+  display: grid;
+  place-items: center start;
+  width: 30px;
+  height: 48px;
+  padding: 0 0 0 6px;
+  overflow: hidden;
+  border: 1px solid var(--color-rule, rgb(127 127 127 / 30%));
+  border-right: 0;
+  border-radius: 14px 0 0 14px;
+  background: var(--color-paper, #fff);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 10%);
+  cursor: pointer;
+  transition: width 160ms ease;
+}
+.buddy-tab:hover, .buddy-tab:focus-visible { width: 40px; }
+.buddy-tab:focus-visible { outline: 2px solid var(--color-accent, currentColor); outline-offset: 2px; }
+@media (hover: none) { .buddy-tab { width: 44px; } }
+
+/* The companion chat: a panel above the corner on wider screens, the whole screen on a phone. */
+.buddy-chat {
+  position: fixed;
+  z-index: 61;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(calc(92px + env(safe-area-inset-bottom)), calc(var(--buddy-lift, 0px) + 70px));
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  width: min(380px, calc(100vw - 36px));
+  height: min(560px, calc(100dvh - 120px));
+  border: 1px solid var(--color-rule, rgb(127 127 127 / 25%));
+  border-radius: 22px;
+  background: var(--color-paper, #fff);
+  color: var(--color-ink, #111);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 8%);
+  overflow: hidden;
+  transform-origin: 100% 100%;
+  animation: buddy-chat-in 200ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+/* Opened from the home buddy (no corner buddy there), the panel sits in the same place. */
+@keyframes buddy-chat-in { from { opacity: 0; transform: translateY(8px) scale(0.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .buddy-chat { animation: none; } }
+:root[data-motion="reduce"] .buddy-chat { animation: none; }
+@media (max-width: 640px) {
+  .buddy-chat {
+    inset: 0;
+    width: auto;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+}
+.buddy-chat__header { display: flex; align-items: center; gap: 10px; padding: 12px 12px 10px 14px; border-bottom: 1px solid var(--color-rule, rgb(127 127 127 / 20%)); }
+.buddy-chat__heading { flex: 1; min-width: 0; }
+.buddy-chat__title { margin: 0; font-family: var(--font-display, inherit); font-size: 1.0625rem; line-height: 1.2; overflow-wrap: anywhere; }
+.buddy-chat__status { margin: 2px 0 0; font-size: var(--text-sm, 0.8125rem); color: var(--color-muted, #666); }
+.buddy-chat__tools { display: flex; align-items: center; gap: 4px; }
+.buddy-chat__tool, .buddy-chat__link, .buddy-chat__more, .buddy-chat__suggestion {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-ink, inherit);
+  font: inherit;
+  font-size: var(--text-sm, 0.8125rem);
+  cursor: pointer;
+}
+.buddy-chat__tool:hover { background: var(--color-paper-2, rgb(127 127 127 / 10%)); }
+.buddy-chat__close { display: grid; place-items: center; width: 32px; padding: 0; }
+.buddy-chat__log { overflow-y: auto; overscroll-behavior: contain; padding: 14px; display: grid; align-content: start; gap: 10px; }
+.buddy-chat__hello p { margin: 0 0 10px; color: var(--color-ink, inherit); }
+.buddy-chat__suggestions { display: flex; flex-wrap: wrap; gap: 8px; }
+.buddy-chat__suggestion { border-color: var(--color-rule, rgb(127 127 127 / 30%)); }
+.buddy-chat__suggestion:hover { border-color: var(--color-accent, currentColor); }
+.buddy-chat__message { display: grid; justify-items: start; gap: 4px; }
+.buddy-chat__message[data-role="user"] { justify-items: end; }
+.buddy-chat__bubble {
+  max-width: 85%;
+  margin: 0;
+  padding: 9px 13px;
+  border-radius: 18px 18px 18px 6px;
+  background: var(--color-paper-2, rgb(127 127 127 / 10%));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+/* The person's messages look like theirs in the main chat (cosmos.css .bubble--user): a raised paper bubble, never white on the accent. */
+.buddy-chat__message[data-role="user"] .buddy-chat__bubble { border: 1px solid var(--color-rule, rgb(127 127 127 / 30%)); border-radius: 18px 18px 6px 18px; background: var(--color-paper-3, rgb(127 127 127 / 14%)); color: var(--color-ink, inherit); }
+.buddy-chat__stopped { color: var(--color-muted, #666); font-style: italic; }
+.buddy-chat__more { padding: 0; min-height: 28px; text-decoration: underline; color: var(--color-accent-ink, var(--color-accent, inherit)); }
+/* The VibhavGPT loading mark (components/Loading.jsx) while the buddy's reply is on its way. */
+.buddy-chat__loader { display: inline-block; width: 13px; height: 13px; margin: 3px 0; border-radius: 50%; border: 1.75px solid color-mix(in srgb, currentColor 22%, transparent); border-top-color: var(--color-accent, currentColor); animation: buddy-loader 0.9s linear infinite; vertical-align: middle; }
+@keyframes buddy-loader { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .buddy-chat__loader { animation: none; } }
+:root[data-motion="reduce"] .buddy-chat__loader { animation: none; }
+.buddy-chat__error { padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--color-danger, #c62828) 10%, transparent); color: var(--color-ink, inherit); }
+.buddy-chat__error p { margin: 0 0 6px; }
+.buddy-chat__form { display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px 6px; border-top: 1px solid var(--color-rule, rgb(127 127 127 / 20%)); }
+.buddy-chat__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.buddy-chat__input {
+  flex: 1;
+  min-height: 40px;
+  max-height: 120px;
+  padding: 9px 12px;
+  border: 1px solid var(--color-rule, rgb(127 127 127 / 30%));
+  border-radius: 14px;
+  background: var(--color-paper, transparent);
+  color: var(--color-ink, inherit);
+  font: inherit;
+  font-size: 1rem;
+  resize: none;
+  field-sizing: content;
+}
+.buddy-chat__input:focus-visible { outline: 2px solid var(--color-accent, currentColor); outline-offset: 1px; }
+.buddy-chat__send {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-ink, #111);
+  color: var(--color-paper, #fff);
+  cursor: pointer;
+}
+.buddy-chat__send:disabled { opacity: 0.35; cursor: default; }
+.buddy-chat :is(button, textarea):focus-visible { outline: 2px solid var(--color-accent, currentColor); outline-offset: 2px; }
+.buddy-chat__note { margin: 0; padding: 2px 14px 12px; font-size: 0.75rem; line-height: 1.4; color: var(--color-muted, #666); }
+.buddy-chat__link { min-height: 0; padding: 0; text-decoration: underline; font-size: inherit; color: inherit; }
+/* Touch screens: every control at least 44px. */
+@media (hover: none), (max-width: 640px) {
+  .buddy-chat__tool, .buddy-chat__suggestion { min-height: 44px; }
+  .buddy-chat__close { width: 44px; }
+  .buddy-chat__send { width: 44px; height: 44px; }
+  .buddy-chat__input { min-height: 44px; }
+  .buddy-chat__link, .buddy-chat__more { min-height: 44px; }
+}
+
+/* "Ask VibhavGPT" in the companion chat (components/AskFromSelection.jsx): the quote is a band joined to the message box below it. */
+.buddy-chat__quote { margin: 0; padding: 8px 10px 8px 12px; border-width: 1px 0 0; border-radius: 0; }
+.buddy-chat__quote + .buddy-chat__form { border-top: 0; }
+/* "Remember that?": an offer above the message box, saved only by its button. */
+.buddy-chat__offer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; padding: 8px 12px; border-top: 1px solid var(--color-rule, rgb(127 127 127 / 20%)); color: var(--color-ink, inherit); font-size: 0.84rem; }
+.buddy-chat__offer p { flex: 1 1 11rem; margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .buddy-chat__offer p { flex-basis: 100%; } }
+.buddy-chat__bubble .message-quote { margin-bottom: 6px; }
+
+/* On a narrow screen the corner buddy (56px, 22px above the bottom edge) floats over the end of a Settings page, where Appearance's last
+   group keeps its save buttons. While it is on the page, Settings ends with enough room to scroll everything clear of it. */
+@media (max-width: 760px) {
+  body:has(.buddy-dock) .workspace[data-page="settings"] .settings__sections { padding-bottom: calc(96px + var(--safe-bottom, 0px)); }
+}

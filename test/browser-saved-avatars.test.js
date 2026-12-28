@@ -15,7 +15,7 @@ function browserPath() {
 const ENGINES = [
   ["Chromium", () => chromium.launch({ headless: true, executablePath: browserPath() })],
   ["WebKit", () => webkit.launch({ headless: true })],
-  ["Firefox", () => firefox.launch({ headless: true })],
+  ["Firefox", () => firefox.launch({ headless: true, timeout: process.env.CI ? 180000 : 30000 })],
 ];
 const built = fs.existsSync(path.resolve("frontend/dist/index.html"));
 const AVATAR_ID = "5b1e2c3d-4f60-4a71-8b92-0c1d2e3f4a5b";
@@ -29,7 +29,7 @@ for (const [engine, launch] of ENGINES) describe(`Image-mode saved avatars in ${
     server = serve({ signedIn: true });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${server.address().port}`;
-    browser = await launch().catch((error) => { launchError = error; return null; });
+    browser = await launch().catch((error) => { if (process.env.CI) throw error; launchError = error; return null; });
   });
   after(async () => { await browser?.close(); server?.close(); });
   const skip = (t) => { if (!browser) { t.skip(`${engine} is not installed: ${launchError?.message.split("\n")[0]}`); return true; } return false; };

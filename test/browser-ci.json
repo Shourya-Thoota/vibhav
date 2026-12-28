@@ -1,0 +1,557 @@
+{
+  "_about": "Every test/browser-*.test.js file is listed here exactly once (test/ci-browser-coverage.test.js checks it). 'run' files run in CI, split across parallel jobs by their measured seconds (scripts/browser-ci-shard.mjs). 'knownFailing' files failed on main c269d0c on 2026-11-27 and are not run until fixed; move a file to 'run' once it passes. A new browser test file must be added to one of the two lists.",
+  "measuredOn": "c269d0c, 2026-11-27, Windows, 4 files at a time",
+  "run": [
+    {
+      "file": "test/browser-sidebar-selection.test.js",
+      "seconds": 1
+    },
+    {
+      "file": "test/browser-interrupted-reply.test.js",
+      "seconds": 12
+    },
+    {
+      "file": "test/browser-diagram-elk.test.js",
+      "seconds": 3
+    },
+    {
+      "file": "test/browser-extension-chat.test.js",
+      "seconds": 10
+    },
+    {
+      "file": "test/browser-agent-page.test.js",
+      "seconds": 4
+    },
+    {
+      "file": "test/browser-auto-browse.test.js",
+      "seconds": 45
+    },
+    {
+      "file": "test/browser-tecton-store.test.js",
+      "seconds": 40
+    },
+    {
+      "file": "test/browser-anthropic-fable-popup.test.js",
+      "seconds": 4
+    },
+    {
+      "file": "test/browser-retired-models-popup.test.js",
+      "seconds": 5
+    },
+    {
+      "file": "test/browser-zenith-unavailable.test.js",
+      "seconds": 4
+    },
+    {
+      "file": "test/browser-app-wiring.test.js",
+      "seconds": 44
+    },
+    {
+      "file": "test/browser-attachments-ten.test.js",
+      "seconds": 4
+    },
+    {
+      "file": "test/browser-auth-card.test.js",
+      "seconds": 52
+    },
+    {
+      "file": "test/browser-boot-screen.test.js",
+      "seconds": 13
+    },
+    {
+      "file": "test/browser-build-journey.test.js",
+      "seconds": 89
+    },
+    {
+      "file": "test/browser-build-mode.test.js",
+      "seconds": 14
+    },
+    {
+      "file": "test/browser-build-preview.test.js",
+      "seconds": 52
+    },
+    {
+      "file": "test/browser-chat-glass.test.js",
+      "seconds": 36
+    },
+    {
+      "file": "test/browser-connector-outcome.test.js",
+      "seconds": 15
+    },
+    {
+      "file": "test/browser-content-setting.test.js",
+      "seconds": 33
+    },
+    {
+      "file": "test/browser-credits-usage.test.js",
+      "seconds": 52
+    },
+    {
+      "file": "test/browser-eligibility.test.js",
+      "seconds": 16
+    },
+    {
+      "file": "test/browser-faq-accordion.test.js",
+      "seconds": 8
+    },
+    {
+      "file": "test/browser-free-images.test.js",
+      "seconds": 6
+    },
+    {
+      "file": "test/browser-study-widgets.test.js",
+      "seconds": 14
+    },
+    {
+      "file": "test/browser-skills-ui.test.js",
+      "seconds": 8
+    },
+    {
+      "file": "test/browser-image-edit.test.js",
+      "seconds": 46
+    },
+    {
+      "file": "test/browser-gemini-4.test.js",
+      "seconds": 14
+    },
+    {
+      "file": "test/browser-gpt-6-1-sol.test.js",
+      "seconds": 8
+    },
+    {
+      "file": "test/browser-home-redesign.test.js",
+      "seconds": 89
+    },
+    {
+      "file": "test/browser-house-model-selection.test.js",
+      "seconds": 23
+    },
+    {
+      "file": "test/browser-location.test.js",
+      "seconds": 22
+    },
+    {
+      "file": "test/browser-math-render.test.js",
+      "seconds": 8
+    },
+    {
+      "file": "test/browser-menus.test.js",
+      "seconds": 18
+    },
+    {
+      "file": "test/browser-model-selection-truth.test.js",
+      "seconds": 16
+    },
+    {
+      "file": "test/browser-notice-help.test.js",
+      "seconds": 18
+    },
+    {
+      "file": "test/browser-onboarding-tiles.test.js",
+      "seconds": 43
+    },
+    {
+      "file": "test/browser-background-replies.test.js",
+      "seconds": 8
+    },
+    {
+      "file": "test/browser-open-running-reply.test.js",
+      "seconds": 13
+    },
+    {
+      "file": "test/browser-phone-layout.test.js",
+      "seconds": 21
+    },
+    {
+      "file": "test/browser-plan-surfaces.test.js",
+      "seconds": 11
+    },
+    {
+      "file": "test/browser-planets.test.js",
+      "seconds": 26
+    },
+    {
+      "file": "test/browser-paypal-checkout.test.js",
+      "seconds": 30
+    },
+    {
+      "file": "test/browser-plans-clean.test.js",
+      "seconds": 17
+    },
+    {
+      "file": "test/browser-reply-banner.test.js",
+      "seconds": 34
+    },
+    {
+      "file": "test/browser-saved-avatars.test.js",
+      "seconds": 26
+    },
+    {
+      "file": "test/browser-scroll-containment.test.js",
+      "seconds": 44
+    },
+    {
+      "file": "test/browser-settings-modal.test.js",
+      "seconds": 51
+    },
+    {
+      "file": "test/browser-shared-footer.test.js",
+      "seconds": 30
+    },
+    {
+      "file": "test/browser-shortcuts.test.js",
+      "seconds": 50
+    },
+    {
+      "file": "test/browser-homepage.test.js",
+      "seconds": 12
+    },
+    {
+      "file": "test/browser-sidebar-heading.test.js",
+      "seconds": 19
+    },
+    {
+      "file": "test/browser-slice7-picker.test.js",
+      "seconds": 35
+    },
+    {
+      "file": "test/browser-social-sign-in.test.js",
+      "seconds": 34
+    },
+    {
+      "file": "test/browser-chat-queue-reattach.test.js",
+      "seconds": 30
+    },
+    {
+      "file": "test/browser-stop-and-tecton.test.js",
+      "seconds": 19
+    },
+    {
+      "file": "test/browser-storage-blocked-send.test.js",
+      "seconds": 12
+    },
+    {
+      "file": "test/browser-stream-activity.test.js",
+      "seconds": 19
+    },
+    {
+      "file": "test/browser-study-composer.test.js",
+      "seconds": 38
+    },
+    {
+      "file": "test/browser-thinking-effort-save.test.js",
+      "seconds": 23
+    },
+    {
+      "file": "test/browser-thinking-levels.test.js",
+      "seconds": 19
+    },
+    {
+      "file": "test/browser-usage-rework.test.js",
+      "seconds": 44
+    },
+    {
+      "file": "test/browser-buddy-companion.test.js",
+      "seconds": 40
+    },
+    {
+      "file": "test/browser-buddy.test.js",
+      "seconds": 90
+    },
+    {
+      "file": "test/browser-buddy-personalization.test.js",
+      "seconds": 40
+    },
+    {
+      "file": "test/browser-ask-selection.test.js",
+      "seconds": 30
+    },
+    {
+      "file": "test/browser-web-citations.test.js",
+      "seconds": 17
+    },
+    {
+      "file": "test/browser-app-compact.test.js",
+      "seconds": 92
+    },
+    {
+      "file": "test/browser-profile-search.test.js",
+      "seconds": 60
+    },
+    {
+      "file": "test/browser-composer-mentions.test.js",
+      "seconds": 26
+    }
+  ],
+  "knownFailing": [
+    {
+      "file": "test/browser-allowance-ui.test.js",
+      "failing": 6,
+      "of": 14,
+      "tests": [
+        "failing tests:",
+        "2. Plus with pending usage: remaining of included, reset date, pending explained separately",
+        "4. exhausted: paid allowance used up, reset timing, explicit free choice, no automatic switch",
+        "11. native chat is unchanged with the gate on: composer model stays Lumen, no chat or profile writes",
+        "12. chat refusal explains the limit and offers the included model; nothing is switched or re-sent until the customer clicks",
+        "13. an unavailable included model is shown honestly, with nothing to click and no fallback",
+        "14. mobile 390px: the chat notice fits, its buttons are large, and it can be dismissed from the keyboard"
+      ]
+    },
+    {
+      "file": "test/browser-build-sidebar-threads.test.js",
+      "failing": 1,
+      "of": 6,
+      "tests": [
+        "failing tests:",
+        "reduced motion holds the threads still; without it they move"
+      ]
+    },
+    {
+      "file": "test/browser-chat-capacity.test.js",
+      "failing": 3,
+      "of": 3,
+      "tests": [
+        "failing tests:",
+        "waiting state: an honest live label with a real wait counter; typing still works; the reply arrives when a slot frees",
+        "cancel while waiting: the message goes back to the composer, no error, nothing sent, no place kept in line",
+        "saturation: the high-demand message by tier name, with Retry; nothing is invented and nothing was sent"
+      ]
+    },
+    {
+      "file": "test/browser-chat-chrome.test.js",
+      "failing": 4,
+      "of": 10,
+      "tests": [
+        "failing tests:",
+        "on a phone the add sheet has no sparkle icons, every row is at least 44px, and the modes keep their names",
+        "while a reply is being written the mark has no tile either",
+        "when the chat is scrolled nothing is painted over the contour lines under the Chat/Image control: the edge is a mask on the messages",
+        "with the background off the soft edge is exactly as it was: the painted fade, and no mask"
+      ]
+    },
+    {
+      "file": "test/browser-chat-reference.test.js",
+      "failing": 2,
+      "of": 18,
+      "tests": [
+        "failing tests:",
+        "the greeting, the composer pill and everything under it sit where the reference has them",
+        "the glow: a soft pool of the selected accent that peaks just under the composer and is gone by the edges"
+      ]
+    },
+    {
+      "file": "test/browser-chat-topography.test.js",
+      "failing": 1,
+      "of": 17,
+      "tests": [
+        "failing tests:",
+        "Reduce motion stops the drawing loop itself (no draws once still), not merely hiding a moving canvas"
+      ]
+    },
+    {
+      "file": "test/browser-conversation-scroll-and-paid.test.js",
+      "failing": 3,
+      "of": 6,
+      "tests": [
+        "failing tests:",
+        "Paid Plans: Plus tier screen renders Plus plan badge, 100 images, 20 documents, and credit purchase block",
+        "Paid Plans: Pro tier screen renders Pro plan badge, 400 images, and Unlimited documents",
+        "Paid Plans: Max tier screen renders Max plan badge, 1,500 images, and Unlimited documents"
+      ]
+    },
+    {
+      "file": "test/browser-extensions-directory.test.js",
+      "failing": 1,
+      "of": 30,
+      "tests": [
+        "failing tests:",
+        "the + menu offers Photos, Files and Response mode, and no memory switch"
+      ]
+    },
+    {
+      "file": "test/browser-features.test.js",
+      "failing": 5,
+      "of": 42,
+      "tests": [
+        "failing tests:",
+        "Chat | Image at the top, Chat | Study under the composer; switching never reloads, and the draft goes with it",
+        "the Library: sidebar entry, list, filters, search, load more, preview and download addresses",
+        "the Library: preview opens, 'Open chat' goes to the source conversation, and Back works",
+        "the + menu has no memory switch, and a message sends no memory choice",
+        "the accent follows the account: shown when it loads, saved when changed, and the page colours follow"
+      ]
+    },
+    {
+      "file": "test/browser-mobile-acceptance.test.js",
+      "failing": 1,
+      "of": 5,
+      "tests": [
+        "on a phone the contours stand still by default, so the drawing loop stops; Allow brings movement back"
+      ],
+      "note": "Passes on Windows; fails on the CI Linux runner (2 of 2 runs): the chat topography canvas never appeared within 20 seconds."
+    },
+    {
+      "file": "test/browser-motion.test.js",
+      "failing": 1,
+      "of": 21,
+      "tests": [
+        "failing tests:",
+        "menu: closing mid-way and reopening mid-exit reverses the same panel from where it is"
+      ]
+    },
+    {
+      "file": "test/browser-orbit-showcase.test.js",
+      "failing": 8,
+      "of": 66,
+      "tests": [
+        "failing tests:",
+        "slides change by the arrow buttons, the thumbnails and the pager, and stop at the ends",
+        "the keyboard works: arrow keys change slide, the tabs switch, focus is visible, and other keys are left alone",
+        "a swipe changes slide: a horizontal drag with the mouse, a horizontal swipe by touch, and not a vertical one",
+        "wheel: the stage steps through every slide and then lets the page go on to the stories and the footer; and back up",
+        "320x640, light: no horizontal overflow on any slide, everything inside the stage, and the stage fits one screen",
+        "320x640, dark: no horizontal overflow on any slide, everything inside the stage, and the stage fits one screen",
+        "without script every model is on the page as plain text with a way in; if the stage fails to load the list stays, in full",
+        "the credits wording follows the server and is the pricing page's: figures, and the old limits when credits are off"
+      ]
+    },
+    {
+      "file": "test/browser-pr55-journeys.test.js",
+      "failing": 3,
+      "of": 8,
+      "tests": [
+        "failing tests:",
+        "1. Customer model menu contains only branded Lumen/Nova/Nebula/Vulcan",
+        "6. A Drive mention sits inside the composer's own text on desktop and mobile, with no chip row",
+        "7. Connector filters compose, count, reset, and hide the legacy bundle"
+      ]
+    },
+    {
+      "file": "test/browser-pricing-footnote-contrast.test.js",
+      "failing": 4,
+      "of": 12,
+      "tests": [
+        "failing tests:",
+        "light, 390px wide: the footnote stays at 4.5:1 from the bar's edge to 90px below it",
+        "light, 820px wide: the footnote stays at 4.5:1 from the bar's edge to 90px below it",
+        "light, 1280px wide: the footnote stays at 4.5:1 from the bar's edge to 90px below it",
+        "dark, 390px wide: the footnote stays at 4.5:1 from the bar's edge to 90px below it"
+      ]
+    },
+    {
+      "file": "test/browser-readability.test.js",
+      "failing": 1,
+      "of": 9,
+      "tests": [
+        "failing tests:",
+        "desktop, dark: every text zone in a conversation keeps 4.5:1 over the worst frame of the moving background"
+      ]
+    },
+    {
+      "file": "test/browser-reasoning-guard.test.js",
+      "failing": 3,
+      "of": 3,
+      "tests": [
+        "failing tests:",
+        "a stream that breaks in the middle of reasoning leaves no reasoning in the conversation",
+        "reasoning that closes with no opening tag is withdrawn, and the saved reply is the real one",
+        "a tag split across chunks never shows, and a normal reply that says think is untouched"
+      ]
+    },
+    {
+      "file": "test/browser-redesign.test.js",
+      "failing": 2,
+      "of": 24,
+      "tests": [
+        "failing tests:",
+        "9. pricing: readable on a phone, Max purchasable, its comparison column never blank, and prerendered",
+        "12. no development fixtures or previews ship on public pages, and the SEO head is intact"
+      ]
+    },
+    {
+      "file": "test/browser-reply-logos.test.js",
+      "failing": 1,
+      "of": 3,
+      "tests": [
+        "failing tests:",
+        "light: each reply's header shows its maker's mark: OpenAI for GPT-6, Z.AI for GLM, VibhavGPT for the house tiers"
+      ]
+    },
+    {
+      "file": "test/browser-scoped-memory.test.js",
+      "failing": 2,
+      "of": 7,
+      "tests": [
+        "failing tests:",
+        "a temporary chat: the header icon presses on, the first request carries it, the thread shows the notice, and the icon offers to leave",
+        "inside a normal chat, the header icon starts a new temporary chat"
+      ]
+    },
+    {
+      "file": "test/browser-scroll.test.js",
+      "failing": 1,
+      "of": 9,
+      "tests": [
+        "failing tests:",
+        "on a tall desktop window the chat history scrolls on its own while the sidebar stays still and the account stays on screen"
+      ]
+    },
+    {
+      "file": "test/browser-slice6-1.test.js",
+      "failing": 3,
+      "of": 5,
+      "tests": [
+        "failing tests:",
+        "Sources: the Social section shows seven rows, ending with Threads (@vibhavgpt.ai) and GitHub (@Shourya-Thoota)",
+        "Extensions: rows never overlap each other, and nothing inside a row overlaps (375 and 1280px, both skies, both tabs)",
+        "mode switchers: Chat | Image keeps its original pre-6.1 pill, and Chat | Study wears exactly the same treatment, in both skies"
+      ]
+    },
+    {
+      "file": "test/browser-slice6.test.js",
+      "failing": 4,
+      "of": 11,
+      "tests": [
+        "failing tests:",
+        "menus: one surface and one row everywhere, 40px rows, groups labelled, and full keyboard navigation",
+        "Study shows Chat's background, with the scrim, and its greeting, composer and chips keep 4.5:1 at the worst frame",
+        "Extensions: rows in the Settings row language, one chip style with words",
+        "the footer: no overlapping text at 320, 768 and 1280px, 44px links, and the new Threads and GitHub links"
+      ]
+    },
+    {
+      "file": "test/browser-surfaces.test.js",
+      "failing": 4,
+      "of": 6,
+      "tests": [
+        "failing tests:",
+        "light sky: no pure white surface and only the design system's fonts, on every page",
+        "dark sky: no pure white surface and only the design system's fonts, on every page",
+        "the open surfaces (+ menu, solid material) are not pure white either",
+        "the surfaces use the off-white tokens in the stylesheets, not a literal white"
+      ]
+    },
+    {
+      "file": "test/browser-tool-activity.test.js",
+      "failing": 3,
+      "of": 3,
+      "tests": [
+        "failing tests:",
+        "tool turn: no raw planning at any moment, labels follow the real steps, the answer appears once",
+        "failed read: the page says it could not read, never that it got a response",
+        "a turn with no tool still completes normally: thinking indicator, no connector labels, answer once"
+      ]
+    },
+    {
+      "file": "test/browser-verification.test.js",
+      "failing": 2,
+      "of": 8,
+      "tests": [
+        "failing tests:",
+        "6. Tier switching: history preserved, next request uses new tier, mid-stream switch blocked, control recovery",
+        "7. Tier switching: Free tier entitlement limits and error resilience"
+      ]
+    }
+  ]
+}

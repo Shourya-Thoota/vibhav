@@ -57,7 +57,7 @@ globalThis.fetch = async (url, init) => {
 const verifyRoute = () => resetRoutePolicyStateForTests("tecton", {
   status: "verified", reason: "verified", model: TECTON_MODEL, hosts: "cloudflare", checkedAt: Date.now(),
   evidence: { endpoint: { provider_name: "Cloudflare", supported_parameters: ["max_tokens", "temperature"] }, dataPolicy: { training: false, retainsPrompts: false, safetyRetention: false } },
-  allowedHosts: ["cloudflare"], positiveEvidence: false,
+  allowedHosts: ["cloudflare"], verifiedHosts: ["cloudflare"], positiveEvidence: false,
 });
 
 const PLANS = { free: null, plus: "plus", pro: "pro", max: "max" };
@@ -96,7 +96,7 @@ test("Tecton's route is the one coder engine on Cloudflare only: pinned, no fall
   assert.deepEqual(entry.providerRouting, { order: ["cloudflare"], only: ["cloudflare"], allow_fallbacks: false, data_collection: "deny" });
   assert.equal(entry.supportsTools, false);
   assert.equal(getModelConfig("tecton").chain.length, 1, "no second route to fall back to");
-  assert.equal(getModelConfig("tecton").displayName, "VibhavGPT Tecton");
+  assert.equal(getModelConfig("tecton").displayName, "VibhavOS Tecton");
 });
 
 for (const user of ["free", "plus"]) {
@@ -123,7 +123,7 @@ for (const user of ["pro", "max"]) {
     assert.deepEqual(body.provider, { order: ["cloudflare"], only: ["cloudflare"], allow_fallbacks: false, data_collection: "deny" });
     assert.equal("tools" in body, false, "no tools");
     assert.equal("tool_choice" in body, false, "no tool_choice");
-    assert.equal(complete.data.model, "VibhavGPT Tecton");
+    assert.equal(complete.data.model, "VibhavOS Tecton");
     assert.doesNotMatch(JSON.stringify(complete.data), /qwen|cloudflare|openrouter/i, "no vendor name reaches the person");
   });
 }

@@ -41,7 +41,7 @@ test("each updater step has a plain label for Settings", () => {
   assert.equal(updateStatusLabel({ status: "not-available" }), "You're up to date.");
   assert.equal(updateStatusLabel({ status: "downloading", percent: 42.7 }), "Downloading update (42%)...");
   assert.equal(updateStatusLabel({ status: "downloading", percent: 140 }), "Downloading update (100%)...");
-  assert.equal(updateStatusLabel({ status: "downloaded", version: "1.2.0" }), "VibhavGPT 1.2.0 is ready to install.");
+  assert.equal(updateStatusLabel({ status: "downloaded", version: "1.2.0" }), "VibhavOS 1.2.0 is ready to install.");
   assert.equal(updateStatusLabel({ status: "error", message: "net::ERR_INTERNET_DISCONNECTED at https://..." }), "Couldn't check for updates. Try again later.", "the raw error is not shown");
   assert.equal(updateStatusLabel({ status: "idle" }), "");
   for (const status of ["checking", "available", "downloading", "downloaded", "not-available", "error"]) assert.doesNotMatch(updateStatusLabel({ status, version: "1.2.0", percent: 5 }), /—/);
@@ -82,7 +82,7 @@ test("Settings and the workspace show the updater only in the desktop app", () =
   assert.match(app, /<SettingsGroup title="Desktop app">/);
   assert.match(app, /Check for updates<\/button>/);
   assert.match(app, />Install & Restart<\/button>/);
-  assert.match(app, /<\/SettingsGroup>\s*<DesktopUpdateSettings \/>\s*<\/div>\s*\)\}/, "in Settings, Account");
+  // Where it appears (Settings > Profile, and only in the desktop app) is checked on the rendered app: test/browser-app-wiring.test.js.
   assert.match(app, /function DesktopUpdateBanner\(\) \{[\s\S]*?if \(!store\.available \|\| state\.status !== "downloaded"/);
   assert.match(app, /<DesktopUpdateBanner \/>/);
 });

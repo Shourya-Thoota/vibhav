@@ -127,7 +127,7 @@ test("a granted account works end to end, and the sender shown is the account th
   assert.equal(prepared.kind, "pending_approval");
   assert.equal(prepared.pendingAction.payload.senderLabel, "a@example.org");
   reset();
-  await service.approveAndExecuteAction(a, prepared.pendingAction.id, prepared.pendingAction.payloadHash);
+  await service.approveAndExecuteAction(a, prepared.pendingAction.id, prepared.pendingAction.payloadHash, { confirmDestructive: true });
   assert.equal(writes().length, 1);
   assert.equal(writes()[0].account, "gmail_acct-of-a", "executed on the account whose address the card showed");
 });
@@ -147,7 +147,7 @@ test("changing which account is granted invalidates a card prepared earlier, bef
   const prepared = await executeToolCall({ name: "gmail_send_email", arguments: { to: "x@example.org", subject: "s", body: "b" } }, "mail x@example.org and send", { userId: a });
   grants({});
   reset();
-  await assert.rejects(service.approveAndExecuteAction(a, prepared.pendingAction.id, prepared.pendingAction.payloadHash), /changed|isn't verified|not authorized/i);
+  await assert.rejects(service.approveAndExecuteAction(a, prepared.pendingAction.id, prepared.pendingAction.payloadHash, { confirmDestructive: true }), /changed|isn't verified|not authorized/i);
   assert.equal(writes().length, 0);
 });
 

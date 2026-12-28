@@ -69,23 +69,24 @@ test("5. Lumen, Vulcan, Zenith, Study and the marketplace keep resolving", () =>
   for (const key of ["gpt-6-luna", "glm-5.3"]) assert.equal(isRetiredCustomerModel(key), false, key);
 });
 
-test("thinking levels: exactly the documented levels per model; anything else is refused; defaults where documented", () => {
+test("thinking levels: exactly the documented levels per model; anything else is mapped to the nearest documented one; defaults where documented", () => {
   assert.deepEqual(MARKETPLACE_THINKING["gpt-6-luna"].levels, ["none", "low", "medium", "high", "xhigh", "max"]);
   assert.deepEqual(MARKETPLACE_THINKING["gpt-6.1-terra"].levels, ["none", "low", "medium", "high", "xhigh", "max"]);
   // GPT-6.2 Sol (replaced GPT-6 Sol, 2026-11-15) documents low to max, default medium, and no "none" (OpenAI model page).
   assert.deepEqual(MARKETPLACE_THINKING["gpt-6.2-sol"].levels, ["low", "medium", "high", "xhigh", "max"]);
   assert.equal(MARKETPLACE_THINKING["gpt-6.2-sol"].default, "medium");
   assert.equal(MARKETPLACE_THINKING["gpt-6-sol"], undefined, "the retired id has no levels of its own");
-  assert.deepEqual(resolveMarketplaceThinking("gpt-6.2-sol", "none"), { level: null, valid: false }, "none is refused before inference");
-  assert.deepEqual(MARKETPLACE_THINKING["gpt-6.2-astra"].levels, ["low", "medium", "high", "xhigh", "max"], "Astra refuses none");
+  // 2026-11-21: a level a model does not document is mapped to the nearest one it does, never refused (no level the model lacks is sent).
+  assert.deepEqual(resolveMarketplaceThinking("gpt-6.2-sol", "none"), { level: "low", valid: true }, "none is never sent: low is");
+  assert.deepEqual(MARKETPLACE_THINKING["gpt-6.3-astra"].levels, ["low", "medium", "high", "xhigh", "max"], "Astra refuses none");
   assert.deepEqual(MARKETPLACE_THINKING["glm-5.3"].levels, ["low", "high"]);
   assert.deepEqual(MARKETPLACE_THINKING["glm-5.3-flash"].levels, ["low", "high"]);
   assert.deepEqual(resolveMarketplaceThinking("gpt-6-luna"), { level: "medium", valid: true });
   assert.deepEqual(resolveMarketplaceThinking("glm-5.3"), { level: "high", valid: true });
-  assert.deepEqual(resolveMarketplaceThinking("gpt-6.2-astra", "none"), { level: null, valid: false });
+  assert.deepEqual(resolveMarketplaceThinking("gpt-6.3-astra", "none"), { level: "low", valid: true });
   // The unified Medium (2026-11-16) is accepted for every model: GLM has no medium, so it gets the next level up.
   assert.deepEqual(resolveMarketplaceThinking("glm-5.3", "medium"), { level: "high", valid: true });
-  assert.deepEqual(resolveMarketplaceThinking("glm-5.3-flash", "max"), { level: null, valid: false }, "not offered until verified through the router");
+  assert.deepEqual(resolveMarketplaceThinking("glm-5.3-flash", "max"), { level: "high", valid: true }, "max is not sent until verified through the router: its highest documented level is");
   assert.deepEqual(resolveMarketplaceThinking("gpt-6-sol", "XHIGH"), { level: "xhigh", valid: true });
 });
 
@@ -96,7 +97,7 @@ test("thinking levels: an unsupported level is refused before the usage reservat
   assert.ok(refuse > 0 && reserve > refuse, "refused before inference or any credit hold");
   // The provider parameter is the level itself, never remapped; on the router the reasoning text is not requested back.
   assert.deepEqual(reasoningParameter("openai/gpt-6-luna", { exact: true, effort: "none" }), { effort: "none" });
-  assert.deepEqual(reasoningParameter("gpt-6.2-astra", { exact: true, effort: "xhigh" }), { effort: "xhigh" });
+  assert.deepEqual(reasoningParameter("gpt-6.3-astra", { exact: true, effort: "xhigh" }), { effort: "xhigh" });
   assert.deepEqual(reasoningParameter("z-ai/glm-5.3", { exact: true, effort: "low", exclude: true }), { effort: "low", exclude: true });
 });
 

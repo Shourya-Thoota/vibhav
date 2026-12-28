@@ -31,7 +31,8 @@ export function studyResultNote(result) {
         return question && chosen && correct ? `"${question}" (chose "${chosen}"; correct: "${correct}")` : null;
       })
       .filter(Boolean);
-    return `Quiz${named}: ${score}/${total} correct.${missed.length ? ` Missed: ${missed.join("; ")}.` : ""}`;
+    const hinted = count(result.hinted, 100);
+    return `${result.exam === true ? "Practice exam" : "Quiz"}${named}: ${score}/${total} correct${hinted && hinted <= total ? `, ${hinted} with a hint` : ""}.${missed.length ? ` Missed: ${missed.join("; ")}.` : ""}`;
   }
   return null;
 }

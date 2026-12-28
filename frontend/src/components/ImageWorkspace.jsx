@@ -5,27 +5,24 @@ import {
 import { Banner, IconButton, Menu, MenuItem, MenuLabel, MenuSeparator, Modal, Select } from "./ui.jsx";
 import { API_BASE } from "../api.js";
 import { PrivateDownloadButton, PrivateImage } from "./PrivateMedia.jsx";
-import { generatingLabel, imageJobs, progressLabel } from "../image-jobs.js";
+import { IMAGE_TYPICAL_HINT, generatingLabel, imageJobs } from "../image-jobs.js";
 import { freeImageLine } from "../image-allowance.js";
 import "../studio.css";
 
-// "Generating... X%" for the pending plate: an estimate from elapsed time
-// (see image-jobs.js), refreshed often enough to climb smoothly.
+// "Generating · 12s" for the pending plate: the real elapsed time, never a
+// percentage (the provider reports no progress; see image-jobs.js).
 // The branded names of the image models, for images that recorded theirs (src/generation/image-models.js).
-const IMAGE_MODEL_NAMES = Object.freeze({ prism: "VibhavGPT Prism", aura: "VibhavGPT Aura" });
+const IMAGE_MODEL_NAMES = Object.freeze({ prism: "VibhavOS Prism", aura: "VibhavOS Aura" });
 const IMAGE_MODEL_KEY = "vibhavgpt-image-model";
 
-function GeneratingPercent({ startedAt }) {
+function GeneratingElapsed({ startedAt }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 250);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
   return generatingLabel(startedAt, now);
 }
-
-// How long a finished image holds at 100% before it appears.
-const LANDING_MS = 300;
 
 /* ==========================================================================
    Image studio.
@@ -101,7 +98,7 @@ function formatCreated(value) {
 export default function ImageWorkspace({ api }) {
   const [images, setImages] = useState([]);
   // Image models (src/generation/image-models.js): only those the server says are available now; Prism unless the person chose another.
-  const [imageModels, setImageModels] = useState([{ id: "prism", name: "VibhavGPT Prism", default: true }]);
+  const [imageModels, setImageModels] = useState([{ id: "prism", name: "VibhavOS Prism", default: true }]);
   const [imageModel, setImageModelState] = useState(() => { try { return localStorage.getItem(IMAGE_MODEL_KEY) || "prism"; } catch { return "prism"; } });
   const setImageModel = (value) => { setImageModelState(value); try { localStorage.setItem(IMAGE_MODEL_KEY, value); } catch { /* this device only */ } };
   useEffect(() => {
@@ -144,7 +141,6 @@ export default function ImageWorkspace({ api }) {
   const pending = running ? { shape: running.shape, startedAt: running.startedAt } : null;
   const [inspecting, setInspecting] = useState(null);
   // A finished image's plate, held at 100% for a moment before it appears.
-  const [landing, setLanding] = useState(null);
   const variationBusy = running?.kind === "variation";
   const [recentOnly, setRecentOnly] = useState(false);
   const [folders, setFolders] = useState([]);
@@ -282,8 +278,8 @@ export default function ImageWorkspace({ api }) {
   }
 
   // A finished job lands once: here, or on return if it finished while
-  // another tab was open. A success shows 100% for a moment first; a failure
-  // clears the plate at once and shows the error.
+  // another tab was open. A success lands at once (no held "100%" frame); a
+  // failure clears the plate at once and shows the error.
   useEffect(() => {
     if (!job || job.status === "generating") return undefined;
     if (job.status === "failed") {
@@ -291,19 +287,15 @@ export default function ImageWorkspace({ api }) {
       imageJobs.acknowledge(job.id);
       return undefined;
     }
-    setLanding({ shape: job.shape });
-    const timer = setTimeout(() => {
-      setLanding(null);
-      landImages(job.images);
-      if (job.kind === "variation") setInspecting(job.images[0] ?? null);
-      else {
-        if (job.hadReference && job.referenceApplied === false) setNotice("The reference image couldn't be used this time, so this one was made from your description alone.");
-        setPrompt("");
-        setIdeasOpen(false);
-      }
-      imageJobs.acknowledge(job.id);
-    }, LANDING_MS);
-    return () => clearTimeout(timer);
+    landImages(job.images);
+    if (job.kind === "variation") setInspecting(job.images[0] ?? null);
+    else {
+      if (job.hadReference && job.referenceApplied === false) setNotice("The reference image couldn't be used this time, so this one was made from your description alone.");
+      setPrompt("");
+      setIdeasOpen(false);
+    }
+    imageJobs.acknowledge(job.id);
+    return undefined;
   }, [job]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function submitComposer(event) {
@@ -539,8 +531,8 @@ export default function ImageWorkspace({ api }) {
         </div>
 
         {loading ? (
-          <p className="studio-empty" role="status">Loading your images…</p>
-        ) : images.length === 0 && !pending && !landing ? (
+          <p className="studio-empty" role="status"><span className="vg-loader vg-loader--inline" aria-hidden="true" />Loading your images…</p>
+        ) : images.length === 0 && !pending ? (
           <div className="studio-empty">
             <strong>{selectedFolder === "all" ? "Your first image will develop here" : "Nothing in this folder yet"}</strong>
             <span>{selectedFolder === "all" ? "Describe something above, or pick one of the ideas." : "Open All images and use Move to folder on any image."}</span>
@@ -548,10 +540,10 @@ export default function ImageWorkspace({ api }) {
         ) : (
           <>
             <div className="studio-gallery">
-              {(pending || landing) && (
-                <div className="studio-tile studio-tile--pending" data-aspect={(pending ?? landing).shape} role="status" aria-label="Generating image">
+              {pending && (
+                <div className="studio-tile studio-tile--pending" data-aspect={pending.shape} role="status" aria-label="Generating image">
                   <span className="studio-tile__developing" />
-                  <span className="studio-tile__pending-label">{pending ? <GeneratingPercent startedAt={pending.startedAt} /> : progressLabel(100)}</span>
+                  <span className="studio-tile__pending-label"><span className="vg-loader" aria-hidden="true" /><GeneratingElapsed startedAt={pending.startedAt} /><small>{IMAGE_TYPICAL_HINT}</small></span>
                 </div>
               )}
               {visibleImages.map((image) => (
@@ -581,7 +573,7 @@ export default function ImageWorkspace({ api }) {
                 </figure>
               ))}
             </div>
-            {recentOnly && visibleImages.length === 0 && !pending && !landing && <p className="studio-empty">Nothing from the past seven days. Turn off Recent to see everything.</p>}
+            {recentOnly && visibleImages.length === 0 && !pending && <p className="studio-empty">Nothing from the past seven days. Turn off Recent to see everything.</p>}
             {nextCursor && <button type="button" className="btn btn--secondary studio-more" disabled={loadingMore} onClick={loadMore}>{loadingMore ? "Loading…" : "Load more"}</button>}
           </>
         )}
@@ -629,7 +621,7 @@ export default function ImageWorkspace({ api }) {
               <dl className="studio-inspector__meta">
                 <div><dt>Shape</dt><dd><ShapeGlyph shape={inspecting.meta?.aspectRatio ?? "square"} />{SHAPES.find((option) => option.value === (inspecting.meta?.aspectRatio ?? "square"))?.label}</dd></div>
                 {/* The model recorded with the image; every image made before models could be chosen was made by Prism. */}
-                <div><dt>Model</dt><dd>{IMAGE_MODEL_NAMES[inspecting.meta?.imageModel] ?? "VibhavGPT Prism"}</dd></div>
+                <div><dt>Model</dt><dd>{IMAGE_MODEL_NAMES[inspecting.meta?.imageModel] ?? "VibhavOS Prism"}</dd></div>
                 {inspecting.meta?.style && <div><dt>Style</dt><dd>{styleLabel(inspecting.meta.style)}</dd></div>}
                 {inspecting.createdAt && <div><dt>Created</dt><dd>{formatCreated(inspecting.createdAt)}</dd></div>}
               </dl>

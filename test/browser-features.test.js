@@ -5,8 +5,8 @@ import path from "node:path";
 import { chromium, webkit, firefox } from "@playwright/test";
 import { serve } from "../scripts/design-capture.mjs";
 
-// The newer features in the real built app, in three engines: the homepage presentation, the two mode controls and the draft that
-// travels between them, the Library, the absence of a per-chat memory switch, the image watermark setting, and the accent that follows the account. The
+// The newer features in the real built app, in three engines: the two mode controls and the draft that travels between them, the
+// Library, the absence of a per-chat memory switch, the image watermark setting, and the accent that follows the account. The
 // server is the design fixture (a fictitious account); each test answers the endpoints it is about so it can see what the page sends.
 function browserPath() {
   const local = process.env.LOCALAPPDATA ?? "";
@@ -54,48 +54,8 @@ for (const [engine, launch] of ENGINES) describe(`New features in ${engine}`, { 
   const tabs = (page, label) => page.getByRole("tablist", { name: label }).getByRole("tab").allTextContents();
 
   // --- Homepage presentation ---------------------------------------------------------------------------------------------------
-
-  // The presenter is a slide show of five static slides (autoplay every 6 seconds, pause, dots, arrow keys, off-screen and hidden-tab holds,
-  // reduced motion). Its tests, with fake time at four widths, are in browser-presenter.test.js.
-
-  test("without script the five features are cards; with reduced motion they are the same slides, not playing, with dots and no Pause", async (t) => {
-    if (skip(t)) return;
-    const noScript = await open("/", { javaScriptEnabled: false });
-    assert.equal(await noScript.page.locator(".slide").count(), 5);
-    assert.equal(await noScript.page.locator(".presenter__bar").isVisible(), false, "no controls for cards");
-    const all = await noScript.page.locator(".slide").evaluateAll((els) => els.every((e) => { const r = e.getBoundingClientRect(); const style = getComputedStyle(e); return r.width > 100 && style.visibility === "visible" && style.opacity === "1"; }));
-    assert.equal(all, true, "all five are shown");
-    for (const link of await noScript.page.locator(".slide__copy h3 a").all()) { const { height, width } = await link.boundingBox(); assert.ok(height >= 44 - 0.01 && width >= 44 - 0.01, `44px targets (${(await link.textContent()).trim()} is ${width}x${height}px)`); }
-    await noScript.context.close();
-    const reduced = await open("/", { reducedMotion: "reduce" });
-    await reduced.page.evaluate(() => document.querySelector("#presenter").scrollIntoView({ block: "center", behavior: "instant" }));
-    await reduced.page.waitForFunction(() => document.querySelector("#presenter")?.hasAttribute("data-ready"));
-    assert.equal(await reduced.page.locator(".presenter__toggle").isVisible(), false, "nothing to pause when nothing plays");
-    assert.equal(await reduced.page.locator(".presenter__dot").count(), 5);
-    assert.equal(await reduced.page.locator(".slide[data-on]").count(), 1, "one slide at a time");
-    await reduced.context.close();
-  });
-
-  test("only the current theme's artwork is fetched, and following the theme swaps it", async (t) => {
-    if (skip(t)) return;
-    const { context, page, state } = await open("/", { theme: "light", reducedMotion: "reduce" });
-    await page.evaluate(() => document.querySelector("#presenter").scrollIntoView({ block: "center", behavior: "instant" }));
-    await page.waitForFunction(() => [...document.querySelectorAll(".slide__art")].filter((img) => getComputedStyle(img).display !== "none").every((img) => img.complete && img.naturalWidth > 0));
-    const art = () => state.requests.filter((r) => r.url.startsWith("/home/artwork/"));
-    assert.ok(art().length >= 5 && art().every((r) => r.url.endsWith("-light.webp")), `only light pictures: ${art().map((r) => r.url).join(", ")}`);
-    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
-    await page.waitForFunction(() => [...document.querySelectorAll(".slide__art--dark")].every((img) => img.complete && img.naturalWidth > 0 && getComputedStyle(img).display !== "none"));
-    assert.ok(art().some((r) => r.url.endsWith("-dark.webp")), "the dark pictures are fetched once they are needed");
-    await context.close();
-  });
-
-  test("the presentation reserves its space: nothing shifts as pictures load", async (t) => {
-    if (skip(t)) return;
-    const { context, page } = await open("/", { reducedMotion: "reduce" });
-    const sizes = await page.locator(".slide__art:visible").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { ratio: r.width / r.height, w: e.getAttribute("width"), h: e.getAttribute("height") }; }));
-    for (const s of sizes) { assert.equal(`${s.w}x${s.h}`, "1280x720", "dimensions are in the markup"); assert.ok(Math.abs(s.ratio - 16 / 9) < 0.02, `16:9 before and after loading (${s.ratio.toFixed(2)})`); }
-    await context.close();
-  });
+  // The logged-out entrance at / is checked on its own in test/browser-homepage.test.js (2026-12-24); the marketing sections that were
+  // here (hero, model showcase, Study and Build stories) now live on vibhavgpt.org.
 
   // --- Mode controls ---------------------------------------------------------------------------------------------------------------
 
@@ -157,7 +117,8 @@ for (const [engine, launch] of ENGINES) describe(`New features in ${engine}`, { 
     await page.route((url) => url.pathname.startsWith("/api/library"), async (r) => {
       const request = r.request(); const url = new URL(request.url());
       if (/\/api\/library\/[^/]+$/.test(url.pathname) && request.method() === "DELETE") { deleted.push(url.pathname.split("/").pop()); return r.fulfill({ status: 204 }); }
-      if (url.pathname !== "/api/library") return r.continue();
+      // Anything else (the preview) falls back to the handler above; continue() would skip it and reach the fixture's 404.
+      if (url.pathname !== "/api/library") return r.fallback();
       state.libraryCalls.push(Object.fromEntries(url.searchParams));
       const type = url.searchParams.get("type"); const q = url.searchParams.get("q"); const cursor = url.searchParams.get("cursor");
       let list = ITEMS.filter((item) => type === "images" ? item.kind === "image" : type === "documents" ? item.kind === "document" : true);
@@ -272,8 +233,9 @@ for (const [engine, launch] of ENGINES) describe(`New features in ${engine}`, { 
     await page.getByRole("button", { name: "Add to message" }).click();
     const menu = page.locator(".ui-menu__panel");
     await menu.waitFor();
-    assert.deepEqual(await menu.locator("[role^=menuitem] .ui-menu__name").allTextContents(), ["Photos", "Files", "Response mode"]);
-    assert.equal(await page.getByRole("menuitemcheckbox").count(), 0, "no switch in the menu at all");
+    // The + menu: Photos, Files, then Response style (renamed from Response mode). Web search needs no switch: it is part of every chat.
+    assert.deepEqual(await menu.locator("[role^=menuitem] .ui-menu__name").allTextContents(), ["Photos", "Files", "Response style"]);
+    assert.equal(await page.getByRole("menuitemcheckbox").count(), 0, "no switch in the menu, for memory or search");
     assert.equal(await menu.getByText(/memory/i).count(), 0, "and nothing in it mentions memory");
     await page.keyboard.press("Escape");
     await page.locator(".composer__input").fill("question one");
@@ -302,10 +264,10 @@ for (const [engine, launch] of ENGINES) describe(`New features in ${engine}`, { 
   test("Settings > Media: on the Free plan the watermark is shown on and locked", async (t) => {
     if (skip(t)) return;
     const { context, page, state } = await open("/app/settings/media", { setup: preferenceRoutes({ imageWatermark: { enabled: true, locked: true } }) });
-    const group = page.getByRole("radiogroup", { name: "Watermark" });
-    await group.waitFor();
-    assert.equal(await group.getByRole("radio", { name: "On" }).getAttribute("aria-checked"), "true");
-    assert.equal(await group.getByRole("radio", { name: "Off" }).isDisabled(), true, "it cannot be switched off");
+    const sw = page.getByRole("switch", { name: "Add the VibhavOS mark" });
+    await sw.waitFor({ state: "attached" });
+    assert.equal(await sw.isChecked(), true);
+    assert.equal(await sw.isDisabled(), true, "it cannot be switched off");
     await page.getByText("Images on the Free plan always carry the mark.").waitFor();
     assert.equal(state.patches.length, 0);
     await context.close();
@@ -314,11 +276,11 @@ for (const [engine, launch] of ENGINES) describe(`New features in ${engine}`, { 
   test("Settings > Media: on a paid plan the watermark is off until turned on, and the choice is saved to the account", async (t) => {
     if (skip(t)) return;
     const { context, page, state } = await open("/app/settings/media", { setup: preferenceRoutes({ imageWatermark: { enabled: false, locked: false } }) });
-    const group = page.getByRole("radiogroup", { name: "Watermark" });
-    await group.waitFor();
-    assert.equal(await group.getByRole("radio", { name: "Off" }).getAttribute("aria-checked"), "true", "off by default");
-    await group.getByRole("radio", { name: "On" }).click();
-    await page.waitForFunction(() => document.querySelector('[role="radiogroup"][aria-label="Watermark"] [role="radio"][aria-checked="true"]')?.textContent?.trim() === "On");
+    const sw = page.getByRole("switch", { name: "Add the VibhavOS mark" });
+    await sw.waitFor({ state: "attached" });
+    assert.equal(await sw.isChecked(), false, "off by default");
+    await page.locator("label.ui-switch", { has: sw }).click();
+    await page.waitForFunction(() => document.querySelector('input[role="switch"][aria-label="Add the VibhavOS mark"]')?.checked === true);
     assert.deepEqual(state.patches.at(-1), { imageWatermark: true });
     await context.close();
   });

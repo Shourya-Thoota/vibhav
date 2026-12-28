@@ -1,0 +1,427 @@
+/* ==========================================================================
+   The navigation column (design overhaul, December 2026).
+
+   One column for every workspace: the head (wordmark, search, collapse), the
+   primary rows, Projects and history (the only part that scrolls), and the
+   account. Hierarchy comes from type, spacing and one quiet tint for the
+   current row: no accent stripe, no boxed buttons, no badges, no rules
+   between sections. The accent is kept for focus and for the background
+   activity dot.
+
+   Imported last (main.jsx), so these rules win over the earlier sidebar
+   layers (styles.css, chat-reference.css, sidebar-identity.css) at the same
+   specificity without !important.
+   ========================================================================== */
+
+.workspace .sidebar {
+  --sb-row: 34px;
+  --sb-item: 32px;
+  --sb-pad: 10px;
+  --sb-gap: 10px;
+  --sb-radius: 8px;
+  --sb-icon-size: 18px;
+  --sb-text: var(--color-ink-2);
+  --sb-strong: var(--color-ink);
+  --sb-label: var(--color-muted);
+  --sb-icon: var(--color-muted);
+  --sb-hover: color-mix(in srgb, var(--color-ink) 5%, transparent);
+  --sb-active: color-mix(in srgb, var(--color-ink) 6%, transparent);
+  --sb-press: color-mix(in srgb, var(--color-ink) 11%, transparent);
+
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 10px 12px 8px;
+  overflow: hidden;
+  border-right: 1px solid color-mix(in srgb, var(--color-rule) 70%, transparent);
+  background: var(--color-paper-deep);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--sb-text);
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+:root:not([data-theme="light"]) .workspace .sidebar {
+  --sb-hover: color-mix(in srgb, var(--color-ink) 6%, transparent);
+  --sb-active: color-mix(in srgb, var(--color-ink) 10%, transparent);
+  --sb-press: color-mix(in srgb, var(--color-ink) 14%, transparent);
+}
+@media (min-width: 761px) {
+  .workspace:not([data-collapsed="true"]) { --sidebar-w: 256px; }
+  .workspace[data-collapsed="true"] { --sidebar-w: 60px; }
+}
+@media (min-width: 1600px) {
+  .workspace:not([data-collapsed="true"]) { --sidebar-w: 268px; }
+}
+
+/* --- Head --------------------------------------------------------------- */
+
+.workspace .sidebar .sb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 36px;
+  margin: 0 0 10px;
+  padding: 0 0 0 8px;
+}
+.workspace .sidebar .sidebar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  color: var(--sb-strong);
+  font-family: var(--font-logo);
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.workspace .sidebar .sidebar__brand img { width: 22px; height: 22px; flex: none; }
+.workspace .sidebar .sb-head__actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.workspace .sidebar .sb-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sb-radius);
+  background: transparent;
+  box-shadow: none;
+  color: var(--sb-icon);
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+}
+.workspace .sidebar .sb-icon svg { width: var(--sb-icon-size); height: var(--sb-icon-size); stroke-width: 1.75; }
+.workspace .sidebar .sb-icon:hover { background: var(--sb-hover); color: var(--sb-strong); }
+.workspace .sidebar .sb-icon:active { background: var(--sb-press); }
+.workspace .sidebar .sidebar__close { display: none; }
+
+/* --- Rows --------------------------------------------------------------- */
+
+.workspace .sidebar .sb-nav { display: grid; gap: 1px; flex: none; }
+.workspace .sidebar .sb-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sb-gap);
+  width: 100%;
+  min-height: var(--sb-row);
+  height: var(--sb-row);
+  padding: 0 var(--sb-pad);
+  border: 0;
+  border-radius: var(--sb-radius);
+  background: transparent;
+  box-shadow: none;
+  color: var(--sb-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 450;
+  line-height: 1;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+}
+.workspace .sidebar .sb-row svg { flex: none; width: var(--sb-icon-size); height: var(--sb-icon-size); color: var(--sb-icon); stroke-width: 1.75; }
+.workspace .sidebar .sb-row__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.workspace .sidebar .sb-row:hover { background: var(--sb-hover); color: var(--sb-strong); }
+.workspace .sidebar .sb-row:hover svg { color: var(--sb-strong); }
+.workspace .sidebar .sb-row:active { background: var(--sb-press); }
+.workspace .sidebar .sb-row[data-active] { background: var(--sb-active); color: var(--sb-strong); font-weight: 550; }
+.account-menu .ui-menu__item[aria-current="page"] { background: var(--tint-hover); font-weight: 600; }
+/* New chat leads: full ink, the same row shape. */
+.workspace .sidebar .sb-row--new { color: var(--sb-strong); font-weight: 550; }
+.workspace .sidebar .sb-row--new svg { color: var(--sb-strong); }
+.workspace .sidebar .sb-row::before,
+.workspace .sidebar .sb-row::after { content: none; }
+/* Background image activity: a small dot after the label, coloured by state. */
+.workspace .sidebar .sb-row__dot {
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+.workspace .sidebar .sb-row__dot[data-state="done"] { background: var(--color-positive); }
+.workspace .sidebar .sb-row__dot[data-state="failed"] { background: var(--color-danger); }
+/* A touch screen of any width gets 44px icon controls; a mouse on a desktop keeps the compact 32–36px. */
+@media (pointer: coarse) {
+  .workspace .sidebar :is(.sb-icon, .account__settings-btn, .conversation-item__actions, .sb-section__action, .library__fold) { min-width: 44px; min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace .sidebar .sb-row__dot[data-state="generating"] { animation: sb-pulse 1.4s ease-in-out infinite; }
+}
+@keyframes sb-pulse { 50% { opacity: 0.35; } }
+
+/* Focus: one visible ring everywhere in the column. */
+.workspace .sidebar :is(.sb-row, .sb-icon, .sidebar__brand, .account, .conversation-item__open, .conversation-item__actions,
+  .library-group__toggle, .library__fold, .sb-section__action):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+/* --- Sections: Projects and history ---------------------------------------- */
+
+.workspace .sidebar .library,
+.workspace .sidebar .conversation-history {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+  margin: 14px 0 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: inherit;
+}
+.workspace .sidebar .library > .conversation-history__list { display: flex; flex-direction: column; gap: 10px; padding: 0; overflow: hidden; }
+.workspace .sidebar .sb-history > .conversation-history__list { display: grid; align-content: start; gap: 1px; flex: 1 1 0%; min-height: 0; padding: 0 0 12px; overflow-y: auto; overscroll-behavior: contain; }
+.workspace .sidebar .sb-section__head,
+.workspace .sidebar .library__head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+  margin: 0;
+  padding: 0 4px 0 var(--sb-pad);
+  color: var(--sb-label);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+.workspace .sidebar .sb-section__title { flex: 1 1 auto; min-width: 0; margin: 0; color: inherit; font: inherit; }
+.workspace .sidebar .sb-section__status { color: var(--color-faint); font-size: 11.5px; font-weight: 400; }
+.workspace .sidebar .sb-section__action,
+.workspace .sidebar .library__fold {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sb-label);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out);
+}
+.workspace .sidebar .library__head:hover :is(.sb-section__action, .library__fold),
+.workspace .sidebar .library__head:focus-within :is(.sb-section__action, .library__fold),
+.workspace .sidebar .library__fold[aria-expanded="false"] { opacity: 1; }
+.workspace .sidebar :is(.sb-section__action, .library__fold):hover { background: var(--sb-hover); color: var(--sb-strong); }
+@media (hover: none) {
+  .workspace .sidebar :is(.sb-section__action, .library__fold) { opacity: 1; }
+}
+/* The library's own count pills and filter are gone; keep any leftovers out of the layout. */
+.workspace .sidebar :is(.library__count, .library__filter, .library__hint, .library__new, .library-group__type-badge, .library-group__count) { display: none; }
+
+.workspace .sidebar .library .library__section[data-section="projects"] { flex: 0 1 auto; max-height: 40%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.workspace .sidebar .library .library__section[data-section="recent"] { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; overflow: hidden; }
+.workspace .sidebar .library .library__section[data-section="recent"] > .library__head { flex: none; padding-bottom: 0; }
+.workspace .sidebar .library .library__rows { display: grid; gap: 1px; align-content: start; flex: 1 1 0%; min-height: 0; padding: 0 0 12px; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 8px; scrollbar-width: thin; }
+.workspace .sidebar .library__fold-body { display: grid; gap: 1px; }
+.workspace .sidebar :is(.conversation-history__list, .library__rows, .library__section)::-webkit-scrollbar { width: 6px; }
+.workspace .sidebar :is(.conversation-history__list, .library__rows, .library__section)::-webkit-scrollbar-thumb { border-radius: 6px; background: color-mix(in srgb, var(--color-ink) 16%, transparent); }
+
+/* Day groups: a quiet label above each run, with air before the next. */
+.workspace .sidebar .library__when-group { display: grid; gap: 1px; }
+.workspace .sidebar .library__when-group + .library__when-group { margin-top: 8px; }
+.workspace .sidebar .library__when {
+  margin: 0;
+  padding: 6px var(--sb-pad) 3px;
+  color: var(--color-faint);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+/* A project and a conversation share one row shape. */
+.workspace .sidebar .library-group__row,
+.workspace .sidebar .conversation-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--sb-item);
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--sb-radius);
+  background: transparent;
+  transition: background-color var(--dur-micro) var(--ease-out);
+}
+.workspace .sidebar .conversation-item::before,
+.workspace .sidebar .library-group__row::before { content: none; }
+.workspace .sidebar .library-group__row:hover,
+.workspace .sidebar .conversation-item:hover:not([data-active]) { background: var(--sb-hover); }
+.workspace .sidebar .conversation-item[data-active] { background: var(--sb-active); }
+.workspace .sidebar .library-group__toggle,
+.workspace .sidebar .conversation-item__open {
+  display: flex;
+  align-items: center;
+  gap: var(--sb-gap);
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--sb-item);
+  height: var(--sb-item);
+  padding: 0 4px 0 var(--sb-pad);
+  border: 0;
+  border-radius: var(--sb-radius);
+  background: transparent;
+  color: var(--sb-text);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.workspace .sidebar .conversation-item__open > span,
+.workspace .sidebar .conversation-item[data-active] .conversation-item__open > span {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  font-size: 13.5px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace .sidebar .conversation-item:hover .conversation-item__open,
+.workspace .sidebar .conversation-item[data-active] .conversation-item__open { color: var(--sb-strong); }
+.workspace .sidebar .conversation-item__open small { display: none; }
+.workspace .sidebar .conversation-item__actions {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: 0 2px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sb-label);
+  opacity: 0;
+}
+.workspace .sidebar .conversation-item__actions::before { content: none; }
+.workspace .sidebar .conversation-item__actions:hover,
+.workspace .sidebar .conversation-item__actions[aria-expanded="true"] { background: var(--sb-press); color: var(--sb-strong); }
+.workspace .sidebar :is(.conversation-item, .library-group__row):is(:hover, :focus-within) .conversation-item__actions,
+.workspace .sidebar .conversation-item[data-active] .conversation-item__actions,
+.workspace .sidebar .conversation-item__actions[aria-expanded="true"] { opacity: 1; }
+@media (hover: none) {
+  .workspace .sidebar .conversation-item__actions { opacity: 1; }
+}
+
+/* Projects: the type icon, which turns into the disclosure caret under the pointer. */
+.workspace .sidebar .library-group__toggle { position: relative; }
+.workspace .sidebar .library-group__icon,
+.workspace .sidebar .library-group[data-kind="project"] > .library-group__row .library-group__icon { flex: none; width: 16px; height: 16px; color: var(--sb-icon); transition: opacity var(--dur-micro) var(--ease-out); }
+.workspace .sidebar .library-group__caret {
+  position: absolute;
+  left: var(--sb-pad);
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0;
+  clip: auto;
+  overflow: visible;
+  color: var(--sb-strong);
+  opacity: 0;
+  transition: opacity var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out);
+}
+.workspace .sidebar .library-group__toggle:is(:hover, :focus-visible) .library-group__caret { opacity: 1; }
+.workspace .sidebar .library-group__toggle:is(:hover, :focus-visible) .library-group__icon { opacity: 0; }
+.workspace .sidebar .library-group[data-open] > .library-group__row .library-group__caret { transform: rotate(90deg); }
+.workspace .sidebar .library-group__name { min-width: 0; overflow: hidden; color: inherit; font-size: 13.5px; font-weight: 450; text-overflow: ellipsis; white-space: nowrap; }
+.workspace .sidebar .library-group__children { display: grid; gap: 1px; margin: 1px 0 4px; padding-left: 18px; }
+.workspace .sidebar .library-group__note,
+.workspace .sidebar .library-group__empty,
+.workspace .sidebar .conversation-history__empty {
+  margin: 0;
+  padding: 4px var(--sb-pad);
+  color: var(--color-faint);
+  font-size: 12.5px;
+  font-style: normal;
+  line-height: 1.4;
+}
+.workspace .sidebar .library-group__note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace .sidebar .conversation-history__error { padding: 4px var(--sb-pad); color: var(--color-danger); font-size: 12.5px; }
+
+/* --- Account ----------------------------------------------------------------- */
+
+.workspace .sidebar .sb-foot { flex: none; display: block; margin: 6px 0 0; padding: 6px 0 0; border-top: 1px solid color-mix(in srgb, var(--color-rule) 60%, transparent); }
+.workspace .sidebar .account-row { display: flex; align-items: center; gap: 2px; }
+.workspace .sidebar .account-row > .ui-menu { flex: 1 1 auto; min-width: 0; }
+.workspace .sidebar .account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--sb-radius);
+  background: transparent;
+  color: var(--sb-strong);
+  text-align: left;
+  cursor: pointer;
+}
+.workspace .sidebar .account:hover,
+.workspace .sidebar .account[aria-expanded="true"] { background: var(--sb-hover); }
+.workspace .sidebar .account .avatar,
+.workspace .sidebar .account > :first-child { flex: none; }
+.workspace .sidebar .account__copy { display: grid; gap: 2px; min-width: 0; }
+.workspace .sidebar .account__copy strong { overflow: hidden; color: var(--sb-strong); font-size: 13.5px; font-weight: 550; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.workspace .sidebar .account__copy small { overflow: hidden; color: var(--sb-label); font-size: 12px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.workspace .sidebar .account__settings-btn { width: 36px; height: 36px; }
+
+/* --- The collapsed rail ------------------------------------------------------- */
+
+@media (min-width: 761px) {
+  .workspace[data-collapsed="true"] .sidebar { padding: 10px 12px 8px; }
+  .workspace[data-collapsed="true"] .sidebar .sb-head { flex-direction: column; gap: 8px; margin-bottom: 10px; padding: 0; }
+  .workspace[data-collapsed="true"] .sidebar .sidebar__brand { justify-content: center; width: 100%; }
+  .workspace[data-collapsed="true"] .sidebar .sidebar__brand > span { display: none; }
+  .workspace[data-collapsed="true"] .sidebar .sb-head__actions { justify-content: center; }
+  .workspace[data-collapsed="true"] .sidebar .sb-row { justify-content: center; width: 40px; height: 36px; margin: 0 auto; padding: 0; }
+  .workspace[data-collapsed="true"] .sidebar .sb-row__dot { position: absolute; top: 7px; right: 7px; margin: 0; }
+  .workspace[data-collapsed="true"] .sidebar .sb-fill { flex: 1 1 auto; }
+  .workspace[data-collapsed="true"] .sidebar .sb-foot { border-top: 0; }
+  .workspace[data-collapsed="true"] .sidebar .account { justify-content: center; width: 40px; min-height: 40px; margin: 0 auto; padding: 0; }
+}
+
+/* --- Phone drawer ------------------------------------------------------------ */
+
+@media (max-width: 760px) {
+  .workspace .sidebar {
+    --sb-row: 44px;
+    --sb-item: 44px;
+    --sb-pad: 12px;
+    width: min(86vw, 320px);
+    padding: calc(10px + env(safe-area-inset-top)) 10px calc(8px + env(safe-area-inset-bottom));
+    border-right: 0;
+    font-size: 15px;
+  }
+  .workspace .sidebar .sb-row,
+  .workspace .sidebar :is(.conversation-item__open, .library-group__toggle),
+  .workspace .sidebar .conversation-item__open > span,
+  .workspace .sidebar .library-group__name { font-size: 15px; }
+  .workspace .sidebar .sb-icon,
+  .workspace .sidebar .conversation-item__actions,
+  .workspace .sidebar :is(.sb-section__action, .library__fold) { width: 44px; height: 44px; min-height: 44px; }
+  .workspace .sidebar .sb-section__head,
+  .workspace .sidebar .library__head { min-height: 44px; font-size: 13px; }
+  .workspace .sidebar .sb-head { margin-bottom: 6px; }
+  /* The drawer closes by swipe, by the dimmed page (a labelled button) or by Back; collapsing is a desktop idea. */
+  .workspace .sidebar .sidebar__toggle { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace .sidebar :is(.sb-row, .sb-icon, .library-group__caret, .library-group__icon, .conversation-item__actions) { transition: none; }
+}

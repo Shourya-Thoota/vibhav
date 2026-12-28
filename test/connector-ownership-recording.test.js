@@ -182,3 +182,28 @@ test("one account has at most one owner, even if two rows somehow named it", asy
     client.query(`INSERT INTO connector_account_owners (alias, user_id, toolkit, app, account_id) VALUES ('vgc_x2', $1, 'gmail', 'gmail', 'gmail_shared-id')`, [b]),
   );
 });
+
+test("callback is bound to the signed-in person, latest attempt and exact account, consumed just once", async () => {
+  const a = await person(), b = await person();
+  const first = await addedFor(a);
+  const next = await addedFor(a);
+  finishSignIn(first.accountId);
+  finishSignIn(next.accountId);
+  assert.equal((await checkConnectorStatus(b, "gmail", next.flow.attemptId)).status, "invalid_state");
+  assert.equal((await checkConnectorStatus(a, "gmail", first.flow.attemptId)).status, "invalid_state");
+  assert.equal((await checkConnectorStatus(a, "gmail", next.flow.attemptId)).accountId, next.accountId);
+  assert.equal((await checkConnectorStatus(a, "gmail", next.flow.attemptId)).status, "invalid_state");
+  await disconnectUserConnector(a, "gmail");
+  assert.equal((await checkConnectorStatus(a, "gmail")).status, "disconnected");
+});
+
+test("operator grant cannot override another person's recorded ownership", async () => {
+  const a = await person(), b = await person();
+  const {accountId} = await addedFor(a);
+  finishSignIn(accountId);
+  process.env.COMPOSIO_CONSUMER_ACCOUNT_GRANTS = JSON.stringify({[b]: [accountId]});
+  try {
+    await assert.rejects(execute(b, accountId), {code: "account_not_authorized"});
+    assert.notEqual((await checkConnectorStatus(b, "gmail")).status, "connected");
+  } finally { process.env.COMPOSIO_CONSUMER_ACCOUNT_GRANTS = "{}"; }
+});

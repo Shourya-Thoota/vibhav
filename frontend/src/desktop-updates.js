@@ -14,9 +14,9 @@ export function desktopUpdater(scope = globalThis) {
 export function updateStatusLabel(state) {
   switch (state?.status) {
     case "checking": return "Checking for updates...";
-    case "available": return state.version ? `Downloading VibhavGPT ${state.version}...` : "Downloading the update...";
+    case "available": return state.version ? `Downloading VibhavOS ${state.version}...` : "Downloading the update...";
     case "downloading": return `Downloading update (${Math.max(0, Math.min(100, Math.floor(Number(state.percent) || 0)))}%)...`;
-    case "downloaded": return state.version ? `VibhavGPT ${state.version} is ready to install.` : "Update downloaded.";
+    case "downloaded": return state.version ? `VibhavOS ${state.version} is ready to install.` : "Update downloaded.";
     case "not-available": return "You're up to date.";
     case "error": return "Couldn't check for updates. Try again later.";
     default: return "";

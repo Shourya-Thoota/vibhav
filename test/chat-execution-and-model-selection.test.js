@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { verifyRoutesBeforeEachTest } from "./route-verification.js";
 
 process.env.DATABASE_URL ||= "postgresql://unused:unused@127.0.0.1:9/unused";
 process.env.BETTER_AUTH_SECRET ||= "test-only-auth-secret-not-used-for-anything-real";
@@ -38,7 +39,7 @@ config.providerKeys.primaryFree = "fixture-primary-key";
 config.providerKeys.paid = "fixture-paid-key";
 config.providerKeys.direct = "fixture-direct-key";
 config.providerBaseUrls.primaryFree = "https://primary.test/v1";
-config.providerBaseUrls.paid = "https://paid.test/v1";
+config.providerBaseUrls.paid = "https://openrouter.ai/api/v1";
 config.providerBaseUrls.direct = "https://direct.test/v1";
 config.chatModels.lumen = "fixture-lumen";
 config.chatModels.nova = "fixture-nova";
@@ -103,6 +104,9 @@ async function startTestServer(t) {
 
   return `http://127.0.0.1:${server.address().port}`;
 }
+
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
 
 test("1. Model Normalization Contract: canonical keys, casing, and aliases", () => {
   // Core native models
@@ -265,7 +269,8 @@ test("3. Stale Database Values: Corrupt or retired values in DB do not block pre
   assert.equal((await client.query("SELECT preferred_model FROM user_profiles WHERE user_id = $1", [userId])).rows[0].preferred_model, "nova");
 });
 
-test("4. Real Chat Execution: Streaming responses across Vulcan and Lumen (Nova and Nebula are retired) with tier switching", async (t) => {
+// Tier switching goes up only: Lumen -> Vulcan is allowed, and a conversation that has used Vulcan never moves back down (Task 6b).
+test("4. Real Chat Execution: Streaming responses across Lumen and Vulcan (Nova and Nebula are retired) with tier switching", async (t) => {
   const base = await startTestServer(t);
   const userId = "test-user-chat-exec";
   currentSessionUser = { id: userId, email: "chatter@test.local" };
@@ -279,21 +284,21 @@ test("4. Real Chat Execution: Streaming responses across Vulcan and Lumen (Nova 
 
   let conversationId = null;
 
-  // Turn 1: Nova chat streaming
+  // Turn 1: Lumen chat streaming
   const res1 = await fetch(`${base}/api/chat/stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message: "Hello Vulcan!", model: "vesper" }),
+    body: JSON.stringify({ message: "Hello Lumen!", model: "lumen" }),
   });
   assert.equal(res1.status, 200);
   const events1 = parseSSEEvents(await res1.text());
   const errorEvents1 = events1.filter((e) => e.event === "error");
-  assert.deepEqual(errorEvents1, [], "No error events during Nova stream");
+  assert.deepEqual(errorEvents1, [], "No error events during the Lumen stream");
 
   const complete1 = events1.find((e) => e.event === "complete")?.data;
-  assert.ok(complete1, "Nova stream emitted complete event");
+  assert.ok(complete1, "the Lumen stream emitted a complete event");
   assert.equal(complete1.reply, "Hello from VibhavGPT inference!");
-  assert.equal(complete1.model, "VibhavGPT Vulcan");
+  assert.equal(complete1.model, "VibhavOS Lumen");
   conversationId = complete1.conversationId;
   assert.ok(conversationId, "Conversation ID returned");
 
@@ -308,20 +313,20 @@ test("4. Real Chat Execution: Streaming responses across Vulcan and Lumen (Nova 
   assert.deepEqual(events2.filter((e) => e.event === "error"), []);
   const complete2 = events2.find((e) => e.event === "complete")?.data;
   assert.ok(complete2);
-  assert.equal(complete2.model, "VibhavGPT Lumen");
+  assert.equal(complete2.model, "VibhavOS Lumen");
 
-  // Turn 3: Follow-up tier-switch to Nebula (with reasoning effort)
+  // Turn 3: Follow-up tier-switch up to Vulcan
   const res3 = await fetch(`${base}/api/chat/stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ conversationId, message: "Think deep on this, Nebula.", model: "lumen", thinkingEffort: "high" }),
+    body: JSON.stringify({ conversationId, message: "Hello Vulcan!", model: "vesper" }),
   });
   assert.equal(res3.status, 200);
   const events3 = parseSSEEvents(await res3.text());
   assert.deepEqual(events3.filter((e) => e.event === "error"), []);
   const complete3 = events3.find((e) => e.event === "complete")?.data;
   assert.ok(complete3);
-  assert.equal(complete3.model, "VibhavGPT Lumen");
+  assert.equal(complete3.model, "VibhavOS Vulcan");
 
   // Turn 4: Follow-up tier-switch to Vulcan (Flagship reasoning)
   const res4 = await fetch(`${base}/api/chat/stream`, {
@@ -334,7 +339,16 @@ test("4. Real Chat Execution: Streaming responses across Vulcan and Lumen (Nova 
   assert.deepEqual(events4.filter((e) => e.event === "error"), []);
   const complete4 = events4.find((e) => e.event === "complete")?.data;
   assert.ok(complete4);
-  assert.equal(complete4.model, "VibhavGPT Vulcan");
+  assert.equal(complete4.model, "VibhavOS Vulcan");
+
+  // Turn 5: back down to Lumen is refused before any inference, and nothing is saved.
+  const res5 = await fetch(`${base}/api/chat/stream`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ conversationId, message: "Back to Lumen.", model: "lumen" }),
+  });
+  const refused = parseSSEEvents(await res5.text()).find((e) => e.event === "error")?.data;
+  assert.deepEqual([refused?.status, refused?.code], [403, "vesper_history_locked"]);
 
   // Verify conversation persistence
   const resConv = await fetch(`${base}/api/chat/conversations/${conversationId}`);

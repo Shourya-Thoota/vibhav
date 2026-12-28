@@ -90,8 +90,8 @@ export default function WorkspaceNotice({
       : kind === "monthly-reset" ? ` Your monthly allowance resets ${stamp}.`
         : kind === "next-allocation" ? ` Your next allocation arrives ${stamp}.`
           : ` They reset ${stamp}.`;
-    // Image & document credits are a separate balance, and say so here, so nobody buys them to keep chatting.
-    explanation = `${message}${access.requestTooLarge && stamp ? ` More credits are available ${stamp}.` : access.requestTooLarge ? "" : timing} Image & document credits don't pay for Chat or Study.`;
+    // Usage credits are a separate balance, and say so here, so nobody buys them to keep chatting.
+    explanation = `${message}${access.requestTooLarge && stamp ? ` More credits are available ${stamp}.` : access.requestTooLarge ? "" : timing} Usage credits don't pay for Chat or Study.`;
     primaryAction = "usage";
     primaryLabel = "View AI credits";
   } else if (reason === "quota") {
@@ -135,13 +135,13 @@ export default function WorkspaceNotice({
   } else if (reason === "credits") {
     tone = "warning";
     Icon = Sparkles;
-    title = "More image & document credits needed";
+    title = "More usage credits needed";
     const renews = resetAt && !Number.isNaN(new Date(resetAt).getTime())
       ? ` Renews ${new Date(resetAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`
       : "";
-    explanation = `${message || `You need more image & document credits to continue using ${featureLower}.`}${renews}`;
+    explanation = `${message || `You need more usage credits to continue using ${featureLower}.`}${renews}`;
     primaryAction = "credits";
-    primaryLabel = "View image & document credits";
+    primaryLabel = "View usage credits";
   } else if (reason === "storage") {
     tone = "warning";
     Icon = AlertCircle;

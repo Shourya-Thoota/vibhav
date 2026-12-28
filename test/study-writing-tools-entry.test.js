@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// Writing Tools (the AI Detector and Humanizer) open in place on the Study home screen, from a chip under the composer or from the
+// Writing Tools (the AI Detector) open in place on the Study home screen, from a chip under the composer or from the
 // composer's + menu. They need no session, they are not a screen or a sidebar item of their own, and the browser's Back closes them.
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const app = read("frontend/src/App.jsx");
@@ -54,7 +54,7 @@ test("the tools render on their own, with no session or document, and a Close bu
   const render = await renderComponents();
   const html = render.tools({ onBack: () => {} });
   assert.match(html, /<button type="button" class="btn btn--secondary writing-tools__back" aria-label="Close Writing tools">.*?Close<\/button>/);
-  assert.match(html, /<header class="writing-tools__bar"><button [^>]*writing-tools__back[^>]*>.*?Close<\/button><div role="radiogroup" aria-label="Writing tool"/, "Close and the tool tabs share one bar");
+  assert.doesNotMatch(html, /role="radiogroup"/);
   assert.match(html, /<h2>AI Detector<\/h2>/, "a second-level heading: the page's own greeting is its first");
   assert.doesNotMatch(html, /<h1/, "the page has one h1");
   assert.match(html, /<iframe [^>]*title="AI Detector"/, "the tools load in their own frames, with no session needed");
@@ -76,10 +76,10 @@ test("the Study home screen has the tools as one row of chips, and Writing tools
 
 test("opening the tools adds one history entry, Back only closes the panel, and starting over or switching mode closes it too", () => {
   assert.match(app, /const writingToolsOpen = page === "chat" && productMode === "study" && studyView === "writing";/);
-  assert.match(app, /const openWritingTools = \(tab\) => \{\s*const first = studyViewRef\.current !== "writing";[\s\S]*?if \(activeConversationId\) newChat\(\);\s*setWritingToolsTab\(tab === "humanizer" \? "humanizer" : "detector"\);\s*setStudyView\("writing"\);\s*setSidebarOpen\(false\);\s*go\("chat"\);[\s\S]*?if \(first\) window\.history\.pushState\(\{ writingTools: true \}, ""/, "opens at once on the asked-for tool, from a fresh Study home, with one history entry");
+  assert.match(app, /const openWritingTools = \(\) => \{\s*const first = studyViewRef\.current !== "writing";[\s\S]*?if \(activeConversationId\) newChat\(\);\s*setStudyView\("writing"\);\s*setSidebarOpen\(false\);\s*go\("chat"\);[\s\S]*?if \(first\) window\.history\.pushState\(\{ writingTools: true \}, ""/, "opens at once on the asked-for tool, from a fresh Study home, with one history entry");
   assert.match(app, /const closeWritingTools = \(\) => \{\s*if \(window\.history\.state\?\.writingTools\) window\.history\.back\(\);\s*else setStudyView\("chat"\);\s*\};/, "closing goes back through history, so the entry does not pile up");
   assert.match(app, /if \(studyViewRef\.current === "writing" && !window\.history\.state\?\.writingTools\) \{ setStudyView\("chat"\); return; \}/, "Back closes the panel and rebuilds nothing, so a half-typed message stays");
-  assert.match(app, /toolsPanel=\{writingToolsOpen \? <div className="writing-tools-inline"><StudyWritingTools key=\{writingToolsTab\} api=\{api\} initialTab=\{writingToolsTab\} onBack=\{closeWritingTools\} \/><\/div> : null\}/, "the panel is handed to the Study home, not given a screen of its own");
+  assert.match(app, /toolsPanel=\{writingToolsOpen \? <div className="writing-tools-inline"><StudyWritingTools onBack=\{closeWritingTools\} \/><\/div> : null\}/, "the panel is handed to the Study home, not given a screen of its own");
   assert.doesNotMatch(app, /writing-tools-scroll/, "no separate screen");
   assert.match(app, /const newChat = \(\) => \{\s*draftRef\.current = "";\s*setStudyView\("chat"\);/, "New study session leaves the tools (and clears the carried draft first)");
   assert.match(app, /const openConversation = \(conversationId, mode = productMode\) => \{\s*draftRef\.current = "";\s*setStudyView\("chat"\);/, "opening a session leaves the tools (and clears the carried draft first)");
@@ -87,15 +87,20 @@ test("opening the tools adds one history entry, Back only closes the panel, and 
   assert.doesNotMatch(read("frontend/src/components/StudyWorkspace.jsx"), /StudyWritingTools/, "the unused StudyWorkspace no longer pretends to host them");
 });
 
-test("the composer's + menu has AI Detector and AI Humanizer in Study, each opening its own tab, and Response mode is a flat group elsewhere", () => {
-  assert.match(app, /\{onOpenWritingTools && <>\s*<MenuSeparator \/>\s*<MenuGroup label="Writing tools">\s*<MenuItem icon=\{<ScanSearch size=\{16\} \/>\} description="Check text for AI writing patterns" onSelect=\{\(\) => onOpenWritingTools\("detector"\)\}>AI Detector<\/MenuItem>/);
-  assert.match(app, /<MenuItem icon=\{<Wand2 size=\{16\} \/>\} description="Rewrite robotic text into natural human prose" onSelect=\{\(\) => onOpenWritingTools\("humanizer"\)\}>AI Humanizer<\/MenuItem>/);
+test("the composer's + menu has only AI Detector in Study, one step in, each opening its own tab, and Response style one step in elsewhere", () => {
+  const menu = app.slice(app.indexOf("const addMenuStep"), app.indexOf("const addSheetButton"));
+  assert.match(menu, /\{onOpenWritingTools && addMenuStep\("tools", <PenLine size=\{16\} \/>, "Writing tools", null\)\}/);
+  assert.match(menu, /\{addView === "tools" && onOpenWritingTools && <>\s*\{addMenuBack\("Writing tools"\)\}\s*<MenuSeparator \/>\s*<MenuItem icon=\{<ScanSearch size=\{16\} \/>\} description="Check text for AI writing patterns" onSelect=\{\(\) => onOpenWritingTools\("detector"\)\}>AI Detector<\/MenuItem>/);
   assert.match(app, /onClick=\{\(\) => \{ closeSheet\(\); onOpenWritingTools\("detector"\); \}\}>[\s\S]*?AI Detector<small>Check text for AI writing patterns<\/small>/, "the phone sheet too");
-  assert.match(app, /onClick=\{\(\) => \{ closeSheet\(\); onOpenWritingTools\("humanizer"\); \}\}>[\s\S]*?AI Humanizer<small>Rewrite robotic text into natural human prose<\/small>/);
-  assert.match(app, /<MenuItem icon=\{<FileText size=\{16\} \/>\} description="PDF, Word, text, CSV or JSON"[^\n]*Files<\/MenuItem>\n\s*\{onOpenWritingTools && <>/, "Photos and Files stay first");
-  assert.match(app, /<MenuGroup label="Response mode">[\s\S]*?Concise<\/MenuItem>[\s\S]*?Detailed<\/MenuItem>[\s\S]*?Learning<\/MenuItem>\s*<\/MenuGroup>\s*<MenuSeparator \/>\s*<MenuItem [^\n]*onSelect=\{onOpenSettings\}>Custom<\/MenuItem>/, "Response mode is a flat group in the same menu (no second panel opened by hovering), with Custom, which opens Settings, set apart by a divider as before");
-  assert.doesNotMatch(app.slice(app.indexOf("const addMenu"), app.indexOf("const addSheetButton")), /<MenuSub\b/, "the + menu has no nested menu");
-  assert.doesNotMatch(app, /<MenuLabel>(Add to message|Writing tools|Response mode)<\/MenuLabel>/, "groups are told apart by dividers, not headings");
+  assert.ok(menu.indexOf(">Files</MenuItem>") < menu.indexOf('addMenuStep("tools"'), "Photos and Files stay first");
+  assert.match(app, /const responseStyleSupported = mode !== "study" && preferencesLoaded;/, "Study answers in its own style, so it never offers one");
+  assert.match(menu, /\{responseStyleSupported && addMenuStep\("style", <AlignLeft size=\{16\} \/>, "Response style", responseModeLabel\)\}/);
+  assert.match(menu, /\{addView === "style" && responseStyleSupported && <>/);
+  assert.match(app, /\{responseStyleSupported && \(\s*<button type="button" className="add-sheet__row" data-sheet-step="style"/, "the phone row too");
+  assert.match(app, /<BottomSheet open=\{narrow && sheet === "style" && responseStyleSupported\}/);
+  assert.match(menu, /<MenuGroup label="Response style">[\s\S]*?RESPONSE_MODES\.map[\s\S]*?<\/MenuGroup>\s*<MenuSeparator \/>\s*<MenuItem [^\n]*onSelect=\{onOpenSettings\}>Custom<\/MenuItem>/);
+  assert.doesNotMatch(menu, /<MenuSub\b/, "the + menu has no nested floating menu: each set opens in the same panel");
+  assert.doesNotMatch(app, /<MenuLabel>(Add to message|Writing tools|Response style)<\/MenuLabel>/, "groups are told apart by dividers, not headings");
 });
 
 test("a submenu is a real menu: a chevron row with aria-haspopup, ArrowRight to open, ArrowLeft or Escape to close just it", () => {
@@ -105,11 +110,9 @@ test("a submenu is a real menu: a chevron row with aria-haspopup, ArrowRight to 
   assert.match(ui, /\.filter\(\(item\) => !item\.closest\("\.ui-menu__submenu"\)\)/, "the outer menu's arrow keys do not wander into an open submenu");
 });
 
-test("the tools open on whichever tab was chosen, with the other still mounted", async () => {
+test("obsolete shortcuts only open the detector", async () => {
   const render = await renderComponents();
-  const tabs = (html) => [...html.matchAll(/class="writing-tools-widget-wrapper" style="display:(block|none)" data-tab="(\w+)"/g)].map(([, display, tab]) => `${tab}:${display}`);
-  assert.deepEqual(tabs(render.tools({ initialTab: "humanizer" })), ["detector:none", "humanizer:block"]);
-  assert.deepEqual(tabs(render.tools({ initialTab: "detector" })), ["detector:block", "humanizer:none"]);
-  assert.deepEqual(tabs(render.tools({})), ["detector:block", "humanizer:none"], "the Detector by default");
-  assert.match(render.tools({ initialTab: "humanizer" }), /data-value="humanizer" aria-checked="true"/, "its tab is the selected one");
+  const html = render.tools({initialTab:"humanizer"});
+  assert.doesNotMatch(app + html, /AI Humanizer|1e5f37671c4f49c696409a6a12345c5f/);
+  assert.match(html, /Results are estimates/);
 });

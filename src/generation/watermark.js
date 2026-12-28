@@ -9,7 +9,7 @@
 // src/library/delivery.js, which marks it here when the policy says so. The stored original is never changed, so the choice and the plan
 // apply to every picture, old and new, wherever it is opened. A picture marked with the earlier blue mark is not marked twice.
 //
-// The mark: a monochrome black-and-white VibhavGPT logo and name on a transparent background (assets/vibhavgpt-watermark.png, built by
+// The mark: a monochrome black-and-white VibhavOS logo and name on a transparent background (assets/vibhavgpt-watermark.png, built by
 // scripts/build-watermark-asset.mjs), scaled to the picture, in the bottom-right corner with padding, in the picture's own format.
 import { readFileSync } from "node:fs";
 import sharp from "sharp";

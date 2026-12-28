@@ -204,3 +204,136 @@ test("scheduled-event handling is model-agnostic for all branded tiers", () => {
     assert.match(reply, /September 10, 2026 at 8:20 PM ET/i, model);
   }
 });
+
+test("elections are not sports and a winner must appear in retrieved evidence",()=>{
+  assert.equal(buildConversationSearchPlan("Who won the election today?").sports,false);
+  assert.equal(requiresFreshWebSearch("Who won the election today?"),true);
+  assert.equal(verifySportsReply("Napoli won.",{results:[{content:"Inter 2-1 Roma"}]}).ok,false);
+});
+
+test("a same-day schedule never proves a match has not started",()=>{
+  const now=new Date("2026-12-13T18:40:00Z");
+  const scheduledSources=[{evidence:{status:"scheduled",eventDate:"2026-12-13",excerpts:["Kickoff at 11:30 AM"]}}];
+  const reply=scheduledSportsFallback({scheduledSources},"who won in serie a today",now);
+  assert.match(reply,/couldn’t verify/);
+  assert.doesNotMatch(reply,/hasn't happened|11:30/);
+  assert.equal(scheduledSportsFallback({results:[{}],scheduledSources},"who won",now),safeSportsFallback());
+});
+
+test("independent scorelines require the correct source for each game",()=>{
+  const results=[{content:"Inter 3-3 Torino"},{content:"Roma 2-1 Milan"}];
+  assert.ok(verifySportsReply("Inter 3-3 Torino [1]. Roma 2-1 Milan [2].",{results}).ok);
+  assert.equal(verifySportsReply("Inter 3-3 Torino [2]. Roma 2-1 Milan [1].",{results}).ok,false);
+  assert.equal(verifySportsReply("Inter 3-3 Torino [1]. Roma 1-2 Milan [2].",{results}).ok,false);
+});
+
+test("an answer cannot deny a verified final or assemble a score from dates or separate games",()=>{
+  const results=[{content:"2026-12-13 Inter 3-3 Torino. Roma 2-1 Milan.",evidence:{status:"final"}}];
+  assert.equal(verifySportsReply("That event hasn't happened yet.",{results}).ok,false);
+  assert.equal(verifySportsReply("Inter 12-13 Torino",{results}).ok,false);
+  assert.equal(verifySportsReply("Inter 3-1 Torino",{results}).ok,false);
+  assert.equal(verifySportsReply("On 2026-12-13 Inter 3-3 Torino",{results}).ok,true);
+});
+
+
+test("short contextual follow-ups preserve current search intent", async () => {
+  const { buildConversationSearchPlan } = await import("../src/chat/web-search.js");
+  const sports = buildConversationSearchPlan("What about Inter?", [{role:"user",content:"Who won in Serie A today?"}]);
+  assert.equal(sports.continuationNeedsSearch, true);
+  assert.equal(sports.sports, true);
+  assert.match(sports.query, /Inter/);
+  const news = buildConversationSearchPlan("What about France?", [{role:"user",content:"What are the latest election results today?"}]);
+  assert.equal(news.continuationNeedsSearch, true);
+  assert.match(news.query, /France/);
+});
+
+test("date-only follow-ups keep the public topic within the six-turn date window", () => {
+  const user = (content) => ({ role: "user", content });
+  const question = user("What major discoveries has NASA announced in the past seven days?");
+  const step = user("What about the week before that?");
+  const next = "And the week before that?";
+  const plan = buildConversationSearchPlan(next, [question, { role: "assistant", content: "Other text" }, step]);
+  assert.equal(plan.continuationNeedsSearch, true);
+  assert.match(plan.query, /NASA/);
+  assert.doesNotMatch(plan.query, /Other text/);
+  assert.match(buildConversationSearchPlan("A week earlier?", [question, step]).query, /NASA/);
+  for (const history of [
+    [],
+    [question, ...Array(6).fill(step)],
+    [question, user("What did ESA announce this month?"), step],
+    [question, user("Tell me about jazz"), step],
+    [user("Summarize my private NASA inbox this week"), step],
+    [user("Don't search for NASA news this week"), step],
+  ]) assert.doesNotMatch(buildConversationSearchPlan(next, history).query, /NASA/i);
+});
+
+// Production, 2026-12-15: "What major discoveries has NASA announced in the past seven days?" and "What about the week before that?".
+test("a named period becomes dates from the server's day, and a follow-up steps back from the period already asked about", async () => {
+  const { conversationWindow, windowIn, withoutPeriodWords, isDirectoryPage, datedWithin } = await import("../src/search/date-window.js");
+  const today = "2026-12-15";
+  const asked = "What major discoveries has NASA announced in the past seven days?";
+  assert.deepEqual(conversationWindow(asked, [], today), { from: "2026-12-09", to: "2026-12-15" });
+  const history = [{ role: "user", content: asked, createdAt: "2026-12-15T11:30:00Z" }, { role: "assistant", content: "Answer." }];
+  assert.deepEqual(conversationWindow("What about the week before that?", history, today), { from: "2026-12-02", to: "2026-12-08" });
+  // Asked again the next day, the follow-up still steps back from the period the question named on the day it was asked.
+  assert.deepEqual(conversationWindow("What about the week before that?", history, "2026-12-16"), { from: "2026-12-02", to: "2026-12-08" });
+  const twice = [...history, { role: "user", content: "What about the week before that?" }, { role: "assistant", content: "Answer." }];
+  assert.deepEqual(conversationWindow("And the week before that?", twice, today), { from: "2026-11-25", to: "2026-12-01" });
+  assert.deepEqual(conversationWindow("Any news over the last 2 weeks?", [], today), { from: "2026-12-02", to: "2026-12-15" });
+  assert.deepEqual(conversationWindow("What happened yesterday?", [], today), { from: "2026-12-14", to: "2026-12-14" });
+  assert.deepEqual(conversationWindow("What has launched this month?", [], today), { from: "2026-12-01", to: "2026-12-15" });
+  for (const text of ["Summarize the events of the last three months of World War II", "What's the score today?", "Explain photosynthesis"]) {
+    assert.equal(conversationWindow(text, history, today), null, text);
+  }
+  // A question that changes the subject leaves nothing to step back from.
+  assert.equal(conversationWindow("the week before that?", [...history, { role: "user", content: "Tell me about jazz" }], today), null);
+  assert.equal(windowIn("the past seven days", "not-a-date"), null);
+  assert.equal(withoutPeriodWords(`${asked} What about the week before that?`), "What major discoveries has NASA announced?");
+  for (const url of ["https://www.nasa.gov/news/", "https://www.nasa.gov/news/recently-published/", "https://science.nasa.gov/blogs/", "https://www.space.com/news?page=2", "https://www.nasa.gov/"]) {
+    assert.equal(isDirectoryPage({ url, title: "Story" }), true, url);
+  }
+  assert.equal(isDirectoryPage({ url: "https://www.nasa.gov/news-release/nasa-webb-finds-water/", title: "NASA's Webb Finds Water" }), false);
+  assert.equal(isDirectoryPage({ url: "https://example.org/x/y", title: "News Releases | NASA" }), true);
+  const window = { from: "2026-12-09", to: "2026-12-15" };
+  assert.equal(datedWithin("2026-12-10", window), true);
+  assert.equal(datedWithin("2026-11-30", window), false);
+  assert.equal(datedWithin(null, window), false, "an undated page is not evidence for a period");
+});
+
+test("calendar periods use complete local weeks and months, rolling counts still include today", async () => {
+  const { conversationWindow } = await import("../src/search/date-window.js");
+  const range = text => conversationWindow(text, [], "2024-03-06");
+  assert.deepEqual(range("last week"), { from: "2024-02-26", to: "2024-03-03" });
+  assert.deepEqual(range("last month"), { from: "2024-02-01", to: "2024-02-29" });
+  assert.deepEqual(range("last 7 days"), { from: "2024-02-29", to: "2024-03-06" });
+  assert.equal(range("past 0 days"), null);
+  const history = [{ role: "user", content: "NASA news this month", createdAt: "2024-03-01T01:00:00Z" }];
+  const previous = zone => conversationWindow("The month before that?", history, "2024-03-06", zone);
+  assert.deepEqual(previous("America/New_York"), { from: "2024-01-01", to: "2024-01-31" });
+  assert.deepEqual(previous("Asia/Kolkata"), { from: "2024-02-01", to: "2024-02-29" });
+  assert.equal(conversationWindow("What happened the week before Apollo 11?", history, "2024-03-06"), null);
+});
+
+test("date changes retain the public topic without combining conflicting periods", () => {
+  const user = content => ({ role: "user", content });
+  const first = user("What major discoveries has NASA announced in the past seven days?");
+  const next = user("What about the last 2 weeks?");
+  const plan = buildConversationSearchPlan(next.content, [first]);
+  assert.equal(plan.continuationNeedsSearch, true);
+  assert.match(plan.query, /NASA/);
+  assert.doesNotMatch(plan.query, /seven days/i);
+  const step = user("The week before that?");
+  assert.match(buildConversationSearchPlan(step.content, [first, next]).query, /NASA/);
+  assert.match(buildConversationSearchPlan("Yesterday?", [first, next, step]).query, /NASA/);
+  assert.doesNotMatch(buildConversationSearchPlan("Yesterday?", [user("Don't search for NASA news today")]).query, /NASA/);
+});
+
+test("ordinary opt-outs stop automatic web lookup", async () => {
+  const { declinesWebSearch } = await import("../src/chat/web-search.js");
+  for (const clause of ["No searching", "Don't use Brave search", "without performing an online search", "Do not run a web search", "Skip internet searches"]) {
+    const text = "Latest space news. " + clause;
+    assert.equal(declinesWebSearch(text), true, clause);
+    assert.equal(requiresFreshWebSearch(text), false);
+  }
+  assert.equal(declinesWebSearch("Why are there no search results?"), false);
+});

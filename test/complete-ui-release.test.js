@@ -6,8 +6,8 @@ import { SETTINGS_SECTIONS, settingsPath, settingsRoute } from "../frontend/src/
 import { PUBLIC_PAGES } from "../frontend/src/public-pages.js";
 
 test("complete UI release: shared public navigation definition across all routes", () => {
-  // Public pages must include /home, /pricing, /apps, /guarantee, /terms, /privacy
-  const required = ["/home", "/pricing", "/apps", "/guarantee", "/terms", "/privacy"];
+  // Public pages must include the homepage (/, since 2026-11-22), /pricing, /apps, /guarantee, /terms, /privacy
+  const required = ["/", "/pricing", "/apps", "/guarantee", "/terms", "/privacy"];
   for (const route of required) {
     assert.ok(PUBLIC_PAGES[route], `PUBLIC_PAGES must define ${route}`);
     assert.ok(PUBLIC_PAGES[route].title, `${route} must have a title`);
@@ -37,15 +37,16 @@ test("complete UI release: public HTML pages have unified floating capsule navig
 });
 
 test("complete UI release: homepage scroll-driven showcase stage structure", () => {
+  // Since the homepage redesign (2026-11-20) the one scroll-driven stage is the model showcase under the hero; the features slideshow
+  // it replaced is gone.
   const homeHtml = fs.readFileSync(path.resolve("frontend/public/home/index.html"), "utf8");
-  assert.match(homeHtml, /class="showcase"/, "Showcase container present");
-  assert.match(homeHtml, /class="presenter"/, "Sticky presenter stage present");
-  assert.match(homeHtml, /data-i="0"/, "Slide 0 present");
-  assert.match(homeHtml, /slide__badge/, "Feature badge pills present");
-  assert.match(homeHtml, /scroll/, "Scroll-driven progress logic present");
+  assert.match(homeHtml, /<section class="orbits" id="models"/, "Showcase section present");
+  assert.match(homeHtml, /<div class="orbits__stage" data-home-effect="orbit-showcase" style="--orbit-track:[\d.]+"><!-- orbit-showcase --><\/div>/, "Pinned stage with its reserved scroll length");
+  assert.match(homeHtml, /html\.presenting:not\(\.save-data\) \.orbits__stage/, "Scroll length reserved before the stage loads");
+  assert.doesNotMatch(homeHtml, /class="presenter"|class="showcase"/, "the old features slideshow is gone");
 });
 
-test("complete UI release: mode tabs have distinct styling for Chat|Image (notch) and Chat|Study (off-white segmented control)", () => {
+test("complete UI release: mode tabs have distinct styling for Chat|Image (notch) and Chat|Study (off-white segmented control)", async () => {
   const mobileCss = fs.readFileSync(path.resolve("frontend/src/mobile.css"), "utf8");
   const chatRefCss = fs.readFileSync(path.resolve("frontend/src/chat-reference.css"), "utf8");
 
@@ -57,8 +58,10 @@ test("complete UI release: mode tabs have distinct styling for Chat|Image (notch
   assert.match(mobileCss, /\.mode-tabs--study::before\s*\{[^}]*translateX\(calc\(var\(--tab-index/s, "study selected thumb slides on --tab-index");
   assert.doesNotMatch(mobileCss, /\.mode-tabs--study::before\s*\{[^}]*display:\s*none/s, "study thumb is no longer suppressed");
   assert.match(mobileCss, /\.mode-tabs--study\s+\.mode-tabs__tab\[aria-selected="true"\]\s*\{[^}]*font-weight:\s*650/s, "active study tab keeps font-weight 650");
-  // Placement only: no stylesheet may turn the control back into bare text.
-  assert.doesNotMatch(chatRefCss, /\.start-below\s+\.mode-tabs[^{]*\{[^}]*background:\s*transparent/s, "chat-reference.css must not make the study control transparent");
+  // Placement only: no stylesheet may turn the control back into bare text. Checked on the container's own rule (2026-11-26): the tabs
+  // inside it are transparent by design, so the sliding thumb shows through, and a text pattern spanning rules mistook them for it.
+  const { declarations } = await import("./support/css-rules.js");
+  assert.notEqual(declarations(chatRefCss, ".workspace .start-below .mode-tabs--study").background, "transparent", "chat-reference.css must not make the study control transparent");
   assert.match(chatRefCss, /\.workspace\s+\.start-below__tabs\s*\{[^}]*justify-content:\s*center/s, "study control stays centred under the composer");
 
   // Chat | Image: restored notch design with sliding thumb container
@@ -115,9 +118,11 @@ test("complete UI release: Settings sidebar structure with Back button, Search a
   assert.match(settingsCss, /\.settings-search__results/, "settings.css defines .settings-search__results");
   assert.match(appJsx, /className="settings-search__input"/, "App.jsx renders search input");
 
-  // Mobile section picker
-  assert.match(settingsCss, /\.settings-mobile-picker/, "settings.css defines .settings-mobile-picker");
-  assert.match(appJsx, /className="settings-mobile-picker"/, "App.jsx renders mobile picker");
+  // On a phone the sections are the tab strip (the duplicate picker was removed with the floating panel, 2026-11-20), and the close
+  // button is an X named for what it does.
+  assert.doesNotMatch(appJsx, /className="settings-mobile-picker"/, "one navigation on a phone: the tab strip");
+  assert.match(settingsCss, /@media \(max-width: 760px\) \{[\s\S]*\.workspace\[data-page="settings"\] \.settings-dock__item \{ min-height: 44px;/, "the phone tab strip has 44px targets");
+  assert.match(appJsx, /className="settings-back-btn" type="button" onClick=\{onBack\} aria-label="Close settings"/, "the phone close button");
 
   // Row hairline separators
   assert.match(settingsCss, /\.settings-row\s*\+\s*\.settings-row\s*\{\s*border-top:/, "settings.css has thin row separators");
@@ -128,7 +133,7 @@ test("complete UI release: Pricing and Guarantee policy preservation", () => {
   const pricingCss = fs.readFileSync(path.resolve("frontend/src/pricing.css"), "utf8");
 
   // Guarantee is privacy commitments, not money-back
-  assert.match(guaranteeHtml, /VibhavGPT Guarantee/i, "Guarantee title present");
+  assert.match(guaranteeHtml, /VibhavOS Guarantee/i, "Guarantee title present");
   assert.doesNotMatch(guaranteeHtml, /money[- ]back/i, "Guarantee does not offer money-back");
 
   // Pricing background is transparent for unified gradient
@@ -141,8 +146,8 @@ test("complete UI release: Unified projects across Chat and Study with Learning 
   const migration = fs.readFileSync(path.resolve("drizzle/0042_flatten_folders_into_projects.sql"), "utf8");
 
   // User-facing terminology: Projects with Learning and Work choices
-  assert.match(library, /<span>Projects<\/span>/, "Projects heading present");
-  assert.match(library, /<span>New project<\/span>/, "New project button present");
+  assert.match(library, /<h2 className="sb-section__title">Projects<\/h2>/, "Projects heading present");
+  assert.match(library, /aria-label="New project"/, "New project button present");
   assert.match(library, /Learning project/, "Learning project option in create modal");
   assert.match(library, /Work project/, "Work project option in create modal");
   assert.match(library, /For studying, explanations, and practice/, "Learning project copy present");
@@ -176,7 +181,7 @@ test("complete UI release: Auth screen simplified, promises and standalone legal
 
   // Essential elements preserved
   assert.match(appJsx, /className="auth__switchline"/, "auth__switchline preserved");
-  assert.match(appJsx, /New to VibhavGPT\?/, "New to VibhavGPT switch preserved");
+  assert.match(appJsx, /New to VibhavOS\?/, "New to VibhavOS switch preserved");
   assert.match(appJsx, /className="auth__consent"/, "Signup consent wording preserved");
   assert.match(appJsx, /After you create your account, we\u2019ll ask your month and year of birth and for you to accept our/, "Terms/Privacy consent line preserved in signup (reworded for the eligibility screen, #145)");
 });
@@ -230,10 +235,10 @@ test("priority corrections: Shared geometric heading style and application-wide 
   const chatRefCss = fs.readFileSync(path.resolve("frontend/src/chat-reference.css"), "utf8");
   const settingsCss = fs.readFileSync(path.resolve("frontend/src/settings.css"), "utf8");
 
-  // 1. Heading typography tokens: Google Sans, 550 weight, -0.015em tracking
-  assert.match(vibhavCss, /--font-display:\s*"Google Sans"/, "vibhav.css sets --font-display to Google Sans");
-  assert.match(vibhavCss, /--display-weight:\s*550/, "vibhav.css sets --display-weight to 550");
-  assert.match(vibhavCss, /--display-tracking:\s*-0\.015em/, "vibhav.css sets --display-tracking to -0.015em");
+  // 1. Heading typography tokens, as on the homepage: Source Serif 4, 500 weight, -0.02em tracking
+  assert.match(vibhavCss, /--font-display:\s*"Source Serif 4"/, "vibhav.css sets --font-display to Source Serif 4");
+  assert.match(vibhavCss, /--display-weight:\s*500/, "vibhav.css sets --display-weight to 500");
+  assert.match(vibhavCss, /--display-tracking:\s*-0\.02em/, "vibhav.css sets --display-tracking to -0.02em");
 
   // 2. Page title line height and 6px subtitle gap
   assert.match(stylesCss, /\.page__title\s*\{[^}]*line-height:\s*1\.2;/, "styles.css page__title line-height is 1.2");

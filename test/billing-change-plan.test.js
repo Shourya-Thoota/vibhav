@@ -98,11 +98,11 @@ test("checkout still refuses an existing subscriber with 409 already-subscribed"
 
 test("a refused or pending plan change never shows the new plan before the server confirms it", () => {
   const app = readFileSync(new URL("../frontend/src/App.jsx", import.meta.url), "utf8");
-  const start = app.indexOf("async function purchase(planId)");
+  const start = app.indexOf("async function purchase(planId,");
   const purchase = app.slice(start, app.indexOf("async function cancelPlan()", start));
   const [tryBlock, catchBlock] = purchase.split("} catch (err) {");
   assert.match(tryBlock, /api\("\/api\/billing\/change-plan"/);
-  assert.match(catchBlock, /setError\(message \|\| /, "the server's error text is shown");
+  assert.match(catchBlock, /setError\(checkoutErrorMessage\(err, /, "the server's error text is shown (checkoutErrorMessage returns it; test/checkout-redirect.test.js)");
   assert.doesNotMatch(catchBlock, /reload|setSubscription|setNotice|assign\(/, "a refusal neither reloads nor changes the plan shown");
   assert.doesNotMatch(tryBlock, /setSubscription\(/, "the reply never sets the plan shown");
   assert.match(tryBlock, /else if \(result\.pending\) \{[\s\S]*?if \(await waitForPlan\(planId\)\) window\.location\.reload\(\);/, "a pending change reloads only once the server shows the new plan");

@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { PUBLIC_PAGES, SITE_ORIGIN, publicPagePath, pageStructuredData, DELETION_PLAN_NOTICE } from "../frontend/src/public-pages.js";
 import { updateMetadata, detailsHtml } from "../frontend/scripts/public-html.js";
 import { resetPageScroll } from "../frontend/src/page-scroll.js";
+import { HOUSE_MIN_PLAN } from "../frontend/src/model-marketplace.js";
 
 test("public URLs and legal aliases share a canonical, title and description", () => {
   for (const [path, page] of Object.entries(PUBLIC_PAGES)) {
@@ -14,20 +15,27 @@ test("public URLs and legal aliases share a canonical, title and description", (
     assert.doesNotMatch(page.description, /\u2014/, path);
     for (const url of [path, `${path}/`, `${path}.html`, `${path}/index.html`]) assert.equal(publicPagePath(url), path);
   }
-  assert.equal(publicPagePath("/"), "/home");
+  // The homepage is / (2026-11-22); its old address and the preview's mean the same page.
+  assert.equal(publicPagePath("/"), "/");
+  assert.equal(publicPagePath("/home/"), "/");
+  assert.equal(publicPagePath("/ice-preview/index.html"), "/");
   assert.equal(publicPagePath("/terms-of-service"), "/terms");
   assert.equal(publicPagePath("/privacy-policy/"), "/privacy");
   assert.equal(publicPagePath("/app/study"), "/app/study");
 });
 
 test("head updates remove duplicate SEO tags and never alter visible homepage content or styles", () => {
-  const home = readFileSync(new URL("../frontend/public/home/index.html", import.meta.url), "utf8");
-  const html = updateMetadata(updateMetadata(home, "/home"), "/home");
-  assert.equal(html.slice(html.indexOf("<body")), home.slice(home.indexOf("<body")));
-  assert.deepEqual(html.match(/<style\b[^>]*>[\s\S]*?<\/style>/g), home.match(/<style\b[^>]*>[\s\S]*?<\/style>/g));
-  for (const pattern of [/<title>/g, /name="description"/g, /rel="canonical"/g, /type="application\/ld\+json"/g]) assert.equal(html.match(pattern)?.length, 1);
-  assert.match(html, /name="robots" content="index, follow/);
-  assert.doesNotMatch(html, /noindex|nofollow/i);
+  // The homepage (the cave page) and the previous static page the native app still frames: both get the homepage's metadata.
+  for (const file of ["../frontend/ice-preview/index.html", "../frontend/public/home/index.html"]) {
+    const home = readFileSync(new URL(file, import.meta.url), "utf8");
+    const html = updateMetadata(updateMetadata(home, "/"), "/");
+    assert.equal(html.slice(html.indexOf("<body")), home.slice(home.indexOf("<body")), file);
+    assert.deepEqual(html.match(/<style\b[^>]*>[\s\S]*?<\/style>/g), home.match(/<style\b[^>]*>[\s\S]*?<\/style>/g), file);
+    for (const pattern of [/<title>/g, /name="description"/g, /rel="canonical"/g, /type="application\/ld\+json"/g]) assert.equal(html.match(pattern)?.length, 1, file);
+    assert.match(html, /name="robots" content="index, follow/);
+    assert.match(html, /<link rel="canonical" href="https:\/\/vibhavgpt\.com\/">/);
+    assert.doesNotMatch(html, /noindex|nofollow/i);
+  }
 });
 
 test("structured data names the operator, website, matching breadcrumbs and visible FAQs", () => {
@@ -35,13 +43,13 @@ test("structured data names the operator, website, matching breadcrumbs and visi
     const data = pageStructuredData(path);
     assert.equal(data["@context"], "https://schema.org");
     const get = (type) => data["@graph"].find(item => item["@type"] === type);
-    assert.equal(get("Organization").name, "VibhavGPT");
+    assert.equal(get("Organization").name, "VibhavOS");
     const founder = get("Organization").founder;
     assert.deepEqual(founder, { "@type": "Person", "@id": `${SITE_ORIGIN}/#founder`, name: "Vibhav Thoota", jobTitle: "Founder" });
     assert.equal(get("WebSite").creator["@id"], founder["@id"]);
     assert.equal(get("SoftwareApplication").creator["@id"], founder["@id"]);
     assert.equal(get("WebSite").publisher["@id"], get("Organization")["@id"]);
-    if (path !== "/home") {
+    if (path !== "/") {
       assert.deepEqual(get("BreadcrumbList").itemListElement.map(item => item.position), [1, 2]);
       assert.equal(get("BreadcrumbList").itemListElement[1].item, `${SITE_ORIGIN}${path}`);
     }
@@ -52,6 +60,14 @@ test("structured data names the operator, website, matching breadcrumbs and visi
       for (const [q] of page.faq) assert.ok(faq.includes(q.replace(/&/g, "&amp;")), `${q} is shown on the page (HTML-escaped)`);
     }
   }
+});
+
+test("the plan advice names each model under the plan that first includes it", () => {
+  const answer = PUBLIC_PAGES["/pricing"].faq.find(([question]) => question === "Which plan should I choose?")[1];
+  assert.deepEqual([HOUSE_MIN_PLAN.vesper, HOUSE_MIN_PLAN.zenith], ["pro", "max"]);
+  assert.match(answer, /Pro offers [^.]*adds Vulcan\b/);
+  assert.match(answer, /Max provides [^.]*adds Zenith, the flagship model\./);
+  assert.doesNotMatch(answer, /Pro offers [^.]*(Zenith|flagship)/);
 });
 
 test("deletion confirmation and static page include the cancellation responsibility notice", () => {
@@ -66,7 +82,7 @@ test("deletion confirmation and static page include the cancellation responsibil
 test("the static deletion page never claims deletion cancels a plan", () => {
   const page = readFileSync(new URL("../frontend/public/account-deletion.html", import.meta.url), "utf8");
   for (const claim of ["was canceled", "is canceled first", "was cancelled", "is cancelled first"]) assert.ok(!page.includes(claim), claim);
-  assert.ok(page.includes("Your conversations, projects, memory, files and images are gone from VibhavGPT, and you have been signed out.</p>"));
+  assert.ok(page.includes("Your conversations, projects, memory, files and images are gone from VibhavOS, and you have been signed out.</p>"));
   assert.ok(page.includes("Sign in if asked, then type DELETE to confirm. If you have an active plan, cancel it in Plan and billing first; deletion is blocked until you do. Your account and everything in it is then removed straight away."));
 });
 
@@ -109,7 +125,7 @@ test("standalone deletion uses the shared pre-paint theme and Daybreak honors sa
   assert.match(page, /href="\/theme\/vibhav\.css"/);
   assert.doesNotMatch(page, /color-scheme:\s*dark\s*;|--paper:\s*#/);
   const boot = readFileSync(new URL("../frontend/src/theme/appearance-boot.js", import.meta.url), "utf8");
-  for (const [saved, chosen, systemLight, expected] of [["light", "1", false, "light"], ["dark", "1", true, "dark"], ["system", "1", true, "light"], ["system", null, true, "dark"], [null, null, true, "dark"]]) {
+  for (const [saved, chosen, systemLight, expected] of [["light", "1", false, "light"], ["dark", "1", true, "dark"], ["system", "1", true, "light"], ["system", null, false, "light"], ["dark", null, false, "light"], [null, null, false, "light"]]) {
     const attributes = {};
     runInNewContext(boot, { document: { documentElement: { setAttribute: (k, v) => { attributes[k] = v; } } }, localStorage: { getItem: k => ({ "vibhavgpt-theme": saved, "vibhavgpt-theme-chosen": chosen, "vibhavgpt-accent": "pine" })[k] }, window: { matchMedia: () => ({ matches: systemLight }), addEventListener: () => {} } });
     assert.equal(attributes["data-theme"], expected);
@@ -119,7 +135,7 @@ test("standalone deletion uses the shared pre-paint theme and Daybreak honors sa
 
 test("theme re-syncs on a cached page return or another tab's theme change", () => {
   const events = {}; const attributes = {}; let saved = "dark";
-  runInNewContext(readFileSync(new URL("../frontend/src/theme/appearance-boot.js", import.meta.url), "utf8"), { document: { documentElement: { setAttribute: (key, value) => { attributes[key] = value; } } }, localStorage: { getItem: key => key === "vibhavgpt-theme" ? saved : null }, window: { addEventListener: (name, fn) => { events[name] = fn; } } });
+  runInNewContext(readFileSync(new URL("../frontend/src/theme/appearance-boot.js", import.meta.url), "utf8"), { document: { documentElement: { setAttribute: (key, value) => { attributes[key] = value; } } }, localStorage: { getItem: key => key === "vibhavgpt-theme" ? saved : key === "vibhavgpt-theme-chosen" ? "1" : null }, window: { addEventListener: (name, fn) => { events[name] = fn; } } });
   assert.equal(attributes["data-theme"], "dark");
   saved = "light"; events.pageshow({ persisted: true });
   assert.equal(attributes["data-theme"], "light");
@@ -151,7 +167,7 @@ test("route reset clears both the window and workspace scroll positions", () => 
 test("crawler discovery permits search and AI engines and lists every canonical public page", () => {
   const read = file => readFileSync(new URL(`../frontend/public/${file}`, import.meta.url), "utf8");
   assert.match(read("robots.txt"), /User-agent: \*[\s\S]*Allow: \//);
-  assert.match(read("llms.txt").split("## Public pages")[0], /Vibhav Thoota is the creator and founder of VibhavGPT\./);
+  assert.match(read("llms.txt").split("## Public pages")[0], /Vibhav Thoota is the creator and founder of VibhavOS\./);
   assert.doesNotMatch(read("robots.txt"), /Disallow:\s*\//);
   assert.match(read("robots.txt"), /Sitemap: https:\/\/vibhavgpt.com\/sitemap.xml/);
   for (const path of Object.keys(PUBLIC_PAGES)) {
@@ -164,20 +180,20 @@ test("creator credit is visible in public footers and shared Settings and usage 
   const read = file => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
   for (const file of ["home/index.html", "android/index.html", "vibhavgpt-windows/index.html", "account-deletion.html"]) {
     const html = read(`frontend/public/${file}`);
-    assert.match(html, /<footer\b[^>]*>[\s\S]*?Made by Vibhav Thoota[\s\S]*?<\/footer>/);
+    assert.match(html, /<footer\b[^>]*>[\s\S]*?© 2026 Vibhav Thoota[\s\S]*?<\/footer>/);
     assert.match(html, /name="description" content="[^"]*Made by Vibhav Thoota\./);
   }
   const app = read("frontend/src/App.jsx");
-  // Settings and Usage show the same footer as the public pages (one footer, owner request 2026-11-15), so the credit and the legal
-  // links reach them through that footer's markup.
-  for (const [start, end] of [["function Settings(", "function SettingsIndex("], ["function UsageDashboard(", "export function PublicPricing("]]) {
-    const section = app.slice(app.indexOf(start), end ? app.indexOf(end) : undefined);
-    assert.match(section, /<SiteFooter className="site-footer--in-app" \/>/);
-  }
+  // Usage keeps the public footer. Settings does not: the account controls live in the section itself.
+  const settings = app.slice(app.indexOf("function Settings("), app.indexOf("function SettingsIndex("));
+  assert.doesNotMatch(settings, /<SiteFooter/);
+  const usage = app.slice(app.indexOf("function UsageDashboard("), app.indexOf("export function PublicPricing("));
+  assert.match(usage, /<SiteFooter className="site-footer--in-app" \/>/);
   const sharedFooter = read("frontend/src/site-footer.js");
-  for (const label of ["Terms of Service", "Privacy Policy", "The VibhavGPT Guarantee"]) assert.ok(sharedFooter.includes(`label: "${label}"`), label);
+  for (const label of ["Terms of Service", "Privacy Policy", "The VibhavOS Guarantee"]) assert.ok(sharedFooter.includes(`label: "${label}"`), label);
   // The public pages share one footer (site-footer.js), which carries the credit; the pricing page and the legal pages render it.
-  assert.match(read("frontend/src/site-footer.js"), /<p class="site-footer__credit">Made by Vibhav Thoota<\/p>/);
+  assert.match(read("frontend/src/site-footer.js"), /copyright: "© 2026 Vibhav Thoota"/);
+  assert.match(read("frontend/public/apps/index.html"), /<p class="site-footer__credit">© 2026 Vibhav Thoota<\/p>/);
   assert.match(app.slice(app.indexOf("function Billing(")), /\{publicPreview && <SiteFooter \/>\}/);
   const legal = read("frontend/src/Legal.jsx");
   assert.equal((legal.match(/<SiteFooter \/>/g) ?? []).length, 2);
@@ -186,10 +202,10 @@ test("creator credit is visible in public footers and shared Settings and usage 
 test("the frontend server publishes prerendered public documents from the frontend build", () => {
   const caddy = readFileSync(new URL("../frontend/Caddyfile", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   assert.ok(caddy.includes("root * dist"), "the site is served from the frontend build");
-  // A bare / gets the static homepage; every other public page is a real
-  // file in the build, found as {path}.html or {path}/index.html.
+  // A bare / gets the homepage (the cave page's built document, with its readable HTML); every other public page is a real
+  // file in the build, found as {path}.html or {path}/index.html. The routing itself is in test/home-routes.test.js.
   const home = caddy.slice(caddy.indexOf("handle @homeRoot {"), caddy.indexOf("@appShell"));
-  assert.ok(home.includes("rewrite * /home/index.html"), "a bare / serves the static homepage");
+  assert.ok(home.includes("rewrite * /ice-preview/index.html"), "a bare / serves the homepage document");
   const fallback = caddy.slice(caddy.lastIndexOf("\thandle {"), caddy.indexOf("handle_errors 404"));
   assert.ok(fallback.includes("try_files {path} {path}.html {path}/index.html\n"), "public pages resolve to their prerendered files");
   const appShell = caddy.slice(caddy.indexOf("@appShell path ") + "@appShell path ".length).split("\n")[0].split(" ");

@@ -15,7 +15,7 @@ function browserPath() {
 const ENGINES = [
   ["Chromium", () => chromium.launch({ headless: true, executablePath: browserPath() })],
   ["WebKit", () => webkit.launch({ headless: true })],
-  ["Firefox", () => firefox.launch({ headless: true })],
+  ["Firefox", () => firefox.launch({ headless: true, timeout: process.env.CI ? 180000 : 30000 })],
 ];
 const built = fs.existsSync(path.resolve("frontend/dist/index.html"));
 const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: "#7a5af8" } }).png().toBuffer();
@@ -30,16 +30,17 @@ for (const [engine, launch] of ENGINES) describe(`Profile pictures and chat sear
     server = serve({ signedIn: true, emptyLibrary: false });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${server.address().port}`;
-    browser = await launch().catch((error) => { launchError = error; return null; });
+    browser = await launch().catch((error) => { if (process.env.CI) throw error; launchError = error; return null; });
   });
   after(async () => { await browser?.close(); server?.close(); });
   const skip = (t) => { if (!browser) { t.skip(`${engine} is not installed: ${launchError?.message.split("\n")[0]}`); return true; } return false; };
 
   // A page whose account, picture and search the test controls.
-  async function open(startPath, { viewport = { width: 1440, height: 900 }, account = {}, search = null, pictureStatus = 200, putStatus = 200, putBody = null } = {}) {
+  async function open(startPath, { viewport = { width: 1440, height: 900 }, account = {}, search = null, clock = false, pictureStatus = 200, putStatus = 200, putBody = null } = {}) {
     const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
     await context.addInitScript(() => { try { localStorage.setItem("vibhavgpt-theme", "light"); localStorage.setItem("vibhavgpt-theme-chosen", "1"); } catch {} });
     const page = await context.newPage();
+    if (clock) await page.clock.install();
     const state = { account: { id: "usr_design_sample", name: "Avery Sample", email: "avery@example.com", surveyCompleted: true, ...account }, requests: [], searches: [], puts: [], deletes: 0 };
     const problems = [];
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message.slice(0, 140)}`));
@@ -69,6 +70,11 @@ for (const [engine, launch] of ENGINES) describe(`Profile pictures and chat sear
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ results }) });
     });
     await page.goto(`${base}${startPath}`, { waitUntil: "networkidle" });
+    // Ctrl+K belongs to the mounted workspace. Network idle alone can fire
+    // before React attaches the keyboard listener. Send the shortcut only once.
+    if (startPath === "/app/chat") {
+      await page.locator(".workspace .composer__input").waitFor({ state: "visible", timeout: 20000 });
+    }
     return { context, page, state, problems };
   }
 
@@ -163,24 +169,26 @@ for (const [engine, launch] of ENGINES) describe(`Profile pictures and chat sear
     const { context, page } = await open("/app/settings/account");
     const upload = page.getByRole("button", { name: "Upload picture" });
     await upload.waitFor();
+    // Arm native chooser interception before the focus/keyboard round trip.
+    const chooser = page.waitForEvent("filechooser");
     await upload.focus();
     assert.equal(await upload.evaluate((e) => e === document.activeElement), true);
-    const chooser = page.waitForEvent("filechooser");
     await page.keyboard.press("Enter");
-    await chooser;
+    const opened = await chooser;
+    assert.equal(await opened.element().getAttribute("aria-label"), "Choose a profile picture");
     // Settings > Account also has the saved-avatar file input, so the profile picture's own input is named by its label.
     assert.equal(await page.locator('input[type="file"][aria-label="Choose a profile picture"]').count(), 1);
     await context.close();
   });
 
-  test("the home page's account chip shows the picture, and falls back to initials", async (t) => {
+  test("the public navigation account chip shows the picture, and falls back to initials", async (t) => {
     if (skip(t)) return;
-    const withPicture = await open("/", { account: { pictureVersion: "abc1234567890def" } });
+    const withPicture = await open("/pricing", { account: { pictureVersion: "abc1234567890def" } });
     const chip = withPicture.page.locator("#nav-avatar");
     await chip.waitFor({ state: "visible" });
     assert.match(await chip.locator("img").getAttribute("src"), /\/api\/profile\/picture\?v=abc1234567890def$/);
     await withPicture.context.close();
-    const broken = await open("/", { account: { pictureVersion: "abc1234567890def" }, pictureStatus: 404 });
+    const broken = await open("/pricing", { account: { pictureVersion: "abc1234567890def" }, pictureStatus: 404 });
     await broken.page.locator("#nav-avatar").waitFor({ state: "visible" });
     await broken.page.waitForFunction(() => !document.querySelector("#nav-avatar img"));
     assert.equal((await broken.page.locator("#nav-avatar").innerText()).trim(), "AS");
@@ -213,10 +221,20 @@ for (const [engine, launch] of ENGINES) describe(`Profile pictures and chat sear
 
   test("typing waits for a pause, sends the words in a POST body only, and shows the match highlighted with its date", async (t) => {
     if (skip(t)) return;
-    const { context, page, state } = await open("/app/chat");
+    const { context, page, state } = await open("/app/chat", { clock: true });
     await page.keyboard.press("Control+K");
     const box = page.getByRole("dialog", { name: "Search chats" }).getByRole("combobox");
-    await box.pressSequentially("moons", { delay: 40 });
+    await box.waitFor();
+    // CI scheduling can stretch a 40 ms driver delay past the 250 ms debounce.
+    // Keep real key events and the real search handler, advancing only browser time.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5000);
+    for (const key of "moons") {
+      await box.press(key);
+      await page.clock.runFor(40);
+    }
+    await page.clock.runFor(209);
+    assert.equal(state.searches.length, 0, "no request 249 ms after the last key");
+    await page.clock.runFor(1);
     const options = page.getByRole("option");
     await options.first().waitFor();
     assert.equal(state.searches.length, 1, "five keystrokes, one search");
@@ -337,9 +355,10 @@ for (const [engine, launch] of ENGINES) describe(`Profile pictures and chat sear
   test("the collapsed rail has a search icon with a name", async (t) => {
     if (skip(t)) return;
     const { context, page } = await open("/app/chat");
-    await page.getByRole("button", { name: "Collapse navigation" }).click();
-    const icon = page.locator('.sidebar__search[data-rail-label="Search chats"]');
+    await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+    const icon = page.locator('nav[aria-label="Main"] button[data-rail-label="Search chats"]');
     await icon.waitFor();
+    assert.equal(await icon.locator("svg").count(), 1);
     assert.equal(await icon.getAttribute("aria-label"), "Search chats");
     await icon.click();
     await page.getByRole("dialog", { name: "Search chats" }).waitFor();

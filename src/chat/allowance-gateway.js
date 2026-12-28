@@ -44,6 +44,8 @@ export const CALL_PURPOSES = Object.freeze({
   toolResponse: "t",
   finalAnswer: "f",
   rewrite: "w",
+  // Build's one repair of a reply whose files failed a check (src/build/artifacts.js): its own attributed call.
+  buildRepair: "b",
 });
 export const MAX_ZERO_USAGE_RETRIES = 2;
 const ZERO_USAGE_RETRY_DELAYS_MS = [250, 750];

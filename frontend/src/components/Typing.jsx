@@ -55,18 +55,6 @@ export function useTypewriter(text, { enabled = true, onTick } = {}) {
   return { shown: done ? text : balanceMarkdown(text.slice(0, count)), done };
 }
 
-/** The three-dot "still writing" indicator shown while a reply is in flight. */
-export function TypingDots({ label }) {
-  return (
-    <span className="typing-dots" role="status" aria-live="polite">
-      <span aria-hidden="true" />
-      <span aria-hidden="true" />
-      <span aria-hidden="true" />
-      {label && <em>{label}</em>}
-    </span>
-  );
-}
-
 /** Cycles a word in place — used for the "Thinking / Reading / Writing" line. */
 export function CyclingWord({ words, interval = 2200 }) {
   const [index, setIndex] = useState(0);

@@ -29,6 +29,8 @@ mock.module(new URL("../src/middleware/require-session.js", import.meta.url).hre
 
 const { config } = await import("../src/config.js");
 config.moderationApiKey = "";
+// The classifier falls back to the router key since moderation moved there (43fa86f); its approval is what keeps it off here.
+config.moderationDataPolicyApproved = false;
 config.providerKeys.primaryFree = "";
 config.providerKeys.paid = "fixture-key";
 // Nova and Nebula were retired on 2026-11-14. Nova's turns (the tool-capable default) run on Vulcan over the router, and Nebula's on
@@ -89,19 +91,30 @@ async function serve(t, userId, replies) {
 
 const historyOf = (request) => request.messages.filter((message) => message.role !== "system").map((message) => ({ role: message.role, content: message.content }));
 
-test("switching from Vulcan to Lumen mid-chat sends Lumen every earlier turn, the diagram source unchanged", async (t) => {
+// A conversation that has used Vulcan stays on Vulcan (owner decision, Task 6b; test/vesper-no-downgrade.test.js): switching it to Lumen
+// is refused, and so is sending it on Lumen, before any model is called. Continued on Vulcan, every earlier turn is sent unchanged.
+const lockedError = (text) => {
+  const block = text.split("\n\n").find((entry) => /^event:\s*error$/m.test(entry));
+  return block ? JSON.parse(block.match(/^data:\s*(.+)$/m)[1]) : null;
+};
+
+test("a Vulcan conversation cannot be moved to Lumen; continued on Vulcan, every earlier turn is sent, the diagram source unchanged", async (t) => {
   const { base, send, requests } = await serve(t, "switcher", [DIAGRAM, "Mitosis copies a cell; meiosis makes gametes.", "Here is the updated diagram."]);
   const first = await send({ model: "vesper", message: "Draw photosynthesis as a flowchart" });
   await send({ model: "vesper", conversationId: first.conversationId, message: "And how do mitosis and meiosis differ?" });
   assert.equal(requests[1].model, "fixture-vesper");
 
   const switched = await fetch(`${base}/api/chat/conversations/${first.conversationId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: "lumen" }) });
-  assert.equal(switched.status, 200, "the same conversation, now on Lumen");
-  const lumenReply = await send({ model: "lumen", conversationId: first.conversationId, message: "Add a step for water to the diagram" });
+  assert.equal(switched.status, 403, "the switch to Lumen is refused");
+  assert.equal((await switched.json()).code, "vesper_history_locked");
+  const refused = await (await fetch(`${base}/api/chat/stream`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: "lumen", conversationId: first.conversationId, message: "Add a step for water to the diagram" }) })).text();
+  assert.deepEqual([lockedError(refused)?.status, lockedError(refused)?.code], [403, "vesper_history_locked"], "and so is a Lumen send");
+  assert.doesNotMatch(refused, /event:\s*complete/);
+  assert.equal(requests.length, 2, "no model was called for the refused turn");
 
-  assert.equal(requests[2].model, "fixture-lumen", "Lumen answers");
-  assert.equal(lumenReply.conversationId, first.conversationId, "still the same conversation");
-  assert.deepEqual([lumenReply.modelKey, lumenReply.model], ["lumen", "VibhavGPT Lumen"], "the live reply names its model by key and by its display name");
+  const vulcanReply = await send({ model: "vesper", conversationId: first.conversationId, message: "Add a step for water to the diagram" });
+  assert.equal(requests[2].model, "fixture-vesper", "Vulcan answers");
+  assert.equal(vulcanReply.conversationId, first.conversationId, "still the same conversation");
   assert.deepEqual(historyOf(requests[2]), [
     { role: "user", content: "Draw photosynthesis as a flowchart" },
     { role: "assistant", content: DIAGRAM },
@@ -109,20 +122,16 @@ test("switching from Vulcan to Lumen mid-chat sends Lumen every earlier turn, th
     { role: "assistant", content: "Mitosis copies a cell; meiosis makes gametes." },
     { role: "user", content: "Add a step for water to the diagram" },
   ], "every turn, in order, with the Mermaid block exactly as written");
-  // Both models get the same instructions, including how to write diagrams.
   const system = (request) => request.messages.filter((message) => message.role === "system").map((message) => message.content).join("\n");
   assert.match(system(requests[2]), /language mermaid/);
-  assert.match(system(requests[1]), /language mermaid/);
 
-  // Reloaded, or opened on another device: every turn is there, and each
-  // reply keeps the model that wrote it. User messages carry no model.
+  // Reloaded: every turn is there, each reply keeps the model that wrote it, and the conversation is still Vulcan's.
   const reloaded = await (await fetch(`${base}/api/chat/conversations/${first.conversationId}`)).json();
-  assert.equal(reloaded.conversation.id, first.conversationId);
-  assert.equal(reloaded.conversation.model, "lumen", "the conversation's current model");
+  assert.equal(reloaded.conversation.model, "vesper", "the conversation's model is unchanged");
   assert.deepEqual(reloaded.history.map((message) => [message.role, message.model]), [
     ["user", null], ["assistant", "vesper"],
     ["user", null], ["assistant", "vesper"],
-    ["user", null], ["assistant", "lumen"],
+    ["user", null], ["assistant", "vesper"],
   ]);
   assert.deepEqual(reloaded.history.map((message) => message.content).slice(0, 2), ["Draw photosynthesis as a flowchart", DIAGRAM], "nothing rewritten");
 });
@@ -165,10 +174,14 @@ test("a finished quiz is kept with its reply, and the next model sees the score 
   const junk = await fetch(`${base}/api/chat/conversations/${quizReply.conversationId}/messages/${quizReply.messageId}/study-results`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "quiz", score: 9, total: 2 }) });
   assert.equal(junk.status, 400);
 
-  await client.query("UPDATE conversations SET model = 'lumen' WHERE id = $1", [quizReply.conversationId]);
-  await send({ model: "lumen", conversationId: quizReply.conversationId, message: "What should I review?" });
+  // The quiz ran on Vulcan, so the conversation stays there (a Lumen follow-up is refused before any model is called); the next Vulcan
+  // turn sees the score and the missed questions.
+  const refused = await (await fetch(`${base}/api/chat/stream`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: "lumen", conversationId: quizReply.conversationId, message: "What should I review?" }) })).text();
+  assert.equal(lockedError(refused)?.code, "vesper_history_locked");
+  assert.equal(requests.length, 1);
+  await send({ model: "vesper", conversationId: quizReply.conversationId, message: "What should I review?" });
   const history = historyOf(requests[1]);
-  assert.equal(requests[1].model, "fixture-lumen");
+  assert.equal(requests[1].model, "fixture-vesper");
   assert.equal(history[1].role, "assistant");
   assert.equal(history[1].content, `${QUIZ}\n\n[Study result: Quiz "Cells": 1/2 correct. Missed: "Which makes gametes?" (chose "Mitosis"; correct: "Meiosis").]`);
   // The saved reply itself is unchanged; the note travels in its metadata.
@@ -194,10 +207,21 @@ test("study results become short, bounded notes, and only well-formed ones are k
   assert.deepEqual(withStudyResults([{ role: "user", content: "hi", studyResults: ["x"] }, { role: "assistant", content: "Deck", studyResults: [] }]), [{ role: "user", content: "hi", studyResults: ["x"] }, { role: "assistant", content: "Deck", studyResults: [] }], "only replies with notes change");
 });
 
-test("history does not depend on which model answers", () => {
+test("history does not depend on which model answers", async () => {
   const router = read("src/chat/router.js");
   assert.match(router, /const existing = await loadConversation\(userId, conversationId\);[\s\S]*?history = existing\.history;/, "loaded by conversation, not by model");
-  assert.match(router, /const contextOptions = \{ systemMessages, history: withImagePrompts\(withStudyResults\(history\)\), referenceMessages, currentMessage \};\n\s*const fittedContext = fitConversationContext\(contextOptions\);/, "one shared budget for every model");
+  // One shared budget for every model, checked by behaviour: the fitter takes no model, so the same history fits the same way whichever
+  // model would answer (2026-11-26: this matched the router's text, which gained earlierHistory since).
+  const { fitConversationContext } = await import("../src/chat/context-window.js");
+  const sample = {
+    systemMessages: [{ role: "system", content: "Rules." }],
+    history: Array.from({ length: 40 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `turn ${i} ${"x".repeat(400)}` })),
+    currentMessage: { role: "user", content: "next" },
+  };
+  const asLumen = fitConversationContext({ ...sample, modelKey: "lumen" });
+  const asZenith = fitConversationContext({ ...sample, modelKey: "zenith" });
+  assert.deepEqual(asZenith.messages, asLumen.messages, "one shared budget for every model");
+  assert.equal(asZenith.maxInputTokens, asLumen.maxInputTokens);
   const app = read("frontend/src/App.jsx");
   assert.match(app, /if \(conversationId\) \{\s*await api\(`\/api\/chat\/conversations\/\$\{conversationId\}`, \{\s*method: "PATCH",\s*body: JSON\.stringify\(\{ model: nextModel \}\),/, "a model switch keeps the conversation");
 });

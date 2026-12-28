@@ -9,6 +9,23 @@ const BuildPreview = lazy(() => import("./BuildPreview.jsx"));
 const kb = (bytes) => (bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`);
 const fileUrl = (projectId, revision, filePath, view = false) => `${API_BASE}/api/build/projects/${encodeURIComponent(projectId)}/revisions/${revision}/file?path=${encodeURIComponent(filePath)}${view ? "&view=1" : ""}`;
 
+// A document version (kind "document", 2026-11-23): its entry, fetched as plain text and shown as text. Never rendered as a page.
+function DocumentPreview({ projectId, revision, entry }) {
+  const [state, setState] = useState({ status: "loading", text: "" });
+  useEffect(() => {
+    let cancelled = false;
+    setState({ status: "loading", text: "" });
+    fetch(fileUrl(projectId, revision, entry, true), { credentials: "include" })
+      .then((response) => (response.ok ? response.text() : Promise.reject(new Error("not ok"))))
+      .then((text) => { if (!cancelled) setState({ status: "ready", text }); })
+      .catch(() => { if (!cancelled) setState({ status: "failed", text: "" }); });
+    return () => { cancelled = true; };
+  }, [projectId, revision, entry]);
+  if (state.status === "loading") return <p className="build-preview__status" role="status"><span className="vg-loader vg-loader--inline" aria-hidden="true" />Loading the document…</p>;
+  if (state.status === "failed") return <p className="build-preview__status" role="status">The document is saved, but it couldn&apos;t be shown here. Download {entry} to open it.</p>;
+  return <pre className="build-project__document" aria-label={`Preview of ${entry}`}><code>{state.text}</code></pre>;
+}
+
 export default function BuildProject({ conversationId, refreshKey = 0 }) {
   const [project, setProject] = useState(null);
   const [error, setError] = useState("");
@@ -71,15 +88,21 @@ export default function BuildProject({ conversationId, refreshKey = 0 }) {
       </div>
       {tab === "preview" && (
         <div role="tabpanel" id="build-panel-preview" aria-labelledby="build-tab-preview">
-          <Suspense fallback={<p className="build-preview__status" role="status">Loading the preview…</p>}>
-            <BuildPreview project={{ revision: current.revision, kind: current.kind ?? project.kind, entry: current.entry }} projectId={project.id} title={project.title} />
-          </Suspense>
+          {(current.kind ?? project.kind) === "document"
+            ? <DocumentPreview projectId={project.id} revision={current.revision} entry={current.entry} />
+            : (
+              <Suspense fallback={<p className="build-preview__status" role="status">Loading the preview…</p>}>
+                <BuildPreview project={{ revision: current.revision, kind: current.kind ?? project.kind, entry: current.entry }} projectId={project.id} title={project.title} />
+              </Suspense>
+            )}
         </div>
       )}
       {tab === "files" && <div role="tabpanel" id="build-panel-files" aria-labelledby="build-tab-files">
       <p className="build-project__note">{(current.kind ?? project.kind) === "model"
         ? <>Model saved. Open Preview to turn it in 3D here, or download {current.entry} for your slicer or 3D app; check it there before printing.</>
-        : <>Files created. Open Preview to run them in an isolated sandbox here, or download the ZIP and open {current.entry}.</>}</p>
+        : (current.kind ?? project.kind) === "document"
+          ? <>Document saved. Open Preview to read it here, or download {current.entry}.</>
+          : <>Files created. Open Preview to run them in an isolated sandbox here, or download the ZIP and open {current.entry}.</>}</p>
       <ul className="build-project__files" aria-label="Files">
         {current.files.map((file) => (
           <li key={file.path}>

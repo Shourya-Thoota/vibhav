@@ -15,7 +15,8 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".
 const ROUTES = { "/": "home/index.html", "/home": "home/index.html", "/pricing": "pricing.html" };
 // The slides, in order (Slice 7 added Zenith; Nova and Nebula were retired on 2026-11-14). Counts below follow this list, never a
 // written number.
-const NAMES = ["Lumen", "Vulcan", "Zenith", "Tecton", "Study", "Prism", "Aura"];
+// Every slide, in order: the house models, then External models (the eighth slide since the 2026-11-22 homepage).
+const NAMES = ["Lumen", "Vulcan", "Zenith", "Tecton", "Study", "Prism", "Aura", "External models"];
 const LAST = NAMES.length - 1;
 const OFF = { version: "credits-test", active: false, carryMode: null, scheduledFor: null, activatedAt: null, reason: "disabled", unit: { creditMicros: 50000 } };
 const CARRY = { ...OFF, active: true, carryMode: "carry", activatedAt: "2026-11-07T03:20:00.000Z", reason: "active" };
@@ -52,7 +53,7 @@ for (const [engine, launch, full] of ENGINES) describe(`The model showcase in ${
   const needBrowser = (t) => { if (!browser) { t.skip(`${engine} is not installed: ${launchError?.message.split("\n")[0]}`); return false; } return true; };
 
   // Opens the homepage as a signed-out visitor and waits for the stage to be live (unless told not to).
-  async function open({ width = 1280, height = 800, theme = "light", reducedMotion = "no-preference", touch = false, javaScriptEnabled = true, block = false, wait = "live", serverPolicy = OFF } = {}) {
+  async function open({ width = 1280, height = 800, theme = "light", reducedMotion = "no-preference", touch = false, javaScriptEnabled = true, block = false, holdUntilFonts = false, wait = "live", serverPolicy = OFF } = {}) {
     policy = serverPolicy;
     const context = await browser.newContext({ viewport: { width, height }, reducedMotion, javaScriptEnabled, hasTouch: touch, isMobile: touch && engine === "Chromium" });
     await context.addInitScript(([sky]) => {
@@ -61,8 +62,14 @@ for (const [engine, launch, full] of ENGINES) describe(`The model showcase in ${
       window.__shift = 0;
       try { new PerformanceObserver((list) => { for (const e of list.getEntries()) if (!e.hadRecentInput) window.__shift += e.value; }).observe({ type: "layout-shift", buffered: true }); } catch {}
       document.addEventListener("DOMContentLoaded", () => { window.__docHeightAtParse = document.documentElement.scrollHeight; });
+      // The homepage swaps to its webfont (Inter) once it arrives, which reflows text a little; that is not the stage. The height the
+      // stage is compared with is the one once the fonts are ready, recorded with whether the stage was still waiting at that moment.
+      // After the load event (which the preloaded font holds back), so fonts.ready is not read before any font has started loading.
+      window.addEventListener("load", () => document.fonts?.ready.then(() => { const stage = document.querySelector('[data-home-effect="orbit-showcase"]'); window.__docHeightFontsReady = document.documentElement.scrollHeight; window.__stageStateAtFontsReady = stage?.dataset.homeEffectState ?? "none"; }));
     }, [theme]);
     if (block) await context.route(/orbit-showcase-island-[A-Za-z0-9_-]+\.js/, (route) => route.abort());
+    // Holds the stage's code back until the page's fonts are ready, so "before the stage" and "after the font swap" are the same moment.
+    if (holdUntilFonts) await context.route(/orbit-showcase-island-[A-Za-z0-9_-]+\.js/, async (route) => { await new Promise((r) => setTimeout(r, 2500)); await route.continue(); });
     const page = await context.newPage();
     const problems = [];
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message.slice(0, 200)}`));
@@ -129,9 +136,9 @@ for (const [engine, launch, full] of ENGINES) describe(`The model showcase in ${
       await settle(page);
       assert.deepEqual([await index(page), await shownTitle(page)], [2, [NAMES[2]]], "a thumbnail jumps");
 
-      await page.locator(".osh-pager").getByRole("button", { name: "Show Study" }).click();
+      await page.locator(".osh-pager").getByRole("button", { name: `Show ${NAMES[LAST]}` }).click();
       await settle(page);
-      assert.deepEqual([await index(page), await shownTitle(page)], [LAST, ["Study"]], "the pager jumps");
+      assert.deepEqual([await index(page), await shownTitle(page)], [LAST, [NAMES[LAST]]], "the pager jumps");
       assert.equal(await page.getByRole("button", { name: "Next model" }).getAttribute("aria-disabled"), "true", "no next model after the last");
       await page.getByRole("button", { name: "Next model" }).click({ force: true });
       assert.equal(await index(page), LAST, "the last slide stays the last: the section does not wrap");
@@ -172,7 +179,8 @@ for (const [engine, launch, full] of ENGINES) describe(`The model showcase in ${
       assert.equal(await page.getByRole("tab", { name: "Best for" }).getAttribute("aria-selected"), "true");
       assert.equal(await page.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected"), "false");
       const chips = await page.evaluate(() => [...document.querySelectorAll(".osh-body")].filter((b) => getComputedStyle(b).visibility === "visible").flatMap((b) => [...b.querySelectorAll(".osh-best li")].map((li) => li.textContent)));
-      assert.deepEqual(chips, ["Learning", "Worked examples", "Practice"]);
+      // The last slide is External models (since the eight-slide homepage, 2026-11-22).
+      assert.deepEqual(chips, ["Additional models", "Leading AI providers"]);
       await page.getByRole("tab", { name: "Overview" }).focus(); await page.keyboard.press("Enter");
       // Every control can be reached with Tab, and each shows a focus ring when it has it.
       await page.locator(".osh-root").focus();
@@ -240,7 +248,7 @@ for (const [engine, launch, full] of ENGINES) describe(`The model showcase in ${
   // The page must always scroll on: wheel, touch and keyboard, down and up, through both ends
   // ------------------------------------------------------------------------------------------------------
 
-  test("wheel: the stage steps through every slide and then lets the page go on to the features and the footer; and back up", { skip: !full && "Chromium runs this" }, async (t) => {
+  test("wheel: the stage steps through every slide and then lets the page go on to the stories and the footer; and back up", { skip: !full && "Chromium runs this" }, async (t) => {
     if (!needBrowser(t)) return;
     const { context, page, problems } = await open();
     try {
@@ -267,7 +275,7 @@ for (const [engine, launch, full] of ENGINES) describe(`The model showcase in ${
       assert.ok(left >= before + 550, `scrolling down at the last slide moves the page on by what was sent (${before} to ${left})`);
       assert.ok(await stageTop(page) < 72, "the stage has begun to leave");
       assert.equal(await index(page), LAST, "and it stays on the last slide as it goes");
-      // Keep going: the features, then the footer. Never more scroll than the page is long.
+      // Keep going: the stories, then the footer. Never more scroll than the page is long.
       const total = await page.evaluate(() => document.documentElement.scrollHeight);
       let moved = 600; let ticks = 0;
       while (!await atBottom(page) && ticks < 80) { await wheel(page, 300, 100); moved += 300; ticks += 1; }
@@ -275,7 +283,7 @@ for (const [engine, launch, full] of ENGINES) describe(`The model showcase in ${
       assert.ok(await atBottom(page), "the footer is reached");
       assert.ok(moved <= total, `reached the bottom with ${moved}px of wheel on a ${total}px page: no scroll was swallowed`);
       assert.ok(await page.locator("footer.site-footer").isVisible());
-      assert.equal(await page.evaluate(() => document.querySelector("#showcase-title").getBoundingClientRect().bottom < 0), true, "the features were scrolled through on the way");
+      assert.equal(await page.evaluate(() => document.querySelector("#study-title").getBoundingClientRect().bottom < 0), true, "the Study and Build stories were scrolled through on the way");
 
       // And back up: the page returns to the stage from below, which steps back through the five, and then leaves it upwards.
       let up = 0;
@@ -311,7 +319,7 @@ for (const [engine, launch, full] of ENGINES) describe(`The model showcase in ${
       await page.locator(".osh-root").focus();
       const start = await scrollY(page);
       let presses = 0;
-      while (await page.evaluate(() => document.querySelector("#showcase-title").getBoundingClientRect().top > innerHeight) && presses < 40) { await page.keyboard.press("PageDown"); await page.waitForTimeout(220); presses += 1; }
+      while (await page.evaluate(() => document.querySelector("#study-title").getBoundingClientRect().top > innerHeight) && presses < 40) { await page.keyboard.press("PageDown"); await page.waitForTimeout(220); presses += 1; }
       assert.ok(presses < 40, `Page Down gets past the section (${presses} presses)`);
       assert.ok(await scrollY(page) > start);
       const sampled = await index(page);
@@ -458,10 +466,11 @@ for (const [engine, launch, full] of ENGINES) describe(`The model showcase in ${
 
   for (const [label, size, touch] of [["desktop", [1280, 800], false], ["phone", [390, 844], true]]) test(`${label}: nothing moves when the stage loads: the page is the same height before and after, and no layout shift is recorded`, async (t) => {
     if (!needBrowser(t)) return;
-    const { context, page, problems } = await open({ width: size[0], height: size[1], touch });
+    const { context, page, problems } = await open({ width: size[0], height: size[1], touch, holdUntilFonts: true });
     try {
-      const m = await page.evaluate(() => ({ atParse: window.__docHeightAtParse, now: document.documentElement.scrollHeight, shift: window.__shift }));
-      assert.ok(Math.abs(m.now - m.atParse) <= 2, `the page was ${m.atParse}px as it parsed and is ${m.now}px with the stage live`);
+      const m = await page.evaluate(() => ({ atParse: window.__docHeightFontsReady, stateThen: window.__stageStateAtFontsReady, now: document.documentElement.scrollHeight, shift: window.__shift }));
+      assert.notEqual(m.stateThen, "live", "the 'before' height was taken before the stage was live");
+      assert.ok(Math.abs(m.now - m.atParse) <= 2, `the page was ${m.atParse}px before the stage loaded and is ${m.now}px with the stage live`);
       // Scroll through the whole page, slowly, the way a reader would: still no shift.
       for (let y = 0; y < m.now; y += 500) { await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), y); await page.waitForTimeout(60); }
       await page.waitForTimeout(600);
@@ -477,9 +486,9 @@ for (const [engine, launch, full] of ENGINES) describe(`The model showcase in ${
     const plain = await open({ javaScriptEnabled: false, wait: "none" });
     try {
       const { page } = plain;
-      assert.deepEqual(await page.locator(".orbits__item h3").allTextContents(), NAMES.map((n) => `VibhavGPT ${n}`));
-      assert.ok(await page.getByRole("link", { name: "Try it" }).isVisible());
-      assert.equal(await page.getByRole("link", { name: "See plans" }).getAttribute("href"), "/pricing");
+      assert.deepEqual(await page.locator(".orbits__item h3").allTextContents(), NAMES.map((n) => `VibhavOS ${n}`));
+      assert.ok(await page.locator(".orbits").getByRole("link", { name: "Try it" }).isVisible());
+      assert.equal(await page.locator(".orbits").getByRole("link", { name: "See plans" }).getAttribute("href"), "/pricing");
       const h = await page.locator(".orbits__stage").evaluate((el) => ({ box: el.getBoundingClientRect().height, scroll: el.scrollHeight }));
       assert.ok(Math.abs(h.box - h.scroll) <= 1, "with no script nothing is reserved or clipped: the list is its own height");
       assert.equal(await page.locator(".osh-root").count(), 0);
@@ -488,7 +497,7 @@ for (const [engine, launch, full] of ENGINES) describe(`The model showcase in ${
     const failed = await open({ block: true, wait: "failed" });
     try {
       const { page } = failed;
-      assert.deepEqual(await page.locator(".orbits__item h3").allTextContents(), NAMES.map((n) => `VibhavGPT ${n}`));
+      assert.deepEqual(await page.locator(".orbits__item h3").allTextContents(), NAMES.map((n) => `VibhavOS ${n}`));
       for (const item of await page.locator(".orbits__item").all()) assert.ok(await item.isVisible());
       const h = await page.locator(".orbits__stage").evaluate((el) => ({ box: el.getBoundingClientRect().height, scroll: el.scrollHeight }));
       assert.ok(Math.abs(h.box - h.scroll) <= 1, "the reserved space is released: the list shows in full");
@@ -517,9 +526,8 @@ for (const [engine, launch, full] of ENGINES) describe(`The model showcase in ${
     try {
       const page = await pricing.newPage();
       await page.goto(`${base}/pricing`, { waitUntil: "networkidle" });
-      await page.waitForFunction(() => /AI credits per month/.test(document.body.innerText), null, { timeout: 20000 });
-      // The comparison table's "AI credits per month" row, opened as a reader would: its cells after the label are Free, Plus, Pro
-      // and Max, in the table's column order.
+      // The comparison table's "AI credits per month" row, opened as a reader would (the plan cards no longer repeat the phrase; it is
+      // only in the folded comparison): its cells after the label are Free, Plus, Pro and Max, in the table's column order.
       await page.getByText("Compare all features", { exact: true }).first().click();
       await page.waitForFunction(() => [...document.querySelectorAll("th, td, [role='rowheader']")].some((el) => el.textContent.trim().startsWith("AI credits per month")), null, { timeout: 10000 });
       const row = await page.evaluate(() => {
@@ -541,7 +549,7 @@ for (const [engine, launch, full] of ENGINES) describe(`The model showcase in ${
     } finally { await off.context.close(); }
   });
 
-  for (const theme of ["light", "dark"]) test(`${theme}: the stage is on the page's own background, in the page's own ink, with the site's font`, async (t) => {
+  for (const theme of ["light", "dark"]) test(`${theme}: the stage is on the page's own background, in the page's own ink, in the homepage's Inter`, async (t) => {
     if (!needBrowser(t)) return;
     const { context, page, problems } = await open({ theme });
     try {
@@ -552,8 +560,8 @@ for (const [engine, launch, full] of ENGINES) describe(`The model showcase in ${
           dataTheme: document.documentElement.dataset.theme,
           stageBackground: getComputedStyle(document.querySelector(".osh-root")).backgroundColor,
           title: [...document.querySelectorAll(".osh-t2")].map((el) => getComputedStyle(el).color)[0],
-          pageInk: ink(".hero h1"),
-          muted: getComputedStyle(document.querySelector(".osh-eye")).color,
+          pageInk: ink(".orbits__head h2"),
+          muted: getComputedStyle(document.querySelector(".osh-av")).color,
           paper: getComputedStyle(document.body).backgroundColor,
           font: getComputedStyle(document.querySelector(".osh-t2")).fontFamily,
           weights: [getComputedStyle(document.querySelector(".osh-t1")).fontWeight, getComputedStyle(document.querySelector(".osh-t2")).fontWeight],
@@ -562,10 +570,11 @@ for (const [engine, launch, full] of ENGINES) describe(`The model showcase in ${
       });
       assert.equal(m.dataTheme, theme);
       assert.match(m.stageBackground, /rgba\(0, 0, 0, 0\)|transparent/, "no stage background: the page's wash shows through, so dark stays consistent with the page");
-      assert.equal(m.title, m.pageInk, "the title is the page's ink, as the hero heading is");
-      assert.match(m.font, /Hanken Grotesk/);
-      assert.deepEqual(m.weights, ["200", "800"], "a thin line and a heavy line");
-      assert.ok(m.fontsLoaded.includes("Hanken Grotesk"), `the site's own font file was used (${m.fontsLoaded})`);
+      assert.equal(m.title, m.pageInk, "the title is the page's ink, as the section's heading is");
+      assert.match(m.font, /^"Inter Variable", sans-serif/);
+      // The thin-and-heavy pair stays, without extra-bold display type (the homepage's typography rule, 2026-11-20).
+      assert.deepEqual(m.weights, ["200", "600"], "a thin line and a heavy line");
+      assert.ok(m.fontsLoaded.includes("Inter Variable"), `the homepage's own font file was used (${m.fontsLoaded})`);
       assert.deepEqual(problems, []);
     } finally { await context.close(); }
   });

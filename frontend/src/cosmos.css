@@ -18,8 +18,7 @@
 /* --- Sky ------------------------------------------------------------------ */
 
 .workspace,
-.legal,
-.boot {
+.legal {
   background-color: var(--color-paper);
   background-image:
     radial-gradient(ellipse 70% 55% at 88% -12%, color-mix(in srgb, #ffffff 65%, transparent), transparent 64%),
@@ -33,14 +32,13 @@
    up into a pattern at reading distance. Deep Space only; Daybreak's sky is
    plain white. */
 :root[data-theme="dark"] .workspace,
-:root[data-theme="dark"] .legal,
-:root[data-theme="dark"] .boot {
+:root[data-theme="dark"] .legal {
   background-image:
     radial-gradient(1px 1px at 37px 61px, var(--color-star), transparent 100%),
     radial-gradient(1px 1px at 173px 211px, var(--color-star), transparent 100%),
     radial-gradient(1.5px 1.5px at 251px 97px, var(--color-star-bright), transparent 100%),
     radial-gradient(1px 1px at 89px 263px, var(--color-star), transparent 100%),
-    radial-gradient(ellipse 70% 55% at 88% -12%, color-mix(in srgb, #f59e0b 6%, transparent), transparent 62%),
+    radial-gradient(ellipse 70% 55% at 88% -12%, color-mix(in srgb, #5b8cff 6%, transparent), transparent 62%),
     radial-gradient(ellipse 55% 45% at 6% 112%, color-mix(in srgb, var(--color-accent) 6%, transparent), transparent 66%);
   background-size: 293px 293px, 347px 347px, 409px 409px, 331px 331px, auto, auto;
 }

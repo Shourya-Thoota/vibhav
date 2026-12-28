@@ -28,7 +28,7 @@
     "backup:run": "sh scripts/backup-postgres.sh",
     "backup:restore-drill": "sh scripts/restore-drill.sh",
     "auth:migrate": "npx auth@latest migrate",
-    "check": "node --check src/server.js && node --check src/auth.js && node --check src/security/turnstile.js && node --check src/security/two-factor-recovery.js && node --check src/email/service.js && node --check src/db/schema.js && node --check src/chat/router.js && node --check src/chat/abuse-guard.js && node --check src/chat/capacity.js && node --check src/chat/capacity-context.js && node --check src/chat/providers.js && node --check src/chat/tool-calls.js && node --check src/chat/web-search.js && node --check src/search/service.js && node --check src/chat/moderation.js && node --check src/uploads/router.js && node --check src/uploads/service.js && node --check src/generation/router.js && node --check src/generation/service.js && node --check src/voice/router.js && node --check src/memory/router.js && node --check src/memory/service.js && node --check src/usage/router.js && node --check src/usage/service.js && node --check src/usage/credits.js && node --check src/usage/shadow-ledger.js && node --check src/usage/allowance-service.js && node --check src/usage/allowance-summary.js && node --check src/usage/allowance-router.js && node --check src/usage/chat-allowance-policy.js && node --check src/usage/allowance-operations.js && node --check src/chat/allowance-gateway.js && node --check src/models/native-registry-evidence.js && node --check src/models/registry-sync.js && node --check scripts/registry-sync.js && node --check scripts/allowance-reconcile.js && node --check src/models/registry.js && node --check src/models/consumption.js && node --check src/models/importer.js && node --check src/models/inventory.js && node --check src/models/decision.js && node --check src/models/route-observer.js && node --check src/models/catalog-service.js && node --check src/models/catalog-router.js && node --check src/models/marketplace.js && node --check src/models/execution-coordinator.js && node --check src/billing/router.js && node --check src/billing/service.js && node --check src/account/router.js && node --check src/security/router.js && node --check src/middleware/require-two-factor-password.js && node --check scripts/reconcile-credit-customers.js && node --check scripts/verify-credits-consistency.js &&node --check scripts/verify-password-reset-flow.js && node --check scripts/verify-upload-flow.js && node --check scripts/verify-image-upload-flow.js && node --check scripts/verify-sports-search-flow.js && node --check scripts/verify-current-information-flow.js && npm run typecheck --prefix frontend",
+    "check": "node --check src/server.js && node --check src/extension/router.js && node --check src/extension/plan.js && node --check src/extension/prompt.js && node --check src/extension/origin.js && node --check browser-extension/prepare.mjs && node --check browser-extension/shared/agent-policy.js && node --check browser-extension/shared/agent-page.js && node --check browser-extension/shared/auto-browse.js && node --check browser-extension/shared/panel.js && node --check browser-extension/shared/models.js && node --check browser-extension/shared/app.js && node --check browser-extension/shared/chat-api.js && node --check browser-extension/shared/page-tools.js && node --check browser-extension/shared/markdown.js && node --check browser-extension/shared/theme.js && node --check src/auth.js && node --check src/security/turnstile.js && node --check src/security/two-factor-recovery.js && node --check src/email/service.js && node --check src/db/schema.js && node --check src/chat/router.js && node --check src/chat/abuse-guard.js && node --check src/chat/capacity.js && node --check src/chat/capacity-context.js && node --check src/chat/providers.js && node --check src/chat/tool-calls.js && node --check src/chat/web-search.js && node --check src/search/service.js && node --check src/chat/moderation.js && node --check src/uploads/router.js && node --check src/uploads/service.js && node --check src/generation/router.js && node --check src/generation/service.js && node --check src/voice/router.js && node --check src/memory/router.js && node --check src/memory/service.js && node --check src/usage/router.js && node --check src/usage/service.js && node --check src/usage/credits.js && node --check src/usage/shadow-ledger.js && node --check src/usage/allowance-service.js && node --check src/usage/allowance-summary.js && node --check src/usage/allowance-router.js && node --check src/usage/chat-allowance-policy.js && node --check src/usage/allowance-operations.js && node --check src/chat/allowance-gateway.js && node --check src/models/native-registry-evidence.js && node --check src/models/registry-sync.js && node --check scripts/registry-sync.js && node --check scripts/allowance-reconcile.js && node --check src/models/registry.js && node --check src/models/consumption.js && node --check src/models/importer.js && node --check src/models/inventory.js && node --check src/models/decision.js && node --check src/models/route-observer.js && node --check src/models/catalog-service.js && node --check src/models/catalog-router.js && node --check src/models/marketplace.js && node --check src/models/execution-coordinator.js && node --check src/billing/router.js && node --check src/billing/service.js && node --check src/account/router.js && node --check src/security/router.js && node --check src/middleware/require-two-factor-password.js && node --check scripts/reconcile-credit-customers.js && node --check scripts/verify-credits-consistency.js &&node --check scripts/verify-password-reset-flow.js && node --check scripts/verify-upload-flow.js && node --check scripts/verify-image-upload-flow.js && node --check scripts/verify-sports-search-flow.js && node --check scripts/verify-current-information-flow.js && node --check src/connectors/safe-download.js && node --check src/search/router.js && node --check src/connectors/composio-adapter.js && npm run typecheck --prefix frontend",
     "test": "node --experimental-test-module-mocks --import ./test/setup-env.js --test test/*.test.js",
     "test:browser": "node --experimental-test-module-mocks --import ./test/setup-env.js --test test/browser-verification.test.js test/browser-tool-activity.test.js test/browser-credits-usage.test.js test/browser-chat-capacity.test.js",
     "credits:verify": "node scripts/verify-credits-consistency.js",
@@ -37,10 +37,10 @@
     "billing:verify-max-prices": "node scripts/verify-max-price-mapping.js"
   },
   "dependencies": {
-    "@better-auth/expo": "^1.7.2",
-    "@better-auth/passkey": "^1.7.2",
+    "@better-auth/expo": "1.7.2",
+    "@better-auth/passkey": "1.7.2",
     "@sentry/node": "^10.73.0",
-    "better-auth": "^1.6.26",
+    "better-auth": "1.7.2",
     "cors": "^2.8.5",
     "docx": "^9.7.1",
     "dotenv": "^16.6.1",
@@ -49,8 +49,9 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.1",
     "helmet": "^8.1.0",
+    "jszip": "3.10.1",
     "mammoth": "^1.12.2",
-    "multer": "^2.4.0",
+    "multer": "^2.5.0",
     "pdf-parse": "^2.4.5",
     "pdfkit": "^0.20.2",
     "pg": "^8.16.3",
@@ -60,11 +61,12 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
-    "@playwright/test": "1.50.1",
+    "@playwright/test": "1.55.1",
     "drizzle-kit": "^0.31.4",
     "jsqr": "^1.4.0"
   },
   "overrides": {
-    "image-size": "^2.0.4"
+    "image-size": "^2.0.4",
+    "body-parser": "2.4.0"
   }
 }

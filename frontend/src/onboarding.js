@@ -16,17 +16,31 @@ const storageKey = (userId) => (userId ? `${STORAGE_PREFIX}:${userId}` : STORAGE
 
 /* --- Answer options ------------------------------------------------------ */
 
-// `mode` seeds which workspace gets surfaced first for a role answer. Icons
-// are lucide names resolved by the view, so this module stays render-free.
-// "code" was offered here before; normalizeOnboarding drops it (and any other
-// value not listed) from answers saved by an older build.
+// What the account will use VibhavGPT for: the tiles of the "What will you use VibhavGPT for?" step (2026-11-20), up to
+// ROLE_PICK_LIMIT of them. `mode` seeds which workspace gets surfaced first for a role answer when the capability step is skipped;
+// Build is a paid workspace, so the coding and 3D answers land in Chat rather than behind a plan wall. Icons are drawn by the view
+// (components/OnboardingIcons.jsx), so this module stays render-free. The earlier values (study, write, research, images) keep their
+// meaning, so saved answers read the same.
 export const ROLE_OPTIONS = [
-  { value: "study", label: "Study", icon: "GraduationCap", mode: "study" },
-  { value: "write", label: "Write", icon: "PenLine", mode: "chat" },
-  { value: "research", label: "Research", icon: "Globe", mode: "chat" },
-  { value: "images", label: "Create images", icon: "Image", mode: "image" },
-  { value: "explore", label: "Explore ideas", icon: "Sparkles", mode: "chat" },
+  { value: "study", label: "Studying & homework", mode: "study" },
+  { value: "code", label: "Coding & building", mode: "chat" },
+  { value: "build-3d", label: "3D Build mode", mode: "chat" },
+  { value: "write", label: "Writing & editing", mode: "chat" },
+  { value: "research", label: "Research", mode: "chat" },
+  { value: "images", label: "AI images", mode: "image" },
+  { value: "email", label: "Email & calendar", mode: "chat" },
+  { value: "docs", label: "Docs & sheets", mode: "chat" },
+  { value: "business", label: "Business & startups", mode: "chat" },
+  { value: "chat", label: "Everyday chat", mode: "chat" },
 ];
+// Answers an older build offered and no longer shows. They are kept when read, so nobody's saved answer is dropped, and Settings
+// still names them; they are not offered as tiles.
+export const ROLE_LEGACY_OPTIONS = [
+  { value: "explore", label: "Explore ideas", mode: "chat" },
+];
+export const ROLE_PICK_LIMIT = 3;
+const ROLE_KNOWN = [...ROLE_OPTIONS, ...ROLE_LEGACY_OPTIONS];
+export const roleLabel = (value) => ROLE_KNOWN.find((option) => option.value === value)?.label ?? null;
 
 // `mode` is the workspace this capability lands in.
 export const CAPABILITY_OPTIONS = [
@@ -38,7 +52,7 @@ export const CAPABILITY_OPTIONS = [
 // Honest about cost before the choice rather than after it: a Free account
 // picking Images is told what it actually costs on this plan.
 export const CAPABILITY_FREE_NOTES = {
-  images: "Free includes 2 images a week. For more you need Plus or Pro; image & document credits don't add images on Free.",
+  images: "Free includes 2 images a week. For more you need Plus or Pro; usage credits don't add images on Free.",
 };
 
 // How much background to assume. "some" is the neutral default and adds no
@@ -56,10 +70,10 @@ export const UNIT_OPTIONS = [
   { value: "imperial", label: "Imperial", detail: "Miles, pounds, Fahrenheit.", icon: "Ruler" },
 ];
 
-// The sky: Deep Space is the default; Daybreak is a deliberate choice.
+// Daybreak is selected by default.
 export const SKY_OPTIONS = [
   { value: "dark", label: "Deep Space", detail: "Warm night, light ink." },
-  { value: "light", label: "Daybreak", detail: "Ivory paper, dark ink." },
+  { value: "light", label: "Daybreak", detail: "Light grey grounds and dark ink." },
 ];
 
 export const PREFERRED_NAME_MAX = 40;
@@ -140,7 +154,7 @@ export const ONBOARDING_STEPS = [
   {
     id: "welcome",
     kind: "welcome",
-    headline: "Meet VibhavGPT.",
+    headline: "Meet VibhavOS.",
     subline: "Set your name, how replies sound and how the app looks. You can change any of it later in Settings.",
     cta: "Set up in a minute",
   },
@@ -148,16 +162,17 @@ export const ONBOARDING_STEPS = [
     id: "name",
     kind: "name",
     field: "preferred_name",
-    headline: "What should VibhavGPT call you?",
+    headline: "What should VibhavOS call you?",
     subline: "Used in greetings and when a reply speaks to you directly. Leave it blank to skip.",
   },
   {
     id: "role",
-    kind: "pills",
+    kind: "tiles",
     field: "role",
     multi: true,
-    headline: "What will you use VibhavGPT for?",
-    subline: "Pick as many as fit. This decides what gets surfaced first.",
+    limit: ROLE_PICK_LIMIT,
+    headline: "What will you use VibhavOS for?",
+    subline: "Pick up to 3. We'll set things up around them.",
     options: ROLE_OPTIONS,
   },
   {
@@ -173,7 +188,7 @@ export const ONBOARDING_STEPS = [
     id: "personality",
     kind: "sliders",
     field: "personality",
-    headline: "Shape how VibhavGPT talks to you.",
+    headline: "Shape how VibhavOS talks to you.",
     subline: "Drag to taste. You can change any of this later in Settings.",
     axes: PERSONALITY_AXES,
   },
@@ -192,8 +207,16 @@ export const ONBOARDING_STEPS = [
     field: "primary_capability",
     multi: false,
     headline: "What matters most?",
-    subline: "This becomes the tab VibhavGPT opens on.",
+    subline: "This becomes the tab VibhavOS opens on.",
     options: CAPABILITY_OPTIONS,
+  },
+  {
+    // The VibhavGPT Buddy (frontend/src/buddy/): keep it or leave it, and give it a name, shape and colour. Saved to the account's
+    // preferences, not to these answers; Continue with nothing changed keeps the default buddy.
+    id: "buddy",
+    kind: "buddy",
+    headline: "Meet your buddy.",
+    subline: "A small companion across your workspace. Name it, pick a shape and colour, or leave it out. It never gets in the way.",
   },
   {
     id: "theme",
@@ -202,7 +225,7 @@ export const ONBOARDING_STEPS = [
     headline: "Pick your sky and universe.",
     subline: "Night or day, and the light running through it. Change either any time in Settings.",
     options: THEME_OPTIONS,
-    cta: "Enter VibhavGPT",
+    cta: "Enter VibhavOS",
   },
 ];
 
@@ -223,7 +246,7 @@ export function defaultOnboarding() {
     personality: defaultPersonality(),
     units: "auto",
     primary_capability: "chat",
-    sky: "dark",
+    sky: "light",
     theme: "deep-space",
   };
 }
@@ -250,8 +273,10 @@ export function normalizeOnboarding(raw) {
   return {
     onboarding_completed: raw.onboarding_completed === true,
     preferred_name: cleanPreferredName(raw.preferred_name),
+    // Kept in the order chosen, without duplicates or unknown values. The pick limit is the survey's: a record saved with more
+    // (before the limit existed) is read as it was.
     role: Array.isArray(raw.role)
-      ? ROLE_OPTIONS.filter((option) => raw.role.includes(option.value)).map((option) => option.value)
+      ? [...new Set(raw.role)].filter((value) => ROLE_KNOWN.some((option) => option.value === value))
       : [],
     expertise: oneOf(EXPERTISE_OPTIONS, raw.expertise, base.expertise),
     personality,
@@ -313,8 +338,8 @@ export function personalityHeadline(personality) {
     .sort((a, b) => Math.abs(b.value - 50) - Math.abs(a.value - 50))
     .slice(0, 2)
     .map(({ axis, value }) => axis.summary[value < NEUTRAL_LOW ? 0 : 1]);
-  if (!moved.length) return "VibhavGPT will keep its balanced default tone.";
-  return `VibhavGPT ${moved.join(" and ")}.`;
+  if (!moved.length) return "VibhavOS will keep its balanced default tone.";
+  return `VibhavOS ${moved.join(" and ")}.`;
 }
 
 /* --- System-prompt mapping ----------------------------------------------- */
@@ -395,7 +420,7 @@ export function landingModeFor(record) {
   if (capability) return capability.mode;
   // No capability answer (the step was skipped): the first role answer that
   // names a workspace is the next best signal.
-  const role = ROLE_OPTIONS.find((option) => record?.role?.includes(option.value) && option.mode !== "chat");
+  const role = ROLE_KNOWN.find((option) => record?.role?.includes(option.value) && option.mode !== "chat");
   return role?.mode ?? "chat";
 }
 

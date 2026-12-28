@@ -1,5 +1,6 @@
 import { config } from "../config.js";
-import { moderationClassifierKey } from "../chat/moderation.js";
+import { moderationClassifierKey, moderationProviderPreferences, moderationProviderResponseMatchesPolicy } from "../chat/moderation.js";
+import { routeAllowed } from "../chat/route-inventory.js";
 
 // One check for every display name the app stores or shows: the account name
 // (sign-up, social sign-in, update-user) and the survey's "Call me" name.
@@ -158,15 +159,18 @@ export async function reviewDisplayName(name, { fetchImpl = fetch, timeoutMs = 3
   // The name goes to the classifier only on an approved provider (see
   // moderationClassifierKey); otherwise the local result stands.
   const apiKey = moderationClassifierKey();
-  if (!apiKey) return local;
+  const provider = moderationProviderPreferences();
+  if (!apiKey || !provider || !routeAllowed("moderation")) return local;
   try {
     const response = await fetchImpl(config.moderationApiUrl, {
       method: "POST",
+      redirect: "error",
       headers: { Authorization: `Bearer ${apiKey.trim()}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model: config.moderationModel,
         temperature: 0.0001,
-        max_completion_tokens: 20,
+        max_tokens: 256,
+        provider,
         messages: [
           { role: "system", content: NAME_REVIEW_PROMPT },
           { role: "user", content: `<display-name>\n${cleanDisplayName(name).normalize("NFKC")}\n</display-name>` },
@@ -176,6 +180,7 @@ export async function reviewDisplayName(name, { fetchImpl = fetch, timeoutMs = 3
     });
     if (!response.ok) return local;
     const data = await response.json();
+    if (!moderationProviderResponseMatchesPolicy(data)) return local;
     return parseReview(data?.choices?.[0]?.message?.content) === false ? { allowed: false, reason: "review" } : local;
   } catch (error) {
     console.warn("Name review unavailable; using the local check only.", { reason: error?.name === "TimeoutError" ? "timeout" : "unavailable" });

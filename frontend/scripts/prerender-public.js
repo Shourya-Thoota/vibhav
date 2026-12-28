@@ -7,6 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { PUBLIC_PAGES, SITE_ORIGIN } from "../src/public-pages.js";
 import { updateMetadata, detailsHtml, escapeHtml } from "./public-html.js";
 import { verifyPublicBuild } from "./verify-public.js";
+import { homeStaticHtml } from "./home-static.js";
+import { HOME_DOCUMENT } from "./home-routes.js";
 
 const root = resolve(import.meta.dirname, "..");
 const dist = resolve(root, "dist");
@@ -14,6 +16,8 @@ const dist = resolve(root, "dist");
 // crawler HTML and the interactive page. No network or account data is read.
 const server = await createServer({ root, configFile: false, plugins: [react()], server: { middlewareMode: true }, appType: "custom", optimizeDeps: { noDiscovery: true } });
 let orbitMarkup = "";
+let homeCopy = null;
+let homeSections = null;
 try {
   const { default: Legal } = await server.ssrLoadModule("/src/Legal.jsx");
   const { PublicPricing } = await server.ssrLoadModule("/src/App.jsx");
@@ -21,6 +25,10 @@ try {
   // reader without script see; the section replaces it when it loads.
   const { OrbitFallback } = await server.ssrLoadModule("/src/orbit-showcase-fallback.jsx");
   orbitMarkup = renderToStaticMarkup(createElement(OrbitFallback));
+  // The entrance page's own words (App.tsx reads the same module).
+  homeCopy = await server.ssrLoadModule("/ice-preview/src/home-copy.ts");
+  const { HomeMore, HomeFooter } = await server.ssrLoadModule("/ice-preview/src/HomeSections.tsx");
+  homeSections = { more: renderToStaticMarkup(createElement(HomeMore)), footer: renderToStaticMarkup(createElement(HomeFooter)) };
   for (const page of ["pricing", "terms", "privacy", "guarantee"]) {
     const file = resolve(dist, `${page}.html`);
     const component = page === "pricing" ? createElement(PublicPricing) : createElement(Legal, { page });
@@ -46,11 +54,13 @@ const homeEffects = manifest["src/home-effects-boot.ts"];
 if (!homeEffects?.file) throw new Error("The homepage animations' entry is missing from the build manifest.");
 await rm(resolve(dist, ".vite"), { recursive: true, force: true });
 
-for (const [path, filename] of [["/home", "home/index.html"], ["/account-deletion", "account-deletion.html"], ["/apps", "apps/index.html"], ["/sources", "sources/index.html"], ["/android", "android/index.html"], ["/vibhavgpt-windows", "vibhavgpt-windows/index.html"]]) {
+// The previous static homepage is no longer served on the web (/home redirects to /), but the native app's landing still frames
+// it, so it is built as before and carries the homepage's metadata (canonical: /).
+for (const [path, filename] of [["/", "home/index.html"], ["/account-deletion", "account-deletion.html"], ["/apps", "apps/index.html"], ["/sources", "sources/index.html"], ["/android", "android/index.html"], ["/vibhavgpt-windows", "vibhavgpt-windows/index.html"]]) {
   const file = resolve(dist, filename);
   let html = updateMetadata(await readFile(file, "utf8"), path);
   // Inject shared visible FAQs only into the standalone utility pages.
-  if (path !== "/home") {
+  if (filename !== "home/index.html") {
     const details = detailsHtml(path);
     html = html.replace("<!-- public-faq -->", details.faq);
   } else {
@@ -71,6 +81,15 @@ for (const [path, filename] of [["/home", "home/index.html"], ["/account-deletio
     const release = JSON.parse(await readFile(resolve(root, "public/android/version.json"), "utf8"));
     html = html.replace(/(id="android-requirements">)[^<]*/, `$1${escapeHtml(release.androidRequirements)}`);
   }
+  await writeFile(file, html);
+}
+// The homepage at / (2026-12-24): the entrance, with the shared metadata and readable HTML for search engines and readers
+// without script. The old static homepage above is still built for the native app's landing.
+{
+  const file = resolve(dist, HOME_DOCUMENT);
+  let html = await readFile(file, "utf8");
+  if (!html.includes("<!-- home-static -->")) throw new Error("The homepage has no <!-- home-static --> marker.");
+  html = updateMetadata(html, "/").replace("<!-- home-static -->", () => homeStaticHtml(homeCopy, homeSections));
   await writeFile(file, html);
 }
 await writeFile(resolve(dist, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${Object.keys(PUBLIC_PAGES).map(path => `  <url><loc>${SITE_ORIGIN}${path}</loc></url>`).join("\n")}\n</urlset>\n`);

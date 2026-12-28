@@ -53,7 +53,7 @@ globalThis.fetch = async (url, init) => {
 };
 const verifyRoute = () => resetRoutePolicyStateForTests("tecton", {
   status: "verified", reason: "verified", model: TECTON_MODEL, hosts: "cloudflare", checkedAt: Date.now(),
-  evidence: { endpoint: { provider_name: "Cloudflare" }, dataPolicy: { training: false, retainsPrompts: false, safetyRetention: false } }, allowedHosts: ["cloudflare"], positiveEvidence: false,
+  evidence: { endpoint: { provider_name: "Cloudflare" }, dataPolicy: { training: false, retainsPrompts: false, safetyRetention: false } }, allowedHosts: ["cloudflare"], verifiedHosts: ["cloudflare"], positiveEvidence: false,
 });
 
 for (const user of ["alice", "bob"]) {
@@ -85,7 +85,8 @@ test("a Build reply in the file format becomes version 1, and the person sees on
   nextReply = `I made a timer page.\n${PAGE}`;
   const { complete, error } = await build("alice", "Build me a timer page");
   assert.ok(complete, JSON.stringify(error));
-  assert.equal(complete.reply, "I made a timer page.");
+  // The summary, then one checked line about what was actually saved (2026-11-23).
+  assert.equal(complete.reply, "I made a timer page.\n\nProject saved as version 1 (app.js, index.html). Open index.html in the project panel to preview or download it.");
   assert.doesNotMatch(complete.reply, /<<<|let seconds/);
   assert.equal(complete.artifact.status, "saved");
   assert.equal(complete.artifact.revision, 1);
@@ -146,7 +147,8 @@ test("a cut-off reply saves nothing, says so, keeps the previous version, and is
   const { complete } = await build("alice", "Rewrite everything", shared.conversationId);
   assert.equal(complete.artifact.status, "invalid");
   assert.match(complete.reply, /cut off before it finished/);
-  assert.match(complete.reply, /previous version, if there is one, is unchanged/);
+  assert.match(complete.reply, /Version 3 of your project is unchanged\./, "the reply names the version that is kept");
+  assert.doesNotMatch(complete.reply, /Here it is/, "the model's summary of files that were not kept is not shown");
   assert.equal(bodies.length, 1, "one paid call: no hidden rewrite");
   const project = (await (await get("alice", `/api/build/conversations/${shared.conversationId}/project`)).json()).project;
   assert.equal(project.current.revision, 3, "the good version stays current");
@@ -199,11 +201,12 @@ test("the preview: a React version comes back with a place for the runtime; a br
 
   nextReply = [`<<<PROJECT kind="react" entry="src/main.jsx">>>`, file("src/main.jsx", 'import x from "left-pad"; console.log(x);')].join("\n") + "\nUses a package.";
   const broken = await build("alice", "Use a package", made.complete.conversationId);
-  assert.ok(broken.complete);
+  // Batch 5: a version that cannot be previewed is not saved, and says why; the working version stays current.
+  assert.equal(broken.complete.artifact.status, "invalid");
+  assert.equal(broken.complete.artifact.code, "preview_failed");
+  assert.match(broken.complete.artifact.problem, /can't load the package "left-pad"/);
   const again = await (await get("alice", `/api/build/conversations/${made.complete.conversationId}/project`)).json();
-  const failed = await get("alice", `/api/build/projects/${again.project.id}/revisions/${again.project.current.revision}/preview`);
-  assert.equal(failed.status, 422);
-  assert.match((await failed.json()).error, /can't load the package "left-pad"/);
+  assert.equal(again.project.current.revision, project.current.revision, "the working version is unchanged");
 });
 
 test("the preview is bundled by esbuild on the API and never run there", async () => {

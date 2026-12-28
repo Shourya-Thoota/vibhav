@@ -120,11 +120,11 @@ test("A8. Internal identity context is preserved (not deleted entirely)", () => 
   for (const tier of ["lumen", "nova", "nebula", "vesper"]) {
     const prompt = buildIdentitySystemPrompt(tier);
     assert.ok(
-      prompt.includes("You are VibhavGPT, created by Vibhav Thoota."),
+      prompt.includes("You are VibhavOS, created by Vibhav Thoota."),
       `Tier '${tier}' must retain canonical product and creator identity`
     );
     assert.ok(
-      prompt.includes('If asked who made, created, built, or developed you, answer directly: "I\'m VibhavGPT, created by Vibhav Thoota."'),
+      prompt.includes('If asked who made, created, built, or developed you, answer directly: "I\'m VibhavOS, created by Vibhav Thoota."'),
       `Tier '${tier}' must retain explicit creator answer`
     );
   }
@@ -194,8 +194,8 @@ test("B4. Explicit identity questions: appropriate branded answer is instructed"
   const prompt = buildIdentitySystemPrompt("lumen", { query: identityQuery });
 
   assert.ok(
-    prompt.includes('If asked who you are or which model you are, identify yourself as VibhavGPT plus your current assistant name above'),
-    "Prompt must instruct identifying as VibhavGPT plus assistant name"
+    prompt.includes('If asked who you are or which model you are, identify yourself as VibhavOS plus your current assistant name above'),
+    "Prompt must instruct identifying as VibhavOS plus assistant name"
   );
 
   // Behavioral contract check for explicit question

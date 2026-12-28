@@ -49,7 +49,7 @@ test("over a merged list, a model change at the old page boundary gets its divid
   const merged = mergeOlderPage(newest, [msg("m1"), msg("m2", "assistant", "nova")]);
   assert.deepEqual([...modelSwitches(merged)], [[2, "Nebula"]], "the divider sits above the first Nebula turn");
   assert.deepEqual(merged.map((message) => message.role === "assistant" ? modelLabel(message.model) : null), [null, "VibhavGPT Nova", null, "VibhavGPT Nebula"]);
-  assert.equal(modelLabel(mergeOlderPage(newest, [msg("m2", "assistant", null)])[0].model), "VibhavGPT", "an old reply with no model still reads VibhavGPT");
+  assert.equal(modelLabel(mergeOlderPage(newest, [msg("m2", "assistant", null)])[0].model), "VibhavOS", "an old reply with no model still reads VibhavOS");
 });
 
 test("the chat asks for earlier pages by cursor, one at a time, never while a reply streams", () => {
@@ -74,7 +74,7 @@ test("the control reads clearly in every state, and missing fields mean no earli
 test("the reader stays put when a page goes in above, and keys never use positions", () => {
   assert.match(app, /useLayoutEffect\(\(\) => \{\s*const anchor = prependAnchorRef\.current;[\s\S]*?node\.scrollTop = restoredScrollTop\(\{ \.\.\.anchor, afterHeight: node\.scrollHeight \}\);\s*\}, \[messages\]\);/);
   assert.match(app, /prependAnchorRef\.current = node \? \{ beforeHeight: node\.scrollHeight, beforeTop: node\.scrollTop \} : null;/);
-  assert.match(app, /if \(skipBottomScrollRef\.current\) \{\s*skipBottomScrollRef\.current = false;\s*return;\s*\}\s*endRef\.current\?\.scrollIntoView/, "the follow-to-bottom effect skips once after a prepend");
+  assert.match(app, /if \(skipBottomScrollRef\.current\) \{\s*skipBottomScrollRef\.current = false;\s*return;\s*\}\s*stickToBottom\(\);/, "the follow-to-bottom effect skips once after a prepend");
   assert.match(app, /<Fragment key=\{messageKey\(message\)\}>/);
   assert.doesNotMatch(app, /key=\{index\}/, "no message is keyed by its position");
   for (const added of [/clientKey: nextClientKey\(\), role: "user", content: autoPrompt\.text/, /\{ \.\.\.partial, clientKey: nextClientKey\(\) \}/, /const userKey = nextClientKey\(\);[\s\S]{0,120}\{\s*clientKey: userKey,\s*role: "user",\s*content: content \|\| "Attached file\(s\)"/, /\{ id: reply\.messageId \?\? null, clientKey: nextClientKey\(\),/]) {

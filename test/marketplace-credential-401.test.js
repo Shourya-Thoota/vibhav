@@ -20,7 +20,7 @@ function verifyRouterRoute(id) {
   resetRoutePolicyStateForTests(marketplaceRoute(id), {
     status: "verified", reason: "verified", model: candidate.model, hosts: candidate.hosts.join("|"), checkedAt: Date.now(),
     evidence: { endpoint: { provider_name: candidate.hosts[0], pricing: { prompt: "0.0000012", completion: "0.000004", input_cache_read: "0.00000024" }, context_length: 202_752, supported_parameters: ["tools", "tool_choice"] }, inputModalities: ["image", "text"], dataPolicy: { training: false, retainsPrompts: false } },
-    allowedHosts: [...candidate.hosts], positiveEvidence: false,
+    allowedHosts: [...candidate.hosts], verifiedHosts: [...candidate.hosts], positiveEvidence: false,
   });
 }
 function readDirectReference(id) {

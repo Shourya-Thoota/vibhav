@@ -1,9 +1,15 @@
+import { reserveSearch } from "./usage.js";
+import { braveRequest, braveResults } from "./brave.js";
+import { examTopic, sportsContext } from "./subject.js";
+import { consequential, emptySchedule, providerSubject } from "./research.js";
+import { isWebUrl, sourceKey } from "./citations.js";
 import { config } from "../config.js";
 import { SPORTS_DOMAINS, validateSportsEvidence } from "./sports-evidence.js";
+import { datedWithin, isDirectoryPage, withoutPeriodWords } from "./date-window.js";
 
 const MAX_RESULTS = 5;
 const CURRENT_INFO = /\b(?:current|latest|live|today(?:'s)?|tonight(?:'s)?|now|right\s+now|recent|breaking|last\s+night|yesterday|last\s+(?:game|match|fixture)|this\s+(?:morning|afternoon|evening|week)|tomorrow)\b/i;
-const NEWS_OR_SPORTS = /\b(?:news|headlines?|politics|election|sports?|scores?|game|match|nba|nfl|mlb|nhl|mls|epl|premier\s+league|serie\s+a|la\s+liga|bundesliga|ligue\s*1|eredivisie|soccer|football|basketball|baseball|hockey|cricket|tennis)\b/i;
+const NEWS_OR_SPORTS = /\b(?:news|headlines?|politics|election|sports?|nba|nfl|mlb|nhl|mls|epl|premier\s+league|serie\s+a|la\s+liga|bundesliga|ligue\s*1|eredivisie|soccer|football|basketball|baseball|hockey|cricket|tennis)\b/i;
 const RESULT_INTENT = /\b(?:score|scores|result|results|final|did\s+.+?\s+win|who\s+won|first\s+\d+\s+games?)\b/i;
 const LOW_QUALITY_CURRENT_PAGE = /\b(?:prediction|forecast(?:ing)?|price\s+target|betting|odds|opinion|editorial|commentary|how\s+to)\b/i;
 
@@ -12,9 +18,16 @@ export function searchOptionsFor(query) {
   // Scoreboards need not be recently published news articles. Restrict by
   // source authority here, and verify event date/status from content later.
   if (isSportsResultQuery(text)) return { topic: "general", searchDepth: "advanced" };
+  if (examTopic(text)) return { searchDepth: CURRENT_INFO.test(text) ? "advanced" : "basic" };
   const current = CURRENT_INFO.test(text);
-  const news = NEWS_OR_SPORTS.test(text);
-  if (current && news) return { topic: "news", timeRange: "day", searchDepth: "advanced" };
+  const news = /\b(?:news|headlines?|politics|elections?|current events?)\b/i.test(text);
+  // Neither a year nor a historical event is a request for the last 24 hours.
+  if (news && /\b(?:19\d{2}|20\d{2}|history|historical|archive|last year)\b/i.test(text)) return {searchDepth:"advanced"};
+  const period = text.match(/\b(this|last|past)\s+(week|month|year)\b/i);
+  if (news && period) {
+    return {topic:"news", searchDepth:"advanced", ...(period[1].toLowerCase() === "last" ? {} : {timeRange:period[2].toLowerCase()})};
+  }
+  if (current && news && !/\b(?:yesterday|last night)\b/i.test(text)) return { topic: "news", timeRange: "day", searchDepth: "advanced" };
   if (current) return { searchDepth: "advanced" };
   // Sports result pages are often less text-dense than news stories. Shallow
   // retrieval finds previews and tournament chatter instead of the score.
@@ -40,7 +53,7 @@ function isWrongCompetition(result, competition) {
 }
 
 function trustedSportsDomains(query) {
-  const text = String(query ?? "").split(/\b(?:Official|Exclude|Requested team:|Opening fixtures)/i)[0];
+  const text = eventSubject(query);
   if (/\b(?:brasileir[oa]|brasileir[aã]o|brazilian|campeonato brasileiro)\b/i.test(text)) {
     return ["ge.globo.com", "cbf.com.br", "espn.com.br", "espn.com", "reuters.com"];
   }
@@ -59,30 +72,38 @@ function trustedSportsDomains(query) {
 
 export function isSportsResultQuery(query) {
   const text = String(query ?? "");
-  return RESULT_INTENT.test(text) && /\b(?:vs\.?|v\.?|win|won|score|scores|sports?|game|match|matches|nba|nfl|mlb|nhl|mls|epl|premier\s+league|serie\s+a|la\s+liga|bundesliga|ligue\s*1|eredivisie|soccer|football|basketball|baseball|hockey|cricket|tennis)\b/i.test(text);
+  return RESULT_INTENT.test(text) && sportsContext(text);
+}
+
+function eventSubject(query) {
+  return String(query).split(/\.\s+(?=Official (?:league |result)|Requested team:|Exclude predictions|Opening fixtures)/i)[0].trim();
 }
 
 export function sportsRetrievalQuery(query, now = new Date()) {
   // Negative instructions containing "predictions/betting" were themselves
   // polluting semantic retrieval. Keep the event query; policy is enforced in
   // code and in the evidence gate, not sent as a list of unwanted search terms.
-  const subject = query.split(/\b(?:Official|Exclude|Requested team:|Opening fixtures)/i)[0].trim();
+  const subject = eventSubject(query);
   return /\b20\d{2}\b/.test(subject) ? subject
     : `${subject} as of ${now.toISOString().slice(0, 10)}`;
 }
 
 function currentCategory(query) {
+  if (examTopic(query)) return null;
   const text = String(query ?? "");
   if (/\b(?:news|headlines?|current\s+events?|election|politics?)\b/i.test(text)) return "news";
-  if (/\b(?:weather|forecast|temperature|rain|snow|wind|humidity|conditions?)\b/i.test(text)) return "weather";
-  if (/\b(?:stock|share\s+price|market|ticker|crypto|cryptocurrency|exchange\s+rate)\b/i.test(text)) return "market";
+  if (/\b(?:weather|weather forecast|temperature|rain|snow|wind|humidity|weather conditions?)\b/i.test(text)) return "weather";
+  if (/\b(?:stock(?!\s+(?:photos?|images?|footage|recipes?))|share\s+price|market (?:price|index|quote|data)|ticker|crypto|cryptocurrency|exchange\s+rate)\b/i.test(text)) return "market";
   if (/\b(?:schedule|flight|departure|arrival|timetable|opening\s+hours?)\b/i.test(text)) return "schedule";
   return null;
 }
 
 function trustedCurrentDomains(query) {
   switch (currentCategory(query)) {
-    case "news": return ["reuters.com", "apnews.com", "bbc.com", "npr.org"];
+    // Local and international reporting often isn't on the four wire sites.
+    // Prefer established sources when ranking instead of excluding all others.
+    case "news": return /\b(?:election|politics|voting)\b/i.test(query)
+      ? ["reuters.com", "apnews.com", "bbc.com", "npr.org"] : null;
     case "weather": return ["weather.gov", "weather.com", "accuweather.com"];
     case "market": return ["nasdaq.com", "finance.yahoo.com", "marketwatch.com", "reuters.com"];
     default: return null;
@@ -133,7 +154,7 @@ function uniqueResults(results) {
   return results.filter((result) => {
     try {
       const url = new URL(result.url);
-      const key = `${url.hostname}${url.pathname}`.toLowerCase();
+      const key = sourceKey(url);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -143,71 +164,161 @@ function uniqueResults(results) {
   });
 }
 
-function isClearlyStaleSeason(result) {
-  const text = `${result.title ?? ""}\n${result.content ?? ""}`;
-  const currentYear = new Date().getUTCFullYear();
-  return [...text.matchAll(/\b(20\d{2})\s*[-–/]\s*(?:20)?\d{2}\b/g)]
-    .some((match) => Number(match[1]) < currentYear - 1);
-}
-
-export async function searchWeb(query, { fetchImpl = fetch, validateSports = validateSportsEvidence, onSources = () => {} } = {}) {
-  if (!query?.trim()) throw new Error("A search query is required.");
-  if (!config.searchApiKey || !config.searchApiUrl) throw new Error("Web search is not configured.");
-  const options = searchOptionsFor(query);
-  const sports = isSportsResultQuery(query);
+function legacyRequest(query, options, sports, full, includeDomains) {
+  const endpoint = new URL(config.searchApiUrl);
+  const tavily = endpoint.origin === "https://api.tavily.com";
   const request = {
-    api_key: config.searchApiKey,
-    query: sports ? sportsRetrievalQuery(query) : query.trim(),
+    ...(tavily ? {include_published_date:true} : {api_key:config.searchApiKey}),
+    query,
     max_results: sports ? 8 : MAX_RESULTS,
-    include_answer: !sports,
+    include_answer: !sports && !full,
     search_depth: options.searchDepth,
   };
   if (options.topic) request.topic = options.topic;
   if (options.timeRange) request.time_range = options.timeRange;
-  const includeDomains = sports ? trustedSportsDomains(query) : trustedCurrentDomains(query);
+  if (full) request.include_raw_content = "text";
   if (sports) {
     request.include_raw_content = "text";
     request.chunks_per_source = 3;
   }
   if (includeDomains) request.include_domains = includeDomains;
-  const response = await fetchImpl(config.searchApiUrl, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(request),
-    signal: AbortSignal.timeout(sports ? 20_000 : 10_000),
-  });
-  if (!response.ok) throw new Error("Web search is temporarily unavailable.");
-  const data = await response.json();
-  const competition = requestedCompetition(query);
+  const headers = tavily ? {Authorization:"Bearer " + config.searchApiKey} : {};
+  return {url:config.searchApiUrl, headers, body:request};
+}
+
+export async function searchWeb(query, { fetchImpl = fetch, validateSports = validateSportsEvidence, signal, clock, requestId, userId, conversationId, searchDb, web=false, research = false, braveTransient = false, onSources = () => {}, window = null } = {}) {
+  if (!query?.trim()) throw new Error("A search query is required.");
+  const brave = config.searchProvider === "brave";
+  if (brave && !config.braveSearchStorage && !braveTransient) {
+    throw Object.assign(new Error("Temporary search is unavailable in this workflow."), {code:"unavailable"});
+  }
+  if (brave && !config.braveSearchEnabled) {
+    throw Object.assign(new Error("Brave Search is disabled."), {code:"disabled"});
+  }
+  if (brave ? !config.braveSearchApiKey : config.searchProvider !== "legacy" || !config.searchApiKey || !config.searchApiUrl) {
+    throw Object.assign(new Error("Web search is not configured."), {code:"unavailable"});
+  }
+  const now = clock ? new Date(clock.day+"T12:00:00Z") : new Date();
+  // Chat adds ranking guidance. Keep it out of provider keywords, topic
+  // classifiers and date restrictions, including when publicQuery truncates it.
+  query = providerSubject(query);
+  const full = consequential(query);
+  const options = searchOptionsFor(query);
+  const sports = isSportsResultQuery(query);
+  const includeDomains = sports ? trustedSportsDomains(query) : trustedCurrentDomains(query);
+  const subject = sports ? eventSubject(query) : query;
+  const dated = /\b(?:yesterday|last night)\b/i.test(query) && !/\b20\d\d\b/.test(query)
+    ? subject+" "+new Date(now.getTime()-86400000).toISOString().slice(0,10) : subject;
+  // A named period (date-window.js) is applied as dates, never as words: its words would match recaps of other weeks.
+  // Live quotes, forecasts and timetables are current without a dated article: they keep the live-information path.
+  window = !sports && window?.from && window?.to && !["market", "weather", "schedule"].includes(currentCategory(query)) ? { from: window.from, to: window.to } : null;
+  // A follow-up can quote "yesterday" from an older turn. Once the dates
+  // are resolved, adding yesterday relative to now would contradict them.
+  const terms = sports ? sportsRetrievalQuery(dated, now) : window ? (withoutPeriodWords(subject) || subject) : dated;
+  web = brave && web && !sports && !full;
+  const request = brave
+    ? braveRequest(terms, {key:config.braveSearchApiKey, timeRange:options.timeRange, window, domains:includeDomains, research, web})
+    : legacyRequest(terms, options, sports, full, includeDomains);
+  const started = Date.now();
+  signal?.throwIfAborted?.();
+  const finish = brave ? await reserveSearch({userId,conversationId,endpoint:web?"web":"context"},searchDb) : null;
+  let response;
+  try {
+    response = await fetchImpl(request.url, {
+      method:"POST", redirect:"error",
+      headers:{"Content-Type":"application/json", ...request.headers},
+      body:JSON.stringify(request.body),
+      signal:AbortSignal.any([AbortSignal.timeout(sports ? 20_000 : 10_000), ...(signal ? [signal] : [])]),
+    });
+  } finally {
+    // A successful HTTP request is billable even if the body is unusable.
+    // Leave the full reservation in place if settlement fails.
+    if (finish) await finish(response?.status).catch(()=>console.error(JSON.stringify({event:"search_settlement_pending"})));
+  }
+  if (!response.ok) {
+    const code = ({401:"auth",403:"auth",402:"quota",432:"quota",433:"quota",429:"limited"})[response.status] || "provider";
+    throw Object.assign(new Error("Web search is temporarily unavailable."),{code});
+  }
+  const payloadData = await response.json();
+  const data = brave ? braveResults(payloadData,web) : payloadData;
+  if (data?.error) throw Object.assign(new Error("Search rejected"), {code:"provider"});
+  if (!Array.isArray(data?.results)) throw Object.assign(new Error("Malformed search response"),{code:"provider"});
+  const retrievedMs = Date.now() - started;
+  const competition = sports ? requestedCompetition(query) : null;
   const category = sports ? null : currentCategory(query);
-  const team = requestedSportsTeam(query);
+  const team = sports ? requestedSportsTeam(query) : null;
+  const pageBodies = new Map();
   let results = uniqueResults((data.results ?? [])
+    .filter(r => typeof r?.url === "string" && isWebUrl(r.url) && !new URL(r.url).username && !new URL(r.url).password)
+    .map(r => ({
+      title: typeof r.title === "string" ? r.title : "",
+      url: r.url,
+      content: typeof r.content === "string" ? r.content.trim() : "",
+      raw_content: typeof r.raw_content === "string" ? r.raw_content.trim() : "",
+      published_date: typeof r.published_date === "string" ? r.published_date : null,
+    }))
+    .filter(r => r.title.trim() || r.content || r.raw_content)
+    .filter(r => {
+      const body = typeof r.raw_content === "string" ? r.raw_content.slice(0,6500) : "";
+      if (!pageBodies.has(r.url)) pageBodies.set(r.url,body);
+      return !full || body.trim().length >= 200;
+    })
+    // For a named period only a page dated inside it is evidence, and a listing of many articles is evidence for none of them.
+    .filter(r => !window || (datedWithin(r.published_date, window) && !isDirectoryPage(r)))
+    .filter(r => {
+      if (window || !options.timeRange || !r.published_date) return true;
+      const published = Date.parse(r.published_date);
+      if (!Number.isFinite(published)) return true;
+      const days = (Date.parse(now.toISOString().slice(0,10)) - Math.floor(published/86400000)*86400000)/86400000;
+      return days >= -1 && days <= ({day:1, week:7, month:31, year:366})[options.timeRange];
+    })
     .map((r) => ({ title: r.title, url: r.url, content: sports
       ? `${(r.content ?? "").slice(0, 1500)}\n${(r.raw_content ?? "").slice(0, 6500)}`
-      : (r.content ?? "").slice(0, 1_500), publishedDate: r.published_date ?? null }))
-    // Historical questions are valid; sports date relevance is checked using
-    // the requested event rather than deleting every older-season page.
-    .filter((result) => sports || !isClearlyStaleSeason(result))
+      : full ? r.raw_content.slice(0, 4500) : (r.content || r.raw_content).slice(0, 1_500), publishedDate: r.published_date ?? null }))
+    // Historical dates in an excerpt do not establish the age of the page.
     .filter((result) => !isWrongCompetition(result, competition))
     .filter((result) => !category || !isLowQualityForCurrentCategory(result, category))
     .filter((result) => resultMentionsRequestedTeam(result, team))
     .filter((result) => resultMatchesDomains(result, includeDomains))
-  ).slice(0, sports ? 8 : MAX_RESULTS);
+  );
+  if (window || category === "news" || sports || research || full || /documentation|official|release notes/i.test(query)) {
+    const authority = r => {
+      const host = new URL(r.url).hostname;
+      return Number((category === "news" && /(^|\.)(?:reuters\.com|apnews\.com|bbc\.com|npr\.org)$/i.test(host)) || /(?:\.gov(?:\.[a-z]{2})?|\.edu|\.gov\.uk|\.int)$|^(?:docs|developer|developers|learn)\./i.test(host) ||
+        /^(?:pubmed\.ncbi\.nlm\.nih\.gov|nature\.com|www\.science\.org)$/.test(host) ||
+        (sports && host.split(".").slice(-2).join(".") === includeDomains?.[0]));
+    };
+    results.sort((a,b)=>authority(b)-authority(a));
+  }
+  results = results.slice(0, sports ? 8 : MAX_RESULTS);
+  const hadPages = Boolean(data.results?.length);
+  let issue;
   // Surface the actual sites while validation runs, without promoting their
   // unverified content into the answer's grounding context.
-  onSources(results.map(({ title, url }) => ({ title, url })));
+  const candidates = results.map(({ title, url }) => ({title, url}));
+  onSources(candidates);
   // Do not pass legacy "Official results only" retrieval boilerplate to the
   // evidence model: it incorrectly disqualified ESPN/AP as non-league sites.
   let scheduledSources = [];
   if (sports) {
-    const validated = await validateSports(query.split(/\b(?:Official|Exclude|Requested team:|Opening fixtures)/i)[0].trim(), results);
+    const noMatches = emptySchedule(query, results.map(r=>({...r,content:pageBodies.get(r.url) || ""})), now.toISOString().slice(0,10));
+    const validated = await validateSports(eventSubject(query), results, { now, signal, clock, requestId, onFailure:()=>{ issue="validation"; } });
     scheduledSources = Array.isArray(validated?.scheduledSources) ? validated.scheduledSources : [];
-    results = Array.isArray(validated) ? validated : [];
+    results = [...(Array.isArray(validated) ? validated : []), ...noMatches];
   }
   results = results.slice(0, MAX_RESULTS);
   // A provider-generated summary can reference a page later removed by our
   // season/recency filtering. For current information, pass only the retained
   // source material to the model.
-  const payload = { answer: options.timeRange || sports || category ? null : data.answer ?? null, results };
+  const payload = { answer: window || options.timeRange || sports || category || !results.length || typeof data.answer !== "string" ? null : data.answer, results };
+  if (window) payload.window = window;
   if (scheduledSources.length) payload.scheduledSources = scheduledSources;
+  if (!results.length && !scheduledSources.length) payload.issue = issue || (hadPages ? "insufficient" : "empty");
+  // When the verifier is unavailable, retain only links to allowlisted
+  // sites for the UI. No unverified snippets, scores or titles enter chat.
+  if (payload.issue === "validation") payload.unverifiedLinks = candidates.slice(0, MAX_RESULTS).map(({url}) => ({url}));
+  if (requestId) console.info(JSON.stringify({event:"search_retrieval",requestId,provider:config.searchProvider,endpoint:brave ? web?"web":"context":"legacy",
+    route:sports ? "sports" : category || "general", retrievedMs, totalMs:Date.now()-started,
+    received:data.results.length, filtered:candidates.length, retained:results.length, outcome:payload.issue || "sources"}));
   return payload;
 }

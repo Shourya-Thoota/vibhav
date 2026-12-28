@@ -143,6 +143,7 @@ Validate docker containers and check health endpoints before routing traffic.`;
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
+      resources: zipPreviewData.resources,
       name: zipPreviewData.name,
       description: zipPreviewData.description,
       instructions: zipPreviewData.instructions,
@@ -153,6 +154,36 @@ Validate docker containers and check health endpoints before routing traffic.`;
   const zipConfirmData = await zipConfirmRes.json();
   assert.equal(zipConfirmData.created, true);
   assert.equal(zipConfirmData.skill.name, "DevOps Automator");
+
+  const itemUrl = baseUrl + "/api/skills/" + zipConfirmData.skill.id;
+  const request = (method, body) => ({method, headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const result = await fetch(itemUrl, request("PUT", { settings:{automatic:false, references:false, action:"checklist"} }));
+  assert.equal(result.status, 200);
+  const execution = await fetch(itemUrl + "/run", request("POST", {input:"TODO: review\n- [x] test"}));
+  assert.equal(execution.status, 200);
+  assert.equal((await execution.json()).result.open, 1);
+  for (const [action,input,expected] of [
+    ["outline","# Title\n### Section","Level gaps: 1"],
+    ["sources","https://example.org/private","Hosts: 1"],
+    ["table","Name\tRole\nJo\t","Valid rows: 1"],
+    ["duplicates","One\none","Repeated lines: 1"],
+  ]) {
+    const change = await fetch(itemUrl,request("PUT",{settings:{action}}));
+    assert.equal(change.status,200);
+    assert.deepEqual((await change.json()).skill.settings,{action,automatic:false,references:false,research:false});
+    const run = await fetch(itemUrl+"/run",request("POST",{input}));
+    assert.equal(run.status,200);
+    assert.match(run.headers.get("cache-control"),/no-store/);
+    assert.ok((await run.json()).result.summary.includes(expected));
+  }
+  const download = await fetch(itemUrl + "/export");
+  assert.equal(download.status, 200);
+  assert.match(download.headers.get("cache-control"), /no-store/);
+  const copy = await JSZip.loadAsync(await download.arrayBuffer());
+  assert.match(await copy.file("references/checklist.md").async("string"), /Check memory/);
+  assert.doesNotMatch(await copy.file("SKILL.md").async("string"), /settings|automatic|userId/);
+  await fetch(itemUrl, request("PUT", {enabled:false}));
+  assert.equal((await fetch(itemUrl + "/run", request("POST", {input:"TODO: review"}))).status,409);
 
   // Check that both skills now persist in database
   const afterZipListRes = await fetch(`${baseUrl}/api/skills`);
@@ -261,4 +292,49 @@ test("End-to-End Skills Import: Validation and security enforcement on upload", 
   assert.equal(emptyNameRes.status, 400);
   const emptyNameData = await emptyNameRes.json();
   assert.match(emptyNameData.error, /Skill name is required/);
+});
+
+test("GitHub install and update reject moved commits, preserve owner settings and record revisions",async t=>{
+  const fixture=await createIsolatedAuthFixture({tier:"pro"});
+  setImporterDbForTest(fixture.db);
+  setSkillsDbForTest(fixture.db);
+  const {baseUrl,close}=await createTestServer(fixture);
+  const original=globalThis.fetch;
+  t.after(async()=>{ globalThis.fetch=original; await close(); await fixture.client.close(); });
+  let sha="a".repeat(40);
+  const url="https://github.com/example/library";
+  globalThis.fetch=async (input,options)=>{
+    if(String(input).startsWith(baseUrl)) return original(input,options);
+    const target=new URL(input);
+    if(target.hostname==="api.github.com"){
+      if(target.pathname.endsWith("/library")) return Response.json({default_branch:"main"});
+      if(target.pathname.endsWith("/commits/main")) return Response.json({sha});
+      if(target.pathname.endsWith("/trees/"+sha)) return Response.json({tree:[{path:"guide/SKILL.md",mode:"100644",type:"blob",size:100}],truncated:false});
+    }
+    if(target.hostname==="raw.githubusercontent.com" && target.pathname.endsWith("/"+sha+"/guide/SKILL.md"))
+      return new Response("---\nname: Guide\nversion: "+sha[0]+"\n---\nUse headings.");
+    throw Error("Unexpected URL");
+  };
+  const send=(path,body,method="POST")=>fetch(baseUrl+"/api/skills/"+path,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const preview=await (await send("github/preview",{url})).json();
+  assert.equal(preview.skills[0].instructions,"Use headings.");
+  const install=()=>send("github/install",{url,path:"guide/SKILL.md",sha:preview.sha});
+  sha="b".repeat(40);
+  assert.equal((await install()).status,409);
+  sha=preview.sha;
+  const {skill}=await (await install()).json();
+  assert.equal(skill.settings.automatic,false);
+  assert.equal(skill.settings.references,false);
+  assert.equal((await (await send("github/preview",{url})).json()).skills[0].installed.id,skill.id);
+  await send(skill.id,{enabled:false,settings:{action:"metrics",automatic:false,references:false}},"PUT");
+  sha="b".repeat(40);
+  const status=await (await send(skill.id+"/check-update",{})).json();
+  assert.equal(status.latestSha,sha);
+  assert.equal((await send(skill.id+"/update",{sha:preview.sha})).status,409);
+  const updated=await (await send(skill.id+"/update",{sha})).json();
+  assert.equal(updated.skill.enabled,false);
+  assert.equal(updated.skill.settings.action,"metrics");
+  assert.equal(updated.skill.version,"b");
+  const detail=await (await fetch(baseUrl+"/api/skills/"+skill.id)).json();
+  assert.equal(detail.skill.revisions[0].version,"a");
 });

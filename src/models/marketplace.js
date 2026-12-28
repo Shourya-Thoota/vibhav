@@ -27,8 +27,9 @@
  * (CREDIT_MICROS). The 10% is the ledger's existing markup (calculateUnifiedLedgerDeductionMicros), applied once, with its rounding:
  * integer micro-dollars, rounded up.
  */
-import { config } from "../config.js";
+import { ANTHROPIC_HAIKU_ZDR_ROUTE, config } from "../config.js";
 import { GUARD_INTERVAL_MS, GUARD_MAX_AGE_MS, routePolicyState } from "../chat/route-policy-guard.js";
+import { zenithRouteState } from "../chat/route-inventory.js";
 import { CREDIT_MICROS } from "../../frontend/src/credits-policy.js";
 import {
   HOUSE_INTELLIGENCE, HOUSE_MODELS, HOUSE_PLAN_COPY, INTELLIGENCE_LABELS, THIRD_PARTY_MODELS, THIRD_PARTY_PROVIDERS, currentThirdPartyKey,
@@ -48,17 +49,27 @@ export const MARKETPLACE_ROUTES = Object.freeze({
   // standard price. The router lists the discounted Flex tier ("openai/flex") first; reading that row charged half the real cost.
   "gpt-6-luna": Object.freeze({ transport: "direct", model: "gpt-6-luna", reference: Object.freeze({ model: "openai/gpt-6-luna", host: "OpenAI", tag: "openai" }) }),
   "gpt-6.1-terra": Object.freeze({ transport: "direct", model: "gpt-6.1-terra", reference: Object.freeze({ model: "openai/gpt-6.1-terra", host: "OpenAI", tag: "openai" }) }),
-  // GPT-6.2 Sol and Astra replace GPT-6.1 Sol and GPT-6 Astra (owner, 2026-11-17): OpenAI's model ids, on the same direct Responses API
+  // GPT-6.2 Sol and GPT-6.3 Astra use OpenAI's model ids, on the same direct Responses API
   // route (store: false; tools only through Responses, which these models require). Their live prices are read at OpenAI's standard row.
   "gpt-6.2-sol": Object.freeze({ transport: "direct", model: "gpt-6.2-sol", reference: Object.freeze({ model: "openai/gpt-6.2-sol", host: "OpenAI", tag: "openai" }) }),
-  "gpt-6.2-astra": Object.freeze({ transport: "direct", model: "gpt-6.2-astra", reference: Object.freeze({ model: "openai/gpt-6.2-astra", host: "OpenAI", tag: "openai" }) }),
+  "gpt-6.3-astra": Object.freeze({ transport: "direct", model: "gpt-6.3-astra", reference: Object.freeze({ model: "openai/gpt-6.3-astra", host: "OpenAI", tag: "openai" }) }),
   // Gemini 4 (owner request, 2026-11-16): Google's own Gemini API (its OpenAI-compatible chat endpoint) with the owner's paid key
   // (GEMINI_API_KEY; connection "google"). The reference is Google AI Studio's standard row ("google-ai-studio"): the router lists the
   // half-price Flex row first, and reading that would charge half the real cost (as happened once with GPT-6). The live price follows
-  // Google's own changes, such as Carbon's and Argon's introductory rate ending on 2026-12-01.
-  "gemini-4-hydrogen": Object.freeze({ transport: "direct", connection: "google", api: "chat", model: "gemini-4-hydrogen", reference: Object.freeze({ model: "google/gemini-4-hydrogen", host: "Google AI Studio", tag: "google-ai-studio" }) }),
-  "gemini-4-argon": Object.freeze({ transport: "direct", connection: "google", api: "chat", model: "gemini-4-argon", reference: Object.freeze({ model: "google/gemini-4-argon", host: "Google AI Studio", tag: "google-ai-studio" }) }),
+  // Google's own changes, such as Carbon's introductory rate ending on 2026-12-01. Gemini 4 Neon replaces Argon (2026-12-08); a stored
+  // gemini-4-argon is read as Neon (RETIRED_THIRD_PARTY_IDS), so no request is sent to the deprecated id. Gemini Helium replaces Gemini 4
+  // Hydrogen (owner, 2026-12-18): Google's id is gemini-helium (Gemini API models and deprecations pages: released 2026-12-18, no shutdown
+  // date). Hydrogen is still offered by Google; a stored gemini-4-hydrogen is read as Helium, so no request is sent to it from here.
+  "gemini-helium": Object.freeze({ transport: "direct", connection: "google", api: "chat", model: "gemini-helium", reference: Object.freeze({ model: "google/gemini-helium", host: "Google AI Studio", tag: "google-ai-studio" }) }),
+  "gemini-4-neon": Object.freeze({ transport: "direct", connection: "google", api: "chat", model: "gemini-4-neon", reference: Object.freeze({ model: "google/gemini-4-neon", host: "Google AI Studio", tag: "google-ai-studio" }) }),
   "gemini-4-carbon": Object.freeze({ transport: "direct", connection: "google", api: "chat", model: "gemini-4-carbon", reference: Object.freeze({ model: "google/gemini-4-carbon", host: "Google AI Studio", tag: "google-ai-studio" }) }),
+  // Anthropic Claude via OpenRouter ZDR hosts (#43). Haiku 5.5 shares one route definition with Lumen (ANTHROPIC_HAIKU_ZDR_ROUTE).
+  // Fable (anthropic/claude-fable-5.2) is intentionally excluded because it has no ZDR endpoint on OpenRouter.
+  // Sonnet 5.6 replaces Sonnet 5.5 (owner, 2026-12-22): the same two hosts, zero retention on both, the same price. A stored claude-sonnet-5.5 is
+  // read as 5.6 (RETIRED_THIRD_PARTY_IDS). Opus stays at 5.5: Opus 5.6 fails the guard (retention-not-zero), because Anthropic requires 30-day retention.
+  "claude-haiku-5.5": ANTHROPIC_HAIKU_ZDR_ROUTE,
+  "claude-sonnet-5.6": Object.freeze({ transport: "router", model: "anthropic/claude-sonnet-5.6", hosts: Object.freeze(["google-vertex/global", "amazon-bedrock"]) }),
+  "claude-opus-5.5": Object.freeze({ transport: "router", model: "anthropic/claude-opus-5.5", hosts: Object.freeze(["google-vertex/global", "amazon-bedrock"]) }),
 });
 // Kept for the evidence tests: the router model behind each router route.
 export const MARKETPLACE_ROUTER_MODELS = Object.freeze(Object.fromEntries(Object.entries(MARKETPLACE_ROUTES).filter(([, route]) => route.transport === "router").map(([id, route]) => [id, route.model])));
@@ -84,12 +95,15 @@ export const MARKETPLACE_CANDIDATES = Object.freeze(THIRD_PARTY_MODELS.map((mode
 export const ROUTER_MARKETPLACE_CANDIDATES = Object.freeze(MARKETPLACE_CANDIDATES.filter((candidate) => candidate.transport === "router"));
 export const DIRECT_MARKETPLACE_CANDIDATES = Object.freeze(MARKETPLACE_CANDIDATES.filter((candidate) => candidate.transport === "direct"));
 
-// Zenith's engine (owner decision, Slice 7), verified like every other route and recorded in docs/models/marketplace-evidence.md. It is
-// the configured default (config.js ZENITH_DEFAULT_MODEL); CHAT_MODEL_ZENITH overrides it.
-// Vulcan's proposed migration (Cohere Command A+) is recorded alongside it: it fails the guard (its only host retains prompts), so Vulcan
-// is unchanged.
+// Zenith's configured engine: direct OpenAI Responses integration (`gpt-6.2-sol`, store: false, no background persistence,
+// no fallback). Kept disabled until exact OpenAI project ZDR and data-sharing opt-out are verified (CHAT_ZENITH_DIRECT_ZDR_VERIFIED=true).
 export const ZENITH_CANDIDATES = Object.freeze([
-  Object.freeze({ model: "mistralai/mistral-large-4-0", hosts: ["mistral/zdr"] }),
+  Object.freeze({ transport: "direct", connection: "study", api: "responses", model: "gpt-6.2-sol", store: false }),
+]);
+// Router paths remain disabled: every public OpenRouter Sol endpoint retains prompts or uses Safety Retention, and Neon lacks verified strict-ZDR proof.
+export const ZENITH_DISABLED_CANDIDATES = Object.freeze([
+  Object.freeze({ model: "openai/gpt-6.2-sol", reason: "retention-not-zero" }),
+  Object.freeze({ model: "google/gemini-4-neon", reason: "policy-not-found" }),
 ]);
 export const VESPER_MIGRATION_CANDIDATES = Object.freeze([
   Object.freeze({ model: "cohere/command-a-plus", hosts: ["Cohere"] }),
@@ -265,6 +279,45 @@ export function listedMarketplaceModels(options = {}) {
     .map(({ model, listing }) => ({ ...model, providerLabel: providerName(model.provider), price: listing.price, contextLength: listing.capability.contextLength, vision: listing.capability.vision && model.vision }));
 }
 
+function zenithPickerAvailability(now) {
+  const state = zenithRouteState(config, { now });
+  if (state.approved) return { available: true };
+  if (state.reason === "openai-project-zdr-unverified") {
+    return {
+      available: false,
+      unavailableCopy: "Unavailable until zero-data-retention and data-sharing opt-out are verified for this deployment.",
+    };
+  }
+  if (state.reason === "missing-direct-credential" || state.reason === "missing-router-credential") {
+    return {
+      available: false,
+      unavailableCopy: "Unavailable until credentials and zero-data-retention approval are verified for this endpoint.",
+    };
+  }
+  if (state.reason === "missing-endpoint-tag") {
+    return {
+      available: false,
+      unavailableCopy: "Unavailable until a strict zero-data-retention endpoint tag is configured.",
+    };
+  }
+  if (state.reason === "org-access-unverified") {
+    return {
+      available: false,
+      unavailableCopy: "Unavailable until org endpoint access is verified for strict zero-data-retention.",
+    };
+  }
+  if (state.reason === "policy-not-found") {
+    return {
+      available: false,
+      unavailableCopy: "Unavailable until documented zero-retention, non-training, and non-publication flags are verified for this endpoint.",
+    };
+  }
+  return {
+    available: false,
+    unavailableCopy: "Unavailable until its strict zero-data-retention route is verified.",
+  };
+}
+
 /**
  * The picker's lineup for a plan: the house models first (each with its intelligence label and whether the plan includes it), then
  * one group per provider holding its listed third-party models, each marked allowed or locked by its plan floor. A provider with
@@ -281,6 +334,7 @@ export function buildPickerLineup({ plan = "free", marketplaceEnabled = true, no
     intelligenceLabel: INTELLIGENCE_LABELS[HOUSE_INTELLIGENCE[model.id]],
     allowed: planIncludesHouseModel(plan, model.id),
     lockedCopy: HOUSE_PLAN_COPY[model.id],
+    ...(model.id === "zenith" ? zenithPickerAvailability(now) : { available: true }),
   }));
   const listed = marketplaceEnabled ? listedMarketplaceModels({ now }) : [];
   const providers = THIRD_PARTY_PROVIDERS

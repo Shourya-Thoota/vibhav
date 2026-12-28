@@ -1,21 +1,33 @@
 import * as React from "react";
 import { IconChevronRight } from "@tabler/icons-react";
-import { liveStatusLabel, thoughtLabel } from "../../live-status.js";
+import { liveStatusLabel, thoughtLabel, isCountingPhase } from "../../live-status.js";
 import { thinkingSteps } from "../../thinking-steps.js";
 import "./thinking-tool.css";
 import "./reasoning-trace.css";
 
 // The waiting reply's status, with a live seconds counter while thinking.
-export function LiveStatusLabel({ phase, attempt, maxAttempts, service, tier, startedAt }) {
+export function LiveStatusLabel({ phase, attempt, maxAttempts, service, tier, topic, startedAt, label, sections, figures }) {
   const [now, setNow] = React.useState(() => Date.now());
-  const counting = phase !== "attachments" && phase !== "searching" && phase !== "retrying" && phase !== "busy" && !(service && String(phase).startsWith("connector_"));
+  const counting = !label && isCountingPhase({ phase, service });
   React.useEffect(() => {
     if (!counting) return undefined;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(timer);
   }, [counting, startedAt]);
-  return <span aria-live="polite">{liveStatusLabel({ phase, attempt, maxAttempts, service, tier, seconds: startedAt ? (now - startedAt) / 1000 : 0 })}</span>;
+  return <span aria-live="polite">{liveStatusLabel({ phase, attempt, maxAttempts, service, tier, topic, label, sections, figures, seconds: startedAt ? (now - startedAt) / 1000 : 0 })}</span>;
+}
+
+/** The whole turn's elapsed time, beside a phase whose label does not count its own (searching, reading from a service...). */
+export function TurnElapsed({ startedAt }) {
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    if (!startedAt) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [startedAt]);
+  if (!startedAt) return null;
+  return <span className="thinking-tool__elapsed"> ({Math.max(0, Math.floor((now - startedAt) / 1000))} s)</span>;
 }
 
 // The thinking itself, as titled steps: each titled phase gets a small
@@ -44,7 +56,7 @@ function ThinkingSteps({ text }) {
 }
 
 // The orb from the live thinking pill, at rest.
-const restingOrb = <span className="thinking-tool__orb" aria-hidden="true"><i /><i /><i /></span>;
+const restingOrb = <span className="thinking-tool__orb" aria-hidden="true" />;
 
 // The model's own thinking. It stays open while the model thinks, then folds
 // into a "Thought for X s" pill, the same orb pill as the live one. Thinking

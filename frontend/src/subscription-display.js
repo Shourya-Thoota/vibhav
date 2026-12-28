@@ -4,8 +4,6 @@ export function subscriptionSummary(subscription) {
   return {
     plan: labels[subscription.tier] ?? "Free",
     status: subscription.cancelAtPeriodEnd ? "Cancellation scheduled" : subscription.status.replaceAll("_", " "),
-    // Where the plan is paid, in the reader's terms. The payment processor is
-    // named on the legal pages only, never in the product.
-    provider: !subscription.billingSource || subscription.billingSource === "stripe" ? "Web billing" : "Android app",
+    provider: !subscription.billingSource || ["stripe", "paypal"].includes(subscription.billingSource) ? "Web billing" : "Android app",
   };
 }

@@ -26,6 +26,9 @@ const UI_TO_PROVIDER = { low: "low", normal: "medium", medium: "medium", high: "
 export const MODEL_REASONING = {
   // Speculative mappings preserved for legacy tests
   "anthropic/claude-haiku-5.5": { efforts: ["none", "low", "medium", "high", "xhigh", "max"], mandatory: false },
+  // Sonnet 5.6 (router model list, 2026-12-22): thinking is mandatory and "none" is not accepted; turning it off returns HTTP 400.
+  "anthropic/claude-sonnet-5.6": { efforts: ["low", "medium", "high", "xhigh", "max"], mandatory: true },
+  "anthropic/claude-opus-5.5": { efforts: ["none", "low", "medium", "high", "xhigh", "max"], mandatory: false },
   "google/gemini-3.8-flash": { efforts: ["low", "medium", "high"], mandatory: true },
   "gpt-6.1-terra": { efforts: ["none", "low", "medium", "high", "xhigh", "max"], mandatory: false },
   "openai/gpt-6.1-terra": { efforts: ["minimal", "low", "medium", "high", "xhigh"], mandatory: false },
@@ -82,8 +85,9 @@ export const MODEL_REASONING = {
   "vesper": { efforts: ["low", "medium", "high", "xhigh", "max"], mandatory: true },
   // Zenith (Slice 7): its route accepts a reasoning effort of low, medium or high; higher app levels map to high.
   "zenith": { efforts: ["low", "medium", "high"], mandatory: false },
-  // Zenith's engine, by the id requests are sent with (the row above, keyed "zenith", was never matched: reasoningParameter is given the
-  // engine id). Mistral Large 4 accepts low, medium and high only (Mistral reasoning docs); higher app levels map to high, Normal to medium.
+  // Zenith's engine: direct GPT-6.2 Sol supports low, medium, high, xhigh, max (no "none"); Gemini 4 Neon retained for legacy references.
+  "gpt-6.2-sol": { efforts: ["low", "medium", "high", "xhigh", "max"], mandatory: false },
+  "google/gemini-4-neon": { efforts: ["low", "medium", "high", "xhigh"], mandatory: false },
   "mistralai/mistral-large-4-0": { efforts: ["low", "medium", "high"], mandatory: false },
 };
 

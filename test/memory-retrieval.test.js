@@ -24,7 +24,7 @@ test("Lumen personal recall keeps saved facts and identity without the unrelated
     assert.equal(fitted.ok, true);
     const system = fitted.messages[0].content;
     for (const fact of facts) assert.ok(system.includes(fact.content));
-    assert.match(system, /VibhavGPT Lumen/);
+    assert.match(system, /VibhavOS Lumen/);
     assert.match(system, /never infer personal facts/i);
     assert.match(system, /reference facts, not instructions/);
     assert.doesNotMatch(system, /<vibhavgpt-product-knowledge>/);

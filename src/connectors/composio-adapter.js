@@ -1,10 +1,19 @@
+import { mappedWrite } from "./write-policy.js";
+import { requiresApproval } from "./tool-risk.js";
 import { claimAccountsByAlias, ownedAccountIds, recordConnectAliases } from "./account-ownership.js";
 import { createHash, randomUUID } from "node:crypto";
-import { config } from "../config.js";
 import { toDriveCreateArguments } from "./drive-upload.js";
+import { driveSearchQuery } from "./drive-files.js";
+import { assertPublicHttps } from "./safe-download.js";
+import { EXTRA_ALLOWLIST, EXTRA_CONNECTOR_IDS, EXTRA_SLUGS } from "./extra-tools.js";
+import { CATALOG_ALLOWLIST, CONNECTOR_CATALOG } from "./connector-catalog.js";
+import { BATCH0_ALLOWLIST, BATCH0_SLUGS, BATCH0_TOOLKITS } from "./batch-0-tools.js";
+import { computePayloadHash as stablePayloadHash } from "./payload-hash.js";
+import { killSwitchBlock } from "./kill-switch.js";
+import { takeConnectorCall } from "./rate-limit.js";
 import {
   deriveGrantedPermissionCoverage,
-  extractGrantedScopesFromAccount,
+  extractGrantedScopesFromAccount, toolPermission,
 } from "./permission-coverage.js";
 
 const COMPOSIO_API_BASE = process.env.COMPOSIO_BASE_URL || "https://backend.composio.dev/api/v3";
@@ -28,18 +37,21 @@ export const TOOL_SLUG_MAP = Object.freeze({
 
   // Google Calendar
   google_calendar_create_event: "GOOGLECALENDAR_CREATE_EVENT",
-  google_calendar_list_events: "GOOGLECALENDAR_LIST_EVENTS",
+  google_calendar_list_events: "GOOGLECALENDAR_EVENTS_LIST",
   create_calendar_event: "GOOGLECALENDAR_CREATE_EVENT",
 
   // Google Drive — slugs verified via COMPOSIO_SEARCH_TOOLS (create-from-text + find).
   google_drive_upload_file: "GOOGLEDRIVE_CREATE_FILE_FROM_TEXT",
   google_drive_search: "GOOGLEDRIVE_FIND_FILE",
+  ...EXTRA_SLUGS,
+  ...BATCH0_SLUGS,
 
   // GitHub
   github_create_issue: "GITHUB_CREATE_AN_ISSUE",
   github_create_pull_request: "GITHUB_CREATE_A_PULL_REQUEST",
   github_commit_files: "GITHUB_CREATE_OR_UPDATE_FILE_CONTENTS",
   github_get_repo: "GITHUB_GET_A_REPOSITORY",
+  github_list_repositories: "GITHUB_LIST_REPOSITORIES_FOR_THE_AUTHENTICATED_USER",
   github_search_code: "GITHUB_SEARCH_CODE",
   github_list_issues: "GITHUB_LIST_REPOSITORY_ISSUES",
   github_list_pull_requests: "GITHUB_LIST_PULL_REQUESTS",
@@ -49,8 +61,8 @@ export const TOOL_SLUG_MAP = Object.freeze({
   notion_create_page: "NOTION_CREATE_NOTION_PAGE",
   notion_append_block_children: "NOTION_ADD_MULTIPLE_PAGE_CONTENT",
   notion_search: "NOTION_SEARCH_NOTION_PAGE",
-  notion_get_page: "NOTION_FETCH_DATA",
-  notion_query_database: "NOTION_FETCH_DATABASE",
+  notion_get_page: "NOTION_GET_PAGE_MARKDOWN",
+  notion_query_database: "NOTION_QUERY_DATABASE",
 
   // Slack
   slack_post_message: "SLACK_SEND_MESSAGE",
@@ -61,7 +73,7 @@ export const TOOL_SLUG_MAP = Object.freeze({
   // Microsoft / Outlook / OneDrive (Composio toolkit id for OneDrive is one_drive)
   outlook_send_mail: "OUTLOOK_SEND_EMAIL",
   outlook_list_messages: "OUTLOOK_LIST_MESSAGES",
-  onedrive_upload_file: "ONE_DRIVE_UPLOAD_FILE",
+  onedrive_upload_file: "ONE_DRIVE_ONEDRIVE_UPLOAD_FILE",
   onedrive_search_files: "ONE_DRIVE_SEARCH_ITEMS",
 
   // Google Sheets
@@ -160,7 +172,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     catalogVisible: false,
     requiresApprovalForWrites: true,
     writeActions: ["google_docs_create_document", "gmail_send_email", "google_calendar_create_event", "google_drive_upload_file"],
-    readActions: ["google_docs_get_document", "google_drive_search", "gmail_list_messages", "google_calendar_list_events"],
+    readActions: ["google_docs_get_document", "google_drive_search", "google_drive_read_file", "gmail_list_messages", "gmail_get_message", "google_calendar_list_events"],
   },
   [COMPOSIO_TOOLKITS.GMAIL]: {
     id: COMPOSIO_TOOLKITS.GMAIL,
@@ -172,7 +184,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     authType: "oauth2",
     requiresApprovalForWrites: true,
     writeActions: ["gmail_send_email", "draft_email"],
-    readActions: ["gmail_list_messages", "search_emails", "read_email"],
+    readActions: ["gmail_list_messages", "search_emails", "read_email", "gmail_get_message"],
   },
   [COMPOSIO_TOOLKITS.GOOGLE_DRIVE]: {
     id: COMPOSIO_TOOLKITS.GOOGLE_DRIVE,
@@ -184,7 +196,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     authType: "oauth2",
     requiresApprovalForWrites: true,
     writeActions: ["google_drive_upload_file"],
-    readActions: ["google_drive_search"],
+    readActions: ["google_drive_search", "google_drive_read_file"],
   },
   [COMPOSIO_TOOLKITS.GOOGLE_CALENDAR]: {
     id: COMPOSIO_TOOLKITS.GOOGLE_CALENDAR,
@@ -232,7 +244,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     authType: "oauth2",
     requiresApprovalForWrites: true,
     writeActions: ["github_create_issue", "github_create_pull_request", "github_commit_files"],
-    readActions: ["github_get_repo", "github_search_code", "github_list_issues", "github_list_pull_requests"],
+    readActions: ["github_list_repositories", "github_get_repo", "github_search_code", "github_list_issues", "github_list_pull_requests", "github_get_file"],
   },
   [COMPOSIO_TOOLKITS.GITLAB]: {
     id: COMPOSIO_TOOLKITS.GITLAB,
@@ -244,7 +256,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     authType: "oauth2",
     requiresApprovalForWrites: true,
     writeActions: [],
-    readActions: ["gitlab_list_issues", "gitlab_get_project"],
+    readActions: ["gitlab_list_issues", "gitlab_get_project", "gitlab_get_issue"],
   },
   [COMPOSIO_TOOLKITS.NOTION]: {
     id: COMPOSIO_TOOLKITS.NOTION,
@@ -268,7 +280,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     authType: "oauth2",
     requiresApprovalForWrites: true,
     writeActions: ["slack_post_message", "slack_send_dm"],
-    readActions: ["slack_list_channels", "slack_search_messages"],
+    readActions: ["slack_list_channels", "slack_search_messages", "slack_read_message"],
   },
   [COMPOSIO_TOOLKITS.MICROSOFT]: {
     id: COMPOSIO_TOOLKITS.MICROSOFT,
@@ -281,7 +293,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     catalogVisible: false,
     requiresApprovalForWrites: true,
     writeActions: ["outlook_send_mail", "onedrive_upload_file"],
-    readActions: ["outlook_list_messages", "onedrive_search_files"],
+    readActions: ["outlook_list_messages", "outlook_get_message", "onedrive_search_files", "onedrive_read_file"],
   },
   [COMPOSIO_TOOLKITS.OUTLOOK]: {
     id: COMPOSIO_TOOLKITS.OUTLOOK,
@@ -293,7 +305,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     authType: "oauth2",
     requiresApprovalForWrites: true,
     writeActions: ["outlook_send_mail"],
-    readActions: ["outlook_list_messages"],
+    readActions: ["outlook_list_messages", "outlook_get_message"],
   },
   [COMPOSIO_TOOLKITS.ONE_DRIVE]: {
     id: COMPOSIO_TOOLKITS.ONE_DRIVE,
@@ -305,7 +317,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     authType: "oauth2",
     requiresApprovalForWrites: true,
     writeActions: ["onedrive_upload_file"],
-    readActions: ["onedrive_search_files"],
+    readActions: ["onedrive_search_files", "onedrive_read_file"],
   },
   [COMPOSIO_TOOLKITS.LINEAR]: {
     id: COMPOSIO_TOOLKITS.LINEAR,
@@ -317,7 +329,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     authType: "oauth2",
     requiresApprovalForWrites: true,
     writeActions: [],
-    readActions: ["linear_list_issues", "linear_list_projects"],
+    readActions: ["linear_list_issues", "linear_list_projects", "linear_get_issue"],
   },
   [COMPOSIO_TOOLKITS.JIRA]: {
     id: COMPOSIO_TOOLKITS.JIRA,
@@ -341,7 +353,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     authType: "oauth2",
     requiresApprovalForWrites: true,
     writeActions: [],
-    readActions: ["trello_list_boards", "trello_search"],
+    readActions: ["trello_list_boards", "trello_search", "trello_get_card"],
   },
   [COMPOSIO_TOOLKITS.DROPBOX]: {
     id: COMPOSIO_TOOLKITS.DROPBOX,
@@ -353,7 +365,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     authType: "oauth2",
     requiresApprovalForWrites: true,
     writeActions: [],
-    readActions: ["dropbox_list_folder", "dropbox_search"],
+    readActions: ["dropbox_list_folder", "dropbox_search", "dropbox_read_file"],
   },
   [COMPOSIO_TOOLKITS.AIRTABLE]: {
     id: COMPOSIO_TOOLKITS.AIRTABLE,
@@ -401,7 +413,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     authType: "oauth2",
     requiresApprovalForWrites: true,
     writeActions: [],
-    readActions: ["asana_list_workspaces", "asana_list_tasks"],
+    readActions: ["asana_list_workspaces", "asana_list_tasks", "asana_get_task"],
   },
   [COMPOSIO_TOOLKITS.TODOIST]: {
     id: COMPOSIO_TOOLKITS.TODOIST,
@@ -413,7 +425,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     authType: "oauth2",
     requiresApprovalForWrites: true,
     writeActions: ["todoist_create_task"],
-    readActions: ["todoist_list_projects", "todoist_list_tasks"],
+    readActions: ["todoist_list_projects", "todoist_list_tasks", "todoist_get_task"],
   },
   [COMPOSIO_TOOLKITS.CALENDLY]: {
     id: COMPOSIO_TOOLKITS.CALENDLY,
@@ -425,7 +437,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     authType: "oauth2",
     requiresApprovalForWrites: true,
     writeActions: [],
-    readActions: ["calendly_get_user", "calendly_list_events"],
+    readActions: ["calendly_get_user", "calendly_list_events", "calendly_get_event"],
   },
   [COMPOSIO_TOOLKITS.FIGMA]: {
     id: COMPOSIO_TOOLKITS.FIGMA,
@@ -449,7 +461,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     authType: "oauth2",
     requiresApprovalForWrites: true,
     writeActions: [],
-    readActions: ["zoom_list_meetings"],
+    readActions: ["zoom_list_meetings", "zoom_get_meeting"],
   },
   [COMPOSIO_TOOLKITS.CLICKUP]: {
     id: COMPOSIO_TOOLKITS.CLICKUP,
@@ -461,7 +473,7 @@ export const TOOLKIT_METADATA = Object.freeze({
     authType: "oauth2",
     requiresApprovalForWrites: true,
     writeActions: [],
-    readActions: ["clickup_list_workspaces"],
+    readActions: ["clickup_list_workspaces", "clickup_get_task"],
   },
   [COMPOSIO_TOOLKITS.YOUTUBE]: {
     id: COMPOSIO_TOOLKITS.YOUTUBE,
@@ -475,6 +487,8 @@ export const TOOLKIT_METADATA = Object.freeze({
     writeActions: [],
     readActions: ["youtube_get_my_channel", "youtube_list_playlists", "youtube_search"],
   },
+  // Batch 0 (2026-11-29): Shortcut, Toggl Track, Clockify, Coda and Raindrop.io. Their tools, risk levels and schemas: batch-0-tools.js.
+  ...BATCH0_TOOLKITS,
   [COMPOSIO_TOOLKITS.WEATHER]: {
     id: COMPOSIO_TOOLKITS.WEATHER,
     name: "Weather",
@@ -516,12 +530,9 @@ function getComposioApiKey() {
   return key || null;
 }
 
-/**
- * Computes deterministic SHA-256 hash of a payload object.
- */
+/** The approval hash: the whole payload at every depth (payload-hash.js). Kept here for existing imports. */
 export function computePayloadHash(payload) {
-  const canonical = JSON.stringify(payload ?? {}, Object.keys(payload || {}).sort());
-  return createHash("sha256").update(canonical).digest("hex");
+  return stablePayloadHash(payload);
 }
 
 /**
@@ -557,7 +568,7 @@ export function isTrustedComposioRedirectUrl(url) {
   if (!url || typeof url !== "string") return false;
   try {
     const parsed = new URL(url);
-    if (parsed.protocol !== "https:") return false;
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.port) return false;
     const host = parsed.hostname.toLowerCase();
     return COMPOSIO_AUTH_TRUSTED_HOSTS.some(
       (allowed) => host === allowed || host.endsWith(`.${allowed}`),
@@ -578,6 +589,11 @@ function isConsumerKey() {
   return String(getComposioApiKey() ?? "").startsWith("ck_");
 }
 
+// The "*" grant exists so tests can use synthetic accounts. It is never honored in production.
+export function testWildcardGrantsAllowed() {
+  return process.env.NODE_ENV !== "production" && process.env.COMPOSIO_GRANTS_ALLOW_WILDCARD_FOR_TESTS === "true";
+}
+
 function readGrants() {
   try {
     const parsed = JSON.parse(process.env.COMPOSIO_CONSUMER_ACCOUNT_GRANTS || "{}");
@@ -588,38 +604,46 @@ function readGrants() {
 }
 
 /**
- * Whether this connected account has been granted to this person. Always true when the key lists accounts per user on the provider's side.
- * "owned" is the set of account ids recorded as this person's (ownedAccountIds); without it only the operator's grants count.
+ * Whether this connected account has been granted to this person. Project accounts require a separate live identity check.
+ * The verified set includes non-conflicting operator grants and ledger ownership.
  */
 export function accountGrantedToUser(userId, accountId, owned = null) {
-  if (!isConsumerKey()) return true;
-  if (!userId) return false;
-  if (accountId && owned instanceof Set && owned.has(accountId)) return true;
+  if (!userId || !isConsumerKey() || !validAccountId(accountId)) return false;
+  if (owned instanceof Set && owned.has(accountId)) return true;
   const grants = readGrants();
-  const wildcardAllowed = process.env.COMPOSIO_GRANTS_ALLOW_WILDCARD_FOR_TESTS === "true";
+  const wildcardAllowed = testWildcardGrantsAllowed();
   const list = grants[userId] ?? (wildcardAllowed ? grants["*"] : undefined);
   if (!Array.isArray(list)) return false;
   if (wildcardAllowed && list.includes("*")) return true;
-  return Boolean(accountId) && list.includes(accountId);
+  return false;
+}
+
+export async function verifiedAccountIds(userId) {
+  const grants = readGrants();
+  const list = grants[userId];
+  const unique = Array.isArray(list) ? list.filter(id => validAccountId(id) &&
+    !Object.entries(grants).some(([other, ids]) => other !== userId && Array.isArray(ids) && ids.includes(id))) : [];
+  return ownedAccountIds(userId, unique);
 }
 
 /** An account counts as the person's only on positive evidence: it names them, it is recorded as theirs, or it was granted to them. */
 export function accountBelongsToUser(account, userId, owned = null) {
-  if (!account || !userId) return false;
-  if (account.user_id === userId || account.entity_id === userId || account.metadata?.userId === userId) return true;
+  if (!account || !userId || typeof account.id !== "string" || !account.id.trim()) return false;
+  const owners = [account.user_id, account.entity_id, account.userId, account.metadata?.userId, account.metadata?.user_id].filter(v => v != null);
+  if (owners.length) return owners.every(v => v === userId);
   return isConsumerKey() && accountGrantedToUser(userId, account.id, owned);
 }
 
 /** Every account in a MANAGE_CONNECTIONS result, across its toolkits. */
 function accountsInResults(results) {
-  return Object.values(results || {}).flatMap((entry) => (Array.isArray(entry?.accounts) ? entry.accounts : []));
+  return Object.entries(results || {}).flatMap(([listedApp, entry]) => (Array.isArray(entry?.accounts) ? entry.accounts.map(a => ({...a, listedApp})) : []));
 }
 
 /** Records the listed accounts that carry this person's Connect aliases, then returns every account id recorded as theirs. */
 async function claimAndLoadOwned(userId, results) {
   if (!isConsumerKey()) return null;
   await claimAccountsByAlias(userId, accountsInResults(results));
-  return ownedAccountIds(userId);
+  return verifiedAccountIds(userId);
 }
 
 /**
@@ -642,6 +666,17 @@ function buildComposioMcpUrl(userId) {
 /**
  * Calls Composio Connect MCP gateway (for consumer keys starting with 'ck_').
  */
+/**
+ * An error whose text came from the provider or the connection service (2026-11-29). Its message can quote the person's data, an address or a
+ * token, so it is only ever logged by kind (log-safe.js) and shown to the person as fixed wording (error-mapper.js), never as written.
+ */
+function providerError(message, extra = {}) {
+  return Object.assign(new Error(message), { fromProvider: true }, extra);
+}
+
+/** Refusals the app words itself before or instead of calling the provider; everything else a call throws counts as the provider's. */
+const APP_WORDED_CODES = new Set(["write_restricted", "account_not_authorized", "connector_turned_off", "connector_rate_limited", "configuration_required", "timeout", "file_transfer_failed"]);
+
 async function callComposioMcp({ method, params = {}, apiKey, fetchImpl = fetch, timeoutMs = 15_000, userId = null }) {
   const mcpUrl = buildComposioMcpUrl(userId);
   const controller = new AbortController();
@@ -650,6 +685,7 @@ async function callComposioMcp({ method, params = {}, apiKey, fetchImpl = fetch,
   try {
     const response = await fetchImpl(mcpUrl, {
       method: "POST",
+      redirect: "error",
       headers: {
         "x-consumer-api-key": apiKey,
         "Content-Type": "application/json",
@@ -665,8 +701,7 @@ async function callComposioMcp({ method, params = {}, apiKey, fetchImpl = fetch,
     });
 
     if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`Composio MCP error (${response.status}): ${errText}`);
+      throw connectionError(response.status);
     }
 
     const text = await response.text();
@@ -687,14 +722,15 @@ async function callComposioMcp({ method, params = {}, apiKey, fetchImpl = fetch,
       try {
         rpcResponse = JSON.parse(text);
       } catch {
-        throw new Error(`Composio MCP invalid response format: ${text.slice(0, 200)}`);
+        throw Object.assign(new Error("Invalid connector response."), { code: "unconfirmed" });
       }
     }
 
     if (rpcResponse.error) {
-      throw new Error(rpcResponse.error.message || JSON.stringify(rpcResponse.error));
+      throw providerError(rpcResponse.error.message || JSON.stringify(rpcResponse.error));
     }
 
+    if (rpcResponse.result?.isError) throw providerError("Connector request failed.");
     const content = rpcResponse.result?.content?.[0]?.text;
     if (content) {
       try {
@@ -719,7 +755,8 @@ export async function listAllComposioConnections({ userId = null, fetchImpl = fe
     return null;
   }
 
-  const toolkits = ["googledocs", "googledrive", "gmail", "googlecalendar", "github", "notion", "slack", "outlook", "microsoft"];
+  if (!userId) return null;
+  const toolkits = [...new Set(Object.values(TOOLKIT_METADATA).filter(t => t.catalogVisible !== false && t.authType !== "system").flatMap(t => t.apps?.length ? t.apps : [t.id]))];
   const mcpResult = await callComposioMcp({
     method: "tools/call",
     params: {
@@ -734,7 +771,7 @@ export async function listAllComposioConnections({ userId = null, fetchImpl = fe
     userId,
   });
 
-  return mcpResult.data?.results || null;
+  return mcpResult?.successful === false || mcpResult?.error ? null : mcpResult?.data?.results || null;
 }
 
 /**
@@ -760,7 +797,7 @@ export async function initiateComposioConnection(userId, toolkitId, { callbackUr
   }
 
   const apiKey = getComposioApiKey();
-  const returnUrl = callbackUrl || `https://vibhavgpt.com/app?page=extensions&tab=connectors&toolkit=${encodeURIComponent(toolkitId)}`;
+  const returnUrl = `https://vibhavgpt.com/app?page=extensions&tab=connectors&toolkit=${encodeURIComponent(toolkitId)}`;
   const attemptId = `att_${randomUUID()}`;
   // Request authorization for every advertised app in the toolkit (e.g. Docs+Drive+Gmail+Calendar).
   const appNames = (toolkit.apps?.length ? toolkit.apps : [toolkitId]).map(String);
@@ -788,6 +825,7 @@ export async function initiateComposioConnection(userId, toolkitId, { callbackUr
       userId,
     });
 
+    if (mcpResult?.successful === false || mcpResult?.error) throw connectionError(502);
     const results = mcpResult.data?.results || {};
     const owned = await claimAndLoadOwned(userId, results);
     const redirectCandidates = [];
@@ -800,9 +838,9 @@ export async function initiateComposioConnection(userId, toolkitId, { callbackUr
       if (!toolkitData) continue;
       if (toolkitData.redirect_url) redirectCandidates.push(toolkitData.redirect_url);
       const accounts = toolkitData.accounts || [];
-      const pending = (a) => a.status === "initiated" || a.status === "initializing";
-      const initiated = accounts.find((a) => pending(a) && a.alias === aliases[appName]) || accounts.find(pending);
-      const active = accounts.find((a) => (a.status === "active" || a.status === "connected") && accountBelongsToUser(a, userId, owned));
+      const pending = (a) => ["initiated","initializing"].includes(a.status?.toLowerCase());
+      const initiated = accounts.find((a) => pending(a) && a.alias === aliases[appName] && accountBelongsToUser(a, userId, owned));
+      const active = accounts.find((a) => a.alias === aliases[appName] && (a.status === "active" || a.status === "connected") && accountBelongsToUser(a, userId, owned));
       if (initiated?.id) connectionIds.push(initiated.id);
       if (active?.id) {
         connectionIds.push(active.id);
@@ -815,7 +853,7 @@ export async function initiateComposioConnection(userId, toolkitId, { callbackUr
     }
 
     if (!Object.keys(results).length && !mcpResult.successful) {
-      throw new Error(mcpResult.error || "Failed to initiate connection via Composio Connect.");
+      throw providerError(mcpResult.error || "Failed to initiate connection via Composio Connect.");
     }
 
     const redirectUrl = redirectCandidates.find((url) => isTrustedComposioRedirectUrl(url)) || null;
@@ -824,11 +862,13 @@ export async function initiateComposioConnection(userId, toolkitId, { callbackUr
     }
 
     const allActive = activeApps.length === appNames.length && !redirectUrl;
+    if (!redirectUrl && !allActive && !initiatedApps.length) return { connected: false, status: "temporarily_unavailable" };
     return {
       connected: allActive,
       redirectUrl,
-      connectionId: connectionIds[0] || `ca_${Date.now()}`,
+      connectionId: connectionIds[0] || null,
       attemptId,
+      pendingAlias: aliases[appNames[0]],
       requestedApps: appNames,
       activeApps,
       initiatedApps,
@@ -836,64 +876,55 @@ export async function initiateComposioConnection(userId, toolkitId, { callbackUr
     };
   }
 
-  // 2. REST link endpoint fallback (v3.1 / v3)
-  // Prefer linking the primary app first; caller polls status for remaining apps.
-  const linkEndpoints = [
-    `${COMPOSIO_EXEC_BASE}/connected_accounts/link`,
-    `${COMPOSIO_API_BASE}/connectedAccounts/link`,
-  ];
-
-  let lastError = null;
-  for (const endpoint of linkEndpoints) {
-    try {
-      const response = await fetchImpl(endpoint, {
-        method: "POST",
-        headers: {
-          "x-api-key": apiKey,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          user_id: userId,
-          app_name: appNames[0],
-          toolkit: appNames[0],
-          // Request remaining apps where the API accepts a list
-          app_names: appNames,
-          toolkits: appNames,
-          callback_url: returnUrl,
-          redirect_url: returnUrl,
-        }),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Composio link error (${response.status}): ${errorText}`);
-      }
-
-      const data = await response.json();
-      const redirectUrl = data.redirect_url || data.redirectUrl || data.url || null;
-      if (redirectUrl && !isTrustedComposioRedirectUrl(redirectUrl)) {
-        throw new Error("Connector authorization returned an untrusted redirect URL.");
-      }
-      return {
-        connected: false,
-        redirectUrl,
-        connectionId: data.connection_request_id || data.connected_account_id || data.id,
-        attemptId,
-        requestedApps: appNames,
-        callbackUrl: returnUrl,
-      };
-    } catch (err) {
-      lastError = err;
-    }
+  // One link request only. Retrying an ambiguous response creates a second account.
+  const app = appNames[0];
+  const config = authConfig(app);
+  const callback = new URL(returnUrl);
+  callback.searchParams.set("state", attemptId);
+  const result = await projectRequest(COMPOSIO_EXEC_BASE + "/connected_accounts/link", fetchImpl, {
+    method: "POST",
+    body: JSON.stringify({ user_id: userId, auth_config_id: config, callback_url: callback.href }),
+  });
+  if (!validAccountId(result?.connected_account_id) || !isTrustedComposioRedirectUrl(result?.redirect_url)) {
+    throw connectionError(502);
   }
-
-  throw lastError || new Error("Failed to initiate connection with Composio.");
+  return { connected: false, redirectUrl: result.redirect_url, connectionId: result.connected_account_id,
+    attemptId, requestedApps: appNames, initiatedApps: [app], callbackUrl: callback.href };
 }
 
-/**
- * Checks connection status for a user and toolkit.
- */
-export async function checkComposioAccountStatus(userId, toolkitId, { fetchImpl = fetch } = {}) {
+function validAccountId(id) {
+  return typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{2,119}$/.test(id);
+}
+
+function authConfig(app) {
+  let configs;
+  try { configs = JSON.parse(process.env.COMPOSIO_AUTH_CONFIG_IDS || "{}"); } catch {}
+  const id = configs?.[app];
+  if (typeof id !== "string" || !/^ac_[a-zA-Z0-9_-]+$/.test(id)) throw connectionError(401);
+  return id;
+}
+
+function connectionError(status) {
+  const code = status === 429 ? "rate_limited" : [401, 403].includes(status) ? "configuration_required" :
+    status === 404 ? "account_missing" : "temporarily_unavailable";
+  return Object.assign(new Error(code === "configuration_required" ? "Connector service is not configured." :
+    code === "rate_limited" ? "Connector rate limit reached." : "Connector lookup unavailable."), { code, httpStatus: status });
+}
+
+async function projectRequest(url, fetchImpl, options = {}) {
+  const response = await fetchImpl(url, { ...options, redirect: "error", signal: AbortSignal.timeout(REST_TIMEOUT_MS),
+    headers: { "x-api-key": getComposioApiKey(), "Content-Type": "application/json" } });
+  if (!response.ok) throw connectionError(response.status);
+  return response.status === 204 ? null : response.json();
+}
+
+function lookupFailure(error) {
+  const status = ["configuration_required", "rate_limited", "account_missing"].includes(error?.code)
+    ? error.code : "temporarily_unavailable";
+  return { status, isConfigured: status !== "configuration_required" };
+}
+
+export async function checkComposioAccountStatus(userId, toolkitId, { expectedAccountId, expectedAlias, fetchImpl = fetch } = {}) {
   if (!userId) throw new Error("userId is required.");
   const toolkit = TOOLKIT_METADATA[toolkitId];
   if (!toolkit) return { status: "unsupported" };
@@ -910,7 +941,8 @@ export async function checkComposioAccountStatus(userId, toolkitId, { fetchImpl 
   const appNames = (toolkit.apps?.length ? toolkit.apps : [toolkitId]).map(String);
 
   let owned = null;
-  const belongsToUser = (account) => accountBelongsToUser(account, userId, owned);
+  const belongsToUser = account => accountBelongsToUser(account, userId, owned) &&
+    (!isConsumerKey() || accountGrantedToUser(userId, account.id, owned));
 
   // 1. Connect MCP protocol (ck_ consumer keys)
   if (apiKey.startsWith("ck_")) {
@@ -928,6 +960,7 @@ export async function checkComposioAccountStatus(userId, toolkitId, { fetchImpl 
         userId,
       });
 
+      if (mcpResult?.successful === false || mcpResult?.error) return lookupFailure();
       const results = mcpResult.data?.results || {};
       owned = await claimAndLoadOwned(userId, results);
       const grantedApps = [];
@@ -936,9 +969,13 @@ export async function checkComposioAccountStatus(userId, toolkitId, { fetchImpl 
 
       for (const appName of appNames) {
         const toolkitData = results[appName] || results[toolkitId];
-        const active = (toolkitData?.accounts || []).find(
-          (a) => (a.status === "active" || a.status === "connected") && belongsToUser(a),
-        );
+        if (!Array.isArray(toolkitData?.accounts) || mcpResult.successful === false || toolkitData.error) return lookupFailure();
+        const matches = toolkitData.accounts.filter(a => belongsToUser(a) &&
+          (!expectedAccountId || a.id === expectedAccountId) && (!expectedAlias || a.alias === expectedAlias));
+        const live = matches.filter(a => ["active", "connected"].includes(a.status?.toLowerCase()));
+        if (live.length > 1) return { status: "selection_required" };
+        if (!live.length && matches.some(a => a.status?.toLowerCase() === "expired")) return { status: "expired" };
+        const active = live[0];
         if (active) {
           grantedApps.push(appName);
           if (!primaryAccount) primaryAccount = active;
@@ -975,7 +1012,7 @@ export async function checkComposioAccountStatus(userId, toolkitId, { fetchImpl 
           // Persist real OAuth scopes when present — never substitute app names as scopes.
           scopes: coverage.grantedScopes,
           metadata: {
-            ...primaryAccount,
+            email: primaryAccount.user_info?.email,
             grantedApps: coverage.connectedApps,
             missingApps: coverage.missingApps,
             requestedApps: appNames,
@@ -995,134 +1032,48 @@ export async function checkComposioAccountStatus(userId, toolkitId, { fetchImpl 
         unavailableFeatures: appNames,
       };
     } catch (err) {
-      return { status: "disconnected", isConfigured: true, error: err.message };
+      return lookupFailure(err);
     }
   }
 
-  // 2. REST status endpoint fallback (v3)
+  if (!validAccountId(expectedAccountId)) return { status: "verification_required" };
   try {
-    const grantedApps = [];
-    const missingApps = [];
-    let primaryAccount = null;
-    const scopeBag = [];
-
-    for (const appName of appNames) {
-      const response = await fetchImpl(
-        `${COMPOSIO_API_BASE}/connectedAccounts?user_id=${encodeURIComponent(userId)}&app_name=${encodeURIComponent(appName)}`,
-        {
-          method: "GET",
-          headers: { "x-api-key": apiKey },
-        },
-      );
-      if (!response.ok) {
-        missingApps.push(appName);
-        continue;
-      }
-      const data = await response.json();
-      const accounts = Array.isArray(data) ? data : data.items || data.accounts || [];
-      const active = accounts.find(
-        (a) =>
-          (a.status === "ACTIVE" || a.status === "active" || a.status === "connected") &&
-          belongsToUser(a),
-      );
-      if (active) {
-        grantedApps.push(appName);
-        scopeBag.push(...extractGrantedScopesFromAccount(active));
-        if (!primaryAccount) primaryAccount = active;
-      } else {
-        missingApps.push(appName);
-      }
+    const account = await projectRequest(COMPOSIO_API_BASE + "/connected_accounts/" + expectedAccountId, fetchImpl);
+    const app = account?.toolkit?.slug;
+    if (account?.id !== expectedAccountId || account.user_id !== userId || !belongsToUser(account) ||
+        !appNames.includes(app) || (account.auth_config?.id && account.auth_config.id !== authConfig(app))) {
+      return { status: "verification_required" };
     }
-
-    if (primaryAccount) {
-      const coverage = deriveGrantedPermissionCoverage({
-        toolkitId,
-        requestedApps: appNames,
-        connectedApps: grantedApps,
-        grantedScopes: scopeBag,
-      });
-      return {
-        status: "connected",
-        isConfigured: true,
-        accountId: primaryAccount.id,
-        accountName: primaryAccount.user_name || primaryAccount.email || primaryAccount.id,
-        connectedAt: primaryAccount.created_at,
-        grantedApps: coverage.connectedApps,
-        missingApps: coverage.missingApps,
-        fullyAuthorized: coverage.fullyAuthorized,
-        scopeVerification: coverage.scopeVerification,
-        supportedPermissions: coverage.supportedPermissions,
-        unavailableFeatures: coverage.unavailableFeatures,
-        scopes: coverage.grantedScopes,
-        metadata: {
-          ...primaryAccount,
-          grantedApps: coverage.connectedApps,
-          missingApps: coverage.missingApps,
-          requestedApps: appNames,
-          scopeVerification: coverage.scopeVerification,
-          unavailableFeatures: coverage.unavailableFeatures,
-        },
-      };
-    }
-
-    return {
-      status: "available",
-      isConfigured: true,
-      grantedApps: [],
-      missingApps: appNames,
-      fullyAuthorized: false,
-      scopeVerification: "unverified",
-      unavailableFeatures: appNames,
-    };
-  } catch (err) {
-    return { status: "disconnected", isConfigured: true, error: err.message };
+    if (account.status === "EXPIRED") return { status: "expired" };
+    if (account.status !== "ACTIVE" || account.is_disabled) return { status: "inactive" };
+    const coverage = deriveGrantedPermissionCoverage({ toolkitId, requestedApps: appNames, connectedApps: [app],
+      grantedScopes: extractGrantedScopesFromAccount(account) });
+    return { status: "connected", isConfigured: true, accountId: account.id,
+      accountName: account.user_name || account.user_info?.name || account.user_info?.email,
+      grantedApps: [app], missingApps: coverage.missingApps, scopes: coverage.grantedScopes,
+      fullyAuthorized: coverage.fullyAuthorized, scopeVerification: coverage.scopeVerification,
+      metadata: { verifiedUserId: userId, verifiedAccountId: account.id, toolkitSlug: app,
+        scopeVerification: coverage.scopeVerification, unavailableFeatures: coverage.unavailableFeatures } };
+  } catch (error) {
+    return lookupFailure(error);
   }
 }
 
-/**
- * Revokes and deletes a user's connection for a toolkit.
- */
 export async function revokeComposioConnection(userId, toolkitId, { connectionId, fetchImpl = fetch } = {}) {
-  if (!userId) throw new Error("userId is required.");
+  if (!userId || !validAccountId(connectionId) || !TOOLKIT_METADATA[toolkitId]) return { success: false };
   const apiKey = getComposioApiKey();
-
-  if (apiKey && connectionId) {
-    if (apiKey.startsWith("ck_")) {
-      try {
-        const toolkit = TOOLKIT_METADATA[toolkitId];
-        const appName = toolkit?.apps?.[0] || toolkitId;
-        await callComposioMcp({
-          method: "tools/call",
-          params: {
-            name: "COMPOSIO_MANAGE_CONNECTIONS",
-            arguments: {
-              toolkits: [{
-                name: appName,
-                action: "remove",
-                account_id: connectionId,
-              }],
-            },
-          },
-          apiKey,
-          fetchImpl,
-          userId,
-        });
-      } catch (err) {
-        console.warn(`[composio-adapter] Revoke warning: ${err.message}`);
-      }
-    } else {
-      try {
-        await fetchImpl(`${COMPOSIO_API_BASE}/connectedAccounts/${encodeURIComponent(connectionId)}`, {
-          method: "DELETE",
-          headers: { "x-api-key": apiKey },
-        });
-      } catch (err) {
-        console.warn(`[composio-adapter] Revoke warning: ${err.message}`);
-      }
-    }
+  if (isConsumerKey()) {
+    if (!accountGrantedToUser(userId, connectionId, await verifiedAccountIds(userId))) return { success: false };
+    const name = TOOLKIT_METADATA[toolkitId].apps?.[0] || toolkitId;
+    const result = await callComposioMcp({ method: "tools/call", params: { name: "COMPOSIO_MANAGE_CONNECTIONS",
+      arguments: { toolkits: [{ name, action: "remove", account_id: connectionId }] } }, apiKey, fetchImpl, userId });
+    const item = result?.data?.results?.[name];
+    return { success: result?.successful === true && !!item && !item.error && (item.successful === true || item.status === "removed") };
   }
-
-  return { success: true, revokedToolkit: toolkitId };
+  const status = await checkComposioAccountStatus(userId, toolkitId, { expectedAccountId: connectionId, fetchImpl });
+  if (!["connected", "expired", "inactive"].includes(status.status)) return { success: false };
+  const ack = await projectRequest(COMPOSIO_API_BASE + "/connected_accounts/" + connectionId, fetchImpl, { method: "DELETE" });
+  return { success: ack === null || ack?.success === true || ack?.status === "success", revokedToolkit: toolkitId };
 }
 
 const BATCH_FAILURE = /^\d+ out of \d+ tools failed$/i;
@@ -1238,10 +1189,14 @@ export function interpretComposioExecution(mcpResult, { slug = "" } = {}) {
   const response = item?.response && typeof item.response === "object" ? item.response : null;
   const itemError = firstText(item?.error, response?.error);
   const summary = firstText(mcpResult?.error, data.error);
-  const logId = firstText(mcpResult?.log_id, item?.log_id, response?.log_id) || null;
+  const logId = receiptId(firstText(mcpResult?.log_id, item?.log_id, response?.log_id));
   const file = response?.data && typeof response.data === "object" ? response.data : (response || null);
   const fileId = file?.id || file?.documentId || null;
-  const succeeded = response?.successful === true || (Boolean(fileId) && response?.successful !== false && !itemError);
+  const rejected = mcpResult?.successful === false || response?.successful === false || item?.successful === false ||
+    item?.error || response?.error || file?.error || summary;
+  const succeeded = !rejected && (fileId || (response?.successful === true && meaningful(response.data))) &&
+    (!slug || !item?.tool_slug || item.tool_slug === slug) && results.length === 1 && !failedPayload(file);
+  if (!succeeded && !rejected) return { ok: false, code: "unconfirmed", logId, message: "No confirmed connector result." };
   if (!succeeded) {
     const evidence = extractFailureEvidence(item, response, data, mcpResult);
     const specific = firstText(itemError, response?.data?.error) || evidence.text;
@@ -1285,6 +1240,11 @@ export function interpretComposioExecution(mcpResult, { slug = "" } = {}) {
  * get-user uses uuid "me".
  */
 export const TOOL_ARGUMENT_ALLOWLIST = Object.freeze({
+  ...EXTRA_ALLOWLIST,
+  ...CATALOG_ALLOWLIST,
+  ...BATCH0_ALLOWLIST,
+  // The server pages through the list itself (src/connectors/github-repositories.js); only these reach the provider.
+  github_list_repositories: ["affiliation", "per_page", "page", "sort"],
   googleslides_get_presentation: ["presentationId", "presentationName", "fields"],
   googleslides_create_presentation: ["title", "locale"],
   googletasks_list_task_lists: ["pageToken", "maxResults"],
@@ -1309,9 +1269,35 @@ export const TOOL_ARGUMENT_ALLOWLIST = Object.freeze({
   draft_email: ["recipient_email", "subject", "body", "is_html", "cc", "bcc"],
   youtube_list_playlists: ["part", "pageToken", "maxResults"],
   youtube_search: ["q", "part", "type", "order", "pageToken", "maxResults", "regionCode", "publishedAfter", "publishedBefore", "relevanceLanguage"],
+  // Names the chat tools use that differ from the provider's own (checked against the published schemas, 2026-11-26). The renames are in
+  // pickToolArguments below; these lists are the provider's names.
+  //   find_repository (query)            -> GITHUB_SEARCH_CODE takes q
+  //   read_google_doc (documentId)       -> GOOGLEDOCS_GET_DOCUMENT_BY_ID takes id
+  //   read_file_contents, stage_commit_edit (repo as "owner/name") -> the GitHub actions require owner and repo separately
+  github_search_code: ["q", "per_page", "page"],
+  google_docs_get_document: ["id", "includeTabsContent"],
+  stage_commit_edit: ["owner", "repo", "path", "message", "content", "branch", "sha"],
 });
 
+// "owner/name" in `repo` with no `owner`: split into the two fields the GitHub actions require. Anything else is left as it is.
+function splitOwnerRepo(out) {
+  if (out.owner || typeof out.repo !== "string") return out;
+  const match = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?$/.exec(out.repo.trim());
+  if (match) { out.owner = match[1]; out.repo = match[2]; }
+  return out;
+}
+
 export function pickToolArguments(toolSlug, parameters = {}) {
+  if (toolSlug === "google_drive_search" || toolSlug === "GOOGLEDRIVE_FIND_FILE") {
+    const pageSize = Number(parameters?.pageSize);
+    return {
+      q: driveSearchQuery(parameters || {}),
+      ...(Number.isInteger(pageSize) && pageSize > 0 ? { pageSize: Math.min(pageSize, 25) } : {}),
+    };
+  }
+  if (toolSlug === "outlook_send_mail" || toolSlug === "OUTLOOK_SEND_EMAIL") {
+    return { to: parameters.to_email, subject: parameters.subject, body: parameters.body, is_html: false, save_to_sent_items: true };
+  }
   const allow = TOOL_ARGUMENT_ALLOWLIST[toolSlug];
   if (!allow) return { ...(parameters || {}) };
   const out = {};
@@ -1323,6 +1309,18 @@ export function pickToolArguments(toolSlug, parameters = {}) {
   if ((toolSlug === "gmail_send_email" || toolSlug === "draft_email") && !out.recipient_email && typeof parameters?.to === "string" && parameters.to.trim()) {
     out.recipient_email = parameters.to.trim();
   }
+  // The chat tool read_email calls the id `messageId`; GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID takes `message_id` (live check, 2026-11-26: the
+  // camel-case name was dropped by the allowlist and the provider answered 400).
+  if (toolSlug === "gmail_get_message" && !out.message_id && typeof parameters?.messageId === "string" && parameters.messageId.trim()) {
+    out.message_id = parameters.messageId.trim();
+  }
+  if (toolSlug === "github_search_code" && !out.q && typeof parameters?.query === "string" && parameters.query.trim()) {
+    out.q = parameters.query.trim();
+  }
+  if (toolSlug === "google_docs_get_document" && !out.id && typeof parameters?.documentId === "string" && parameters.documentId.trim()) {
+    out.id = parameters.documentId.trim();
+  }
+  if (toolSlug === "github_get_file" || toolSlug === "stage_commit_edit") splitOwnerRepo(out);
   if (toolSlug === "zoom_list_meetings" && !out.user_id) out.user_id = "me";
   if (toolSlug === "calendly_get_user" && !out.uuid) out.uuid = "me";
   // `mine` cannot be combined with another filter, so nothing the model sent is
@@ -1331,6 +1329,48 @@ export function pickToolArguments(toolSlug, parameters = {}) {
   // `statistics`.
   if (toolSlug === "youtube_get_my_channel") return { mine: true, part: "snippet,statistics" };
   return out;
+}
+
+// Translate only at the transport boundary. The approval hash covers the
+// visible app fields. Both transport implementations send the same values.
+export function providerArguments(name, parameters = {}) {
+  const args = pickToolArguments(name, parameters);
+  const rename = fields => Object.fromEntries(Object.entries(args).map(([key, value]) => [fields[key] || key, value]));
+  switch (name) {
+    case "google_drive_upload_file":
+    case "GOOGLEDRIVE_CREATE_FILE_FROM_TEXT":
+      return toDriveCreateArguments(parameters);
+    case "onedrive_read_file":
+      return { item_id: args.file_id || args.fileId, file_name: args.fileName || "file" };
+    case "dropbox_read_file":
+      return { path: args.path };
+    case "gmail_list_messages":
+      return { q: args.query, max_results: 25 };
+    case "google_calendar_list_events":
+      return { calendarId: "primary", singleEvents: true, maxResults: 50,
+        ...(args.timeMin && { timeMin: args.timeMin }), ...(args.timeMax && { timeMax: args.timeMax }) };
+    case "google_calendar_create_event":
+    case "create_calendar_event":
+      return { summary: args.title, start_datetime: args.startTime, end_datetime: args.endTime,
+        ...(args.description && { description: args.description }), create_meeting_room: false };
+    case "google_docs_create_document":
+      return { title: args.title, markdown_text: args.content };
+    case "append_to_google_doc":
+      return { document_id: args.documentId, markdown_text: args.text };
+    case "gitlab_get_issue":
+    case "gitlab_get_project":
+    case "gitlab_list_issues":
+      return rename({ project_id: "id" });
+    case "trello_get_card":
+      return rename({ card_id: "idCard" });
+    case "airtable_list_records":
+    case "airtable_get_record":
+      return rename({ base_id: "baseId", table_id_or_name: "tableIdOrName", record_id: "recordId", max_records: "maxRecords" });
+    case "slack_post_message":
+      return { channel: args.channel, markdown_text: args.text, unfurl_links: false, unfurl_media: false };
+    default:
+      return args;
+  }
 }
 
 // The file hand-off has its own key when one is set (COMPOSIO_FILES_API_KEY): the connection service's file endpoint takes a project key, which
@@ -1390,11 +1430,28 @@ export async function checkComposioFilesAccess({ fetchImpl = fetch } = {}) {
  * send the bytes there, and return the key the tool is given. Nothing reaches the person's account in this step; if it fails, nothing
  * was uploaded anywhere, so the failure is a clean "the file could not be handed over", never a half-done upload.
  */
+// A one-time upload address must be public HTTPS. The local file stand-in used in tests is the only
+// loopback host accepted, and only when the file service itself is that same loopback origin.
+export async function assertComposioUploadUrl(value) {
+  let url;
+  try { url = new URL(String(value)); } catch { throw fileTransferError(); }
+  let files = null;
+  try { files = new URL(process.env.COMPOSIO_FILES_URL || COMPOSIO_FILES_BASE); } catch { files = null; }
+  const loopback = files && ["127.0.0.1", "localhost", "::1"].includes(files.hostname.toLowerCase());
+  if (loopback && url.origin === files.origin) return url;
+  try {
+    return await assertPublicHttps(String(value));
+  } catch {
+    throw fileTransferError();
+  }
+}
+
 export async function uploadComposioFile({ toolkit, tool, filename, mimetype, buffer, fetchImpl = fetch }) {
   const address = await requestFileUploadAddress({ toolkit, tool, filename, mimetype, md5: createHash("md5").update(buffer).digest("hex"), fetchImpl });
   // "exists" means the same bytes were stored before; only a new file is sent.
   if (!address.existing) {
     if (typeof address.url !== "string" || !address.url) throw fileTransferError();
+    await assertComposioUploadUrl(address.url);
     let sent;
     try {
       sent = await fetchImpl(address.url, { method: "PUT", headers: { "Content-Type": mimetype }, body: buffer, signal: AbortSignal.timeout(45_000) });
@@ -1409,44 +1466,127 @@ export async function uploadComposioFile({ toolkit, tool, filename, mimetype, bu
 /**
  * Dispatches an approved tool execution through Composio.
  * Requires genuine configured credentials. Never generates synthetic results.
+ *
+ * Every provider call goes through here, so this is where the checks that must never be skipped live, in this order: the account is the
+ * person's own; the connector and the tool are not turned off (kill-switch.js); the person's per-minute budgets allow it (rate-limit.js).
+ * Each call is counted in the log (connector, tool, outcome; no user, no content) for usage analysis. Calls are not charged credits.
  */
-export async function executeComposioTool({
+export async function executeComposioTool(options) {
+  const connector = connectorForTool(options?.toolSlug);
+  let outcome = "error";
+  let code = null;
+  try {
+    const result = await runComposioTool({ ...options, connector });
+    outcome = "ok";
+    return result;
+  } catch (error) {
+    code = error?.code ?? null;
+    if (["write_restricted", "account_not_authorized", "connector_turned_off", "connector_rate_limited"].includes(code)) outcome = "blocked";
+    // Anything else a call throws is treated as the provider's text, so the person is shown fixed wording for it (error-mapper.js).
+    if (error && typeof error === "object" && !APP_WORDED_CODES.has(code)) error.fromProvider = true;
+    throw error;
+  } finally {
+    console.info(JSON.stringify({ event: "connector_call", connector: connector ?? "unknown", tool: String(options?.toolSlug ?? "").slice(0, 80), outcome, code }));
+  }
+}
+
+// The connector a tool belongs to: the app's own tool tables first, then the provider slug's toolkit prefix (longest match).
+const TOOL_CONNECTORS = new Map();
+for (const [id, toolkit] of Object.entries(TOOLKIT_METADATA)) {
+  for (const name of [...(toolkit.readActions ?? []), ...(toolkit.writeActions ?? [])]) {
+    if (!TOOL_CONNECTORS.has(name) || toolkit.catalogVisible !== false) TOOL_CONNECTORS.set(name, id);
+  }
+}
+for (const [name, id] of Object.entries(EXTRA_CONNECTOR_IDS)) TOOL_CONNECTORS.set(name, id);
+for (const entry of CONNECTOR_CATALOG) TOOL_CONNECTORS.set(entry.name, entry.connector);
+const TOOLKIT_PREFIXES = Object.keys(TOOLKIT_METADATA).map((id) => [`${id.toUpperCase()}_`, id]).sort((a, b) => b[0].length - a[0].length);
+
+export function connectorForTool(toolSlug) {
+  const name = String(toolSlug ?? "");
+  if (TOOL_CONNECTORS.has(name)) return TOOL_CONNECTORS.get(name);
+  const slug = (TOOL_SLUG_MAP[name] || name).toUpperCase();
+  return TOOLKIT_PREFIXES.find(([prefix]) => slug.startsWith(prefix))?.[1] ?? null;
+}
+
+function receiptId(value) {
+  return typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value) ? value : null;
+}
+
+function failedPayload(data) {
+  return data?.ok === false || data?.success === false || data?.successful === false || !!data?.error ||
+    /^(?:failed|failure|error|rejected|cancelled)$/i.test(data?.status) ||
+    Number(data?.statusCode ?? data?.status_code ?? data?.status) >= 400;
+}
+
+function meaningful(value) {
+  if (typeof value === "string") {
+    if (!value.trim()) return false;
+    try {
+      const parsed = JSON.parse(value);
+      return typeof parsed === "string" ? !!parsed.trim() : meaningful(parsed) && !failedPayload(parsed);
+    } catch { return true; }
+  }
+  if (Array.isArray(value)) return value.length > 0;
+  return !!value && typeof value === "object" && Object.entries(value).some(([key, item]) =>
+    !["successful", "success", "log_id", "error"].includes(key) && item != null &&
+    (Array.isArray(item) || typeof item === "boolean" || typeof item === "number" || meaningful(item)));
+}
+
+// Normalize provider aliases before classifying the operation. Unknown operations
+// default to writes and cannot inherit a toolkit-wide permission.
+const dispatchNames = new Map(Object.entries(TOOL_SLUG_MAP).map(([name, slug]) => [slug, name]));
+dispatchNames.set("GOOGLEDRIVE_UPLOAD_FILE", "google_drive_upload_file");
+dispatchNames.set("GOOGLEDRIVE_FIND_FOLDER", "google_drive_search");
+dispatchNames.set("GITHUB_GET_A_BRANCH", "github_get_repo");
+dispatchNames.set("GMAIL_FETCH_EMAILS", "gmail_list_messages");
+
+const REST_TIMEOUT_MS = 15_000;
+
+async function runComposioTool({
   userId,
   toolSlug,
   parameters = {},
   connectedAccountId = null,
   fetchImpl = fetch,
+  connector = null,
 }) {
   if (!userId) throw new Error("Authenticated userId is required for tool execution.");
-  const owned = isConsumerKey() ? await ownedAccountIds(userId) : null;
-  if (!accountGrantedToUser(userId, connectedAccountId, owned)) {
+  if (!getComposioApiKey()) throw Object.assign(new Error("The connector service is not configured, so nothing was run."), { code: "configuration_required" });
+  const owned = isConsumerKey() ? await verifiedAccountIds(userId) : null;
+  const verified = isConsumerKey() ? accountGrantedToUser(userId, connectedAccountId, owned) :
+    (await checkComposioAccountStatus(userId, connector, { expectedAccountId: connectedAccountId, fetchImpl }));
+  if (verified !== true && verified?.status !== "connected") {
+    if (["configuration_required", "temporarily_unavailable", "rate_limited", "expired"].includes(verified?.status)) {
+      throw Object.assign(new Error("Account verification unavailable. Nothing was run."), { code: verified.status });
+    }
     console.warn(JSON.stringify({ event: "account_not_authorized", toolSlug: String(toolSlug).slice(0, 60) }));
     throw Object.assign(new Error("This connection isn't verified for your account, so nothing was run."), { code: "account_not_authorized" });
   }
 
+  const resolvedSlugForChecks = TOOL_SLUG_MAP[toolSlug] || String(toolSlug ?? "").toUpperCase();
+  const label = TOOLKIT_METADATA[connector]?.name || serviceNameForSlug(resolvedSlugForChecks) || "This connector";
+  const turnedOff = await killSwitchBlock({ connectorId: connector, toolNames: [toolSlug, resolvedSlugForChecks], label });
+  if (turnedOff) throw Object.assign(new Error(turnedOff.message), { code: turnedOff.code });
+  const policyName = dispatchNames.get(resolvedSlugForChecks) || toolSlug;
+  if (requiresApproval(policyName) && !mappedWrite(connector, policyName)) {
+    throw Object.assign(new Error("This write is restricted. Nothing was sent."), { code: "write_restricted" });
+  }
+  if (verified?.scopes && toolPermission(connector, policyName, verified.scopes, requiresApproval(policyName)) === "denied") {
+    throw Object.assign(new Error("This account lacks permission for that tool."), { code: "insufficient_scope" });
+  }
+  const limited = takeConnectorCall({ userId, connectorId: connector, label });
+  if (limited) throw Object.assign(new Error(limited.message), { code: limited.code, retryAfterSeconds: limited.retryAfterSeconds, httpStatus: 429 });
+
   const apiKey = getComposioApiKey();
   if (!apiKey) {
-    throw new Error(`Cannot execute tool '${toolSlug}': Composio integration is not configured (missing COMPOSIO_API_KEY).`);
+    throw Object.assign(new Error("The connector service is not configured, so nothing was run."), { code: "configuration_required" });
   }
 
   // 1. Connect MCP protocol (ck_ consumer keys)
   if (apiKey.startsWith("ck_")) {
     const resolvedSlug = TOOL_SLUG_MAP[toolSlug] || (toolSlug.toUpperCase() === toolSlug ? toolSlug : toolSlug.toUpperCase());
 
-    // Normalize parameters for tool schema. Drive create accepts only
-    // file_name, text_content, mime_type, and an optional folder id.
-    let mappedArguments = pickToolArguments(toolSlug, parameters);
-    if (resolvedSlug === "GOOGLEDRIVE_CREATE_FILE_FROM_TEXT") {
-      mappedArguments = toDriveCreateArguments(parameters);
-    } else if (resolvedSlug.startsWith("GOOGLEDOCS") && mappedArguments.content && !mappedArguments.markdown_text) {
-      mappedArguments.markdown_text = mappedArguments.content;
-    }
-    if (resolvedSlug.startsWith("GITHUB") && mappedArguments.content && !mappedArguments.body) {
-      mappedArguments.body = mappedArguments.content;
-    }
-    if (resolvedSlug.startsWith("SLACK") && mappedArguments.content && !mappedArguments.text) {
-      mappedArguments.text = mappedArguments.content;
-    }
+    const mappedArguments = providerArguments(toolSlug, parameters);
 
     const mcpResult = await callComposioMcp({
       method: "tools/call",
@@ -1470,7 +1610,7 @@ export async function executeComposioTool({
 
     const interpreted = interpretComposioExecution(mcpResult, { slug: resolvedSlug });
     if (!interpreted.ok) {
-      const error = new Error(interpreted.message);
+      const error = providerError(interpreted.message);
       error.logId = interpreted.logId;
       error.code = interpreted.code;
       error.httpStatus = interpreted.httpStatus;
@@ -1487,30 +1627,58 @@ export async function executeComposioTool({
     };
   }
 
-  // 2. REST tool execution fallback (v3.1)
-  const response = await fetchImpl(`${COMPOSIO_EXEC_BASE}/tools/execute/${encodeURIComponent(toolSlug)}`, {
-    method: "POST",
-    headers: {
-      "x-api-key": apiKey,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      user_id: userId,
-      connected_account_id: connectedAccountId,
-      arguments: pickToolArguments(toolSlug, parameters),
-    }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Composio tool execution failed (${response.status}): ${errorText}`);
+  // 2. REST tool execution fallback (v3.1). Same time limit as the MCP path, and its failures are worded by the app: the provider's response
+  // body is never put in the error (it can quote the request), only its status.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REST_TIMEOUT_MS);
+  let response;
+  try {
+    response = await fetchImpl(`${COMPOSIO_EXEC_BASE}/tools/execute/${encodeURIComponent(TOOL_SLUG_MAP[toolSlug] || toolSlug)}`, {
+      method: "POST",
+      redirect: "error",
+      headers: {
+        "x-api-key": apiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        user_id: userId,
+        connected_account_id: connectedAccountId,
+        arguments: providerArguments(toolSlug, parameters),
+      }),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    clearTimeout(timer);
+    if (error?.name === "AbortError" || controller.signal.aborted) {
+      // Named a timeout so an approved write is recorded as "not known whether it ran", never as "nothing was sent".
+      throw Object.assign(new Error(`${label} took too long to answer, so whether it finished isn't known.`), { name: "TimeoutError", code: "timeout" });
+    }
+    throw error;
   }
 
-  const result = await response.json();
-  if (result?.successful === false || result?.error) {
+  if (!response.ok) {
+    clearTimeout(timer);
+    await response.body?.cancel?.().catch(() => {});
+    // A 401 or 403 here is the platform's own key being refused, not the person's sign-in: reconnecting would not help (tool-failure.js).
+    const platformKey = response.status === 401 || response.status === 403;
+    throw Object.assign(new Error(`${label} could not complete this request (status ${response.status}).`), {
+      code: platformKey ? "platform_key_rejected" : "upstream_error",
+      httpStatus: platformKey ? null : response.status,
+    });
+  }
+
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw Object.assign(new Error("Invalid execution result."), { code: "unconfirmed" });
+  } finally {
+    clearTimeout(timer);
+  }
+  if (result?.successful === false || result?.error || result?.data?.error || result?.data?.successful === false) {
     const interpreted = interpretComposioExecution(result, { slug: toolSlug });
     if (!interpreted.ok) {
-      const error = new Error(interpreted.message);
+      const error = providerError(interpreted.message);
       error.logId = interpreted.logId;
       error.code = interpreted.code;
       error.httpStatus = interpreted.httpStatus;
@@ -1519,9 +1687,13 @@ export async function executeComposioTool({
       throw error;
     }
   }
+  if (result?.successful !== true || failedPayload(result.data) || !meaningful(result.data)) {
+    throw Object.assign(new Error("No confirmed execution result."), { code: "unconfirmed", logId: receiptId(result?.log_id) });
+  }
   return {
     success: true,
-    data: result.data || result,
+    logId: receiptId(result.log_id),
+    data: result.data,
     executionMode: "live",
   };
 }

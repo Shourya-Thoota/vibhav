@@ -65,6 +65,14 @@ export function upstreamErrorDetail(text) {
     raw: scrubUpstreamText(raw),
     // A router relays the host's own rate-limit headers here when the host set them.
     hostRateLimit: rateLimitHeaders(metadata.headers && typeof metadata.headers === "object" ? metadata.headers : null),
+    // A router that filtered out every endpoint says why in fixed codes (production, 2026-12-15: image generation refused with
+    // "0 endpoints out of 1 requested are available matching your guardrail restrictions and data policy", the reasons cut off in the
+    // message). Only the codes and counts are kept: they name account settings, never the request.
+    ...(Array.isArray(metadata.ineligibility_reasons) ? { ineligible: metadata.ineligibility_reasons.slice(0, 8).map((entry) => ({
+      reason: typeof entry?.reason === "string" ? entry.reason.slice(0, 60) : null,
+      endpoints: Number.isInteger(entry?.endpoint_count) ? entry.endpoint_count : null,
+    })) } : {}),
+    ...(typeof metadata.failed_routing_step === "string" ? { failedStep: metadata.failed_routing_step.slice(0, 60) } : {}),
   };
 }
 
@@ -121,8 +129,10 @@ export function upstreamFailureRecord({ status, headers, bodyText = "", requestT
 }
 
 /** Logs one failed response from a route that has no inference log of its own (moderation, extraction, images, the classifier). */
-export async function logUpstreamFailure({ route, model = null, response, requestId = null, requestBody = null, log = console }) {
-  if (!response || !isTelemetryStatus(response.status)) return null;
+// `anyStatus` also records a 4xx refusal, for a route whose every failure is otherwise silent (image generation: production, 2026-12-15,
+// refused every picture in about 150 ms and logged nothing, because only 429 and 5xx were recorded).
+export async function logUpstreamFailure({ route, model = null, response, requestId = null, requestBody = null, log = console, anyStatus = false }) {
+  if (!response || response.ok || (!anyStatus && !isTelemetryStatus(response.status))) return null;
   const record = upstreamFailureRecord({ status: response.status, headers: response.headers, bodyText: await readBoundedBody(response), requestText: requestTextOf(requestBody) });
   log.warn(JSON.stringify({ event: "upstream_http_error", route, model, requestId, ...record }));
   return record;

@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { verifyRoutesBeforeEachTest } from "./route-verification.js";
 
 process.env.DATABASE_URL ||= "postgresql://unused:unused@127.0.0.1:9/unused";
 process.env.BETTER_AUTH_SECRET ||= "test-only-auth-secret-not-used-for-anything-real";
@@ -34,8 +35,10 @@ mock.module(new URL("../src/middleware/require-session.js", import.meta.url).hre
 
 const { config } = await import("../src/config.js");
 config.moderationApiKey = "";
+// The classifier falls back to the router key since moderation moved there (43fa86f); its approval is what keeps it off here.
+config.moderationDataPolicyApproved = false;
 config.providerKeys.paid = "fixture-router-key";
-config.providerBaseUrls.paid = "http://router.fixture.invalid/api/v1";
+config.providerBaseUrls.paid = "https://openrouter.ai/api/v1";
 const PRIMARY_BASE = "http://primary.fixture.invalid/v1";
 config.providerKeys.primaryFree = "fixture-primary-key";
 config.providerBaseUrls.primaryFree = PRIMARY_BASE;
@@ -97,6 +100,9 @@ app.use(express.json());
 app.use((req, _res, next) => { if (signedIn) req.authSession = { user: { id: signedIn } }; next(); });
 app.use("/api/chat", chatRouter);
 const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
+
 test.after(async () => { globalThis.fetch = realFetch; guard.stopLumenGatewayGuard(); await new Promise((resolve) => server.close(resolve)); await client.close(); });
 
 let n = 0;
@@ -159,11 +165,12 @@ for (const [name, setup, reason] of [
   });
 }
 
-test("production defaults to the gateway route; only an explicit CHAT_LUMEN_ROUTE=staged restores the old chain", async () => {
+test("production defaults to paid-zdr; CHAT_LUMEN_ROUTE=gateway or staged selects those routes", async () => {
   const { lumenChatRouteFrom } = await import("../src/config.js");
-  assert.equal(lumenChatRouteFrom({}), "gateway");
-  assert.equal(lumenChatRouteFrom({ CHAT_LUMEN_ROUTE: "" }), "gateway");
-  assert.equal(lumenChatRouteFrom({ CHAT_LUMEN_ROUTE: "anything-else" }), "gateway");
+  assert.equal(lumenChatRouteFrom({}), "paid-zdr");
+  assert.equal(lumenChatRouteFrom({ CHAT_LUMEN_ROUTE: "" }), "paid-zdr");
+  assert.equal(lumenChatRouteFrom({ CHAT_LUMEN_ROUTE: "anything-else" }), "paid-zdr");
+  assert.equal(lumenChatRouteFrom({ CHAT_LUMEN_ROUTE: "gateway" }), "gateway");
   assert.equal(lumenChatRouteFrom({ CHAT_LUMEN_ROUTE: "staged" }), "staged");
 });
 
@@ -236,9 +243,9 @@ for (const status of [503, 429]) {
   });
 }
 
-test("Vulcan is unchanged: no fallbacks and data_collection deny", async () => {
+test("Vulcan is pinned to Azure with no fallbacks and data_collection deny", async () => {
   await verify();
   const turn = await say(await person("max"), { model: "vesper", message: "A synthetic question." });
   assert.equal(turn.error, undefined, JSON.stringify(turn.error));
-  for (const { body } of turn.sent) assert.deepEqual(body.provider, { allow_fallbacks: false, data_collection: "deny" });
+  for (const { body } of turn.sent) assert.deepEqual(body.provider, { order: ["azure"], only: ["azure"], allow_fallbacks: false, data_collection: "deny" });
 });

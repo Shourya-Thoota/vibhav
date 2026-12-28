@@ -4,7 +4,7 @@
 //
 // A limit that is "Infinity" in code is sent as unlimited: true, never as a number or a null a screen could show as zero.
 
-import { CREDIT_PURCHASE, CREDIT_SPEND, FLEX_FORMER_NAME, FLEX_NAME, purchaseEligibility } from "../../frontend/src/flex-credits.js";
+import { CREDIT_PURCHASE, CREDIT_SPEND, USAGE_CREDITS_FORMER_NAME as FLEX_FORMER_NAME, USAGE_CREDITS_NAME as FLEX_NAME, purchaseEligibility } from "../../frontend/src/flex-credits.js";
 
 const TIER_NAMES = Object.freeze({ free: "Free", plus: "Plus", pro: "Pro", max: "Max", paid: "Pro" });
 const iso = (value) => {
@@ -73,5 +73,7 @@ export function buildUsageOverview({ usage, limits, flexBalance = 0 }) {
     fundsChatAndStudy: false,
   };
 
-  return { plan: { tier, name: TIER_NAMES[tier] ?? "Free" }, images, documents, flex };
+  // "usageCredits" is the field's name now (2026-11-27). "flex" (legacy) is the same object, kept so a page loaded before the rename,
+  // still running the old bundle, keeps showing the balance. Remove it in a later release, once no cached bundle can read it.
+  return { plan: { tier, name: TIER_NAMES[tier] ?? "Free" }, images, documents, usageCredits: flex, flex };
 }

@@ -8,6 +8,7 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { verifyRoutesBeforeEachTest } from "./route-verification.js";
 
 process.env.DATABASE_URL ||= "postgresql://unused:unused@127.0.0.1:9/unused";
 process.env.BETTER_AUTH_SECRET ||= "test-only-auth-secret-not-used-for-anything-real";
@@ -27,13 +28,15 @@ mock.module(new URL("../src/middleware/require-session.js", import.meta.url).hre
 });
 const { config, parseCompPlanAccounts } = await import("../src/config.js");
 config.moderationApiKey = "";
+// The classifier falls back to the router key since moderation moved there (43fa86f); its approval is what keeps it off here.
+config.moderationDataPolicyApproved = false;
 config.providerKeys.primaryFree = "";
 config.providerKeys.paid = "fixture-key";
 config.lumenChatRoute = "paid-zdr";
 config.lumenPaidZdrProviders = ["fixture-host"];
 config.chatModels.lumenFallback1 = "fixture-lumen-upstream-id";
 const { UPLOAD_LIMITS, uploadLimitsForUser, assertUploadQuota } = await import("../src/uploads/service.js");
-const { UPLOAD_REQUEST_LIMITS } = await import("../src/uploads/router.js");
+const { UPLOAD_FILE_LIMITS } = await import("../src/uploads/router.js");
 const { chatRouter } = await import("../src/chat/router.js");
 const { default: express } = await import("express");
 
@@ -78,24 +81,27 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const baseUrl = `http://127.0.0.1:${server.address().port}`;
 after(async () => { globalThis.fetch = realFetch; await new Promise((resolve) => server.close(resolve)); server.closeAllConnections?.(); await client.close(); });
 
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
+
 test("the plan table: Max has Pro's upload limits and upload rate, not Free's", () => {
   assert.deepEqual(
     Object.fromEntries(["free", "plus", "pro", "max"].map((tier) => [tier, [UPLOAD_LIMITS[tier].fileBytes / MB, UPLOAD_LIMITS[tier].imageBytes / MB, UPLOAD_LIMITS[tier].messageBytes / MB, UPLOAD_LIMITS[tier].accountBytes / MB]])),
-    { free: [5, 5, 10, 25], plus: [25, 10, 50, 150], pro: [80, 20, 160, 250], max: [80, 20, 160, 250] },
+    { free: [5, 5, 10, 25], plus: [25, 10, 50, 150], pro: [80, 20, 160, 2048], max: [80, 20, 160, 2048] },
   );
-  assert.equal(UPLOAD_REQUEST_LIMITS.max, UPLOAD_REQUEST_LIMITS.pro);
+  assert.equal(UPLOAD_FILE_LIMITS.max, UPLOAD_FILE_LIMITS.pro);
 });
 
 test("a Max subscriber and a complimentary account (no subscription row) both get Max's limits", async () => {
   const max = await person("storage-max", { tier: "max" });
-  assert.equal((await uploadLimitsForUser(max)).accountBytes, 250 * MB);
+  assert.equal((await uploadLimitsForUser(max)).accountBytes, 2048 * MB);
   const comp = await person("storage-comp", { email: "comp-storage@example.com" });
   const before = config.compPlanAccounts;
   config.compPlanAccounts = parseCompPlanAccounts("comp-storage@example.com");
   try {
     const limits = await uploadLimitsForUser(comp);
     assert.equal(limits.tier, "max");
-    assert.equal(limits.accountBytes, 250 * MB);
+    assert.equal(limits.accountBytes, 2048 * MB);
     assert.equal(limits.imageBytes, 20 * MB);
   } finally { config.compPlanAccounts = before; }
 });

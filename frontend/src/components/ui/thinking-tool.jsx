@@ -23,23 +23,24 @@ export function SourceChips({ sources = [] }) {
 
 export const ThinkingTool = React.memo(function ThinkingTool({
   state = "thinking", content, sources = [], defaultOpen = false,
-  expanded, onToggleExpand, className, label,
+  expanded, onToggleExpand, className, label, steps = [],
 }) {
   const [internalOpen, setInternalOpen] = React.useState(defaultOpen);
   const contentId = React.useId();
   const controlled = expanded !== undefined;
   const isOpen = controlled ? Boolean(expanded) : internalOpen;
-  const expandable = Boolean(content?.trim() || sources.length);
+  const expandable = Boolean(content?.trim() || sources.length || steps.length);
   const thinking = state === "thinking";
   return <div className={twMerge(clsx("thinking-tool", className))}>
     <button type="button" className="thinking-tool__toggle" disabled={!expandable}
       aria-expanded={expandable ? isOpen : undefined} aria-controls={expandable ? contentId : undefined}
       onClick={() => { if (controlled) onToggleExpand?.(); else setInternalOpen((value) => !value); }}>
-      <span className="thinking-tool__orb" data-active={thinking || undefined} aria-hidden="true"><i /><i /><i /></span>
+      <span className="thinking-tool__orb" data-active={thinking || undefined} aria-hidden="true" />
       <span className={thinking ? "an-thinking-shimmer" : undefined}>{thinking ? (label ?? "Thinking....") : "Thought"}</span>
       {expandable && <IconChevronRight size={14} aria-hidden="true" className={clsx("thinking-tool__chevron", isOpen && "thinking-tool__chevron--open")} />}
     </button>
     {expandable && isOpen && <div id={contentId} className="thinking-tool__content">
+      {steps.length > 0 && <ol className="thinking-tool__steps" aria-label="Done so far">{steps.map((step, index) => <li key={index}>{step}</li>)}</ol>}
       <SourceChips sources={sources} />
       {content && <p>{content}</p>}
     </div>}

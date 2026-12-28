@@ -20,15 +20,6 @@
 
 .survey > * { position: relative; z-index: 1; }
 
-/* Progress is quiet: a 2px line across the very top, nothing else. */
-.survey__progress { height: 2px; background: var(--line); flex-shrink: 0; }
-.survey__progress span {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-  box-shadow: 0 0 12px var(--accent-glow);
-  transition: width var(--t-slow) var(--ease);
-}
 
 .survey__bar {
   display: flex;
@@ -556,8 +547,112 @@
 
 @media (prefers-reduced-motion: reduce) {
   .survey__screen, .survey-toast { animation: none; }
-  .survey__progress span { transition: none; }
   .survey-preview__frame { animation-name: survey-preview-fade; }
 }
 
 @keyframes survey-preview-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* --- Header, steps and tiles (2026-11-20) -----------------------------------------------------------------------------------------------
+   A top bar with the VibhavGPT mark on the left and the step count and Skip on the right; one progress segment per step across the very
+   top (done and current solid, the rest muted); Back beside Continue at the foot. The use-case step is a grid of tiles: five across on a
+   wide screen, three on a tablet, two on a phone. A chosen tile takes a tint of its own colour, a 2px border and a dark check badge in
+   its top right corner; at the pick limit the other tiles dim and say why when pressed. */
+.survey__steps { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 4px; flex-shrink: 0; padding: 10px 16px 0; }
+.survey__steps span { height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--color-ink) 12%, transparent); transition: background-color var(--t-slow) var(--ease); }
+.survey__steps span[data-state="done"], .survey__steps span[data-state="current"] { background: var(--color-accent); }
+
+.survey__bar { justify-content: space-between; width: min(100%, 1080px); padding: 12px 20px 0; }
+.survey__brand { display: inline-flex; align-items: center; gap: 8px; color: var(--color-ink); font-weight: 650; font-size: 0.98rem; letter-spacing: -0.01em; }
+.survey__brand img { width: 24px; height: 24px; }
+.survey__meta { display: inline-flex; align-items: center; gap: 14px; }
+.survey__bar .survey__count { margin-inline: 0; color: var(--color-muted); }
+.survey__skip { min-height: 44px; padding: 0 6px; }
+
+.survey__foot { gap: 12px; align-items: center; }
+.survey__foot .survey__back { min-height: 48px; padding: 0 18px; }
+.survey__foot .survey__back[hidden] { display: none; }
+
+.survey[data-step="role"] .survey__screen { width: min(100%, 980px); }
+.survey-tiles {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  margin-top: var(--space-xl);
+}
+.survey-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 118px;
+  padding: 16px 14px 14px;
+  border: 1.5px solid var(--color-rule);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--color-paper-2) 92%, transparent);
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 160ms var(--ease), background-color 160ms var(--ease), transform 120ms var(--ease), box-shadow 160ms var(--ease);
+}
+.survey-tile:hover { border-color: color-mix(in srgb, var(--color-ink) 28%, transparent); box-shadow: 0 6px 18px -10px rgb(0 0 0 / 30%); }
+.survey-tile:active { transform: scale(0.98); }
+.survey-tile:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.survey-tile__icon { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: color-mix(in srgb, var(--tile-hue) 12%, transparent); }
+.survey-tile__svg { width: 30px; height: 30px; }
+.survey-tile__label { font-size: 0.95rem; font-weight: 600; line-height: 1.25; }
+.survey-tile__check {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 140ms var(--ease), transform 160ms var(--ease);
+}
+.survey-tile[aria-pressed="true"] {
+  border: 2px solid var(--color-ink);
+  padding: 15.5px 13.5px 13.5px;
+  background: color-mix(in srgb, var(--tile-hue) 9%, var(--color-paper-2));
+}
+.survey-tile[aria-pressed="true"] .survey-tile__check { opacity: 1; transform: none; }
+.survey-tile[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
+.survey-tile[aria-disabled="true"]:hover { border-color: var(--color-rule); }
+.survey-tile[aria-disabled="true"]:active { transform: none; }
+.survey-tiles__status { min-height: 1.5em; margin: 14px 0 0; color: var(--color-muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.survey-tiles__status[data-warn] { color: var(--color-ink); font-weight: 600; }
+
+@media (max-width: 1023px) { .survey-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 639px) {
+  .survey-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: var(--space-lg); }
+  .survey-tile { min-height: 104px; gap: 12px; padding: 14px 12px 12px; }
+  .survey-tile[aria-pressed="true"] { padding: 13.5px 11.5px 11.5px; }
+  .survey-tile__label { font-size: 0.9rem; }
+  .survey__bar { padding: 10px 14px 0; }
+  .survey__brand span { font-size: 0.92rem; }
+  .survey__meta { gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .survey__steps span, .survey-tile, .survey-tile__check { transition: none; }
+  .survey-tile:active { transform: none; }
+}
+/* The survey is exactly one screen tall, so a long step (the tiles on a phone) scrolls in its column and Continue stays in reach. */
+.survey { height: 100dvh; }
+
+/* The buddy step (buddy/BuddyCustomizer.jsx): wider than a question, with the live preview beside the controls (above them, as a
+   compact row, on a phone). The controls read left to right. */
+.survey[data-step="buddy"] .survey__screen { width: min(100%, 820px); }
+.survey__buddy { width: 100%; margin-top: var(--space-xl); text-align: left; }
+/* The buddy step's note while the account's buddy loads, or when it could not be loaded. */
+.survey__buddy-note { margin: 0 0 var(--space-md); font-size: var(--text-sm); color: var(--color-muted); }
+.survey__buddy-retry { margin-left: 4px; padding: 0; border: 0; background: none; color: var(--color-accent); font: inherit; text-decoration: underline; cursor: pointer; }

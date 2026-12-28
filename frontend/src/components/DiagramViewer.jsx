@@ -55,6 +55,8 @@ export function watchNearView(node, onNear, { Observer = globalThis.Intersection
 // Nothing here retries; a new attempt needs new source or new colours.
 export async function drawDiagram({ id, source, doc = globalThis.document, load = () => import("mermaid") }) {
   try {
+    // Past the size cap nothing is loaded, parsed or rendered: the caller shows the code block (DiagramFailed).
+    if (String(source ?? "").length > MERMAID_CONFIG.maxTextSize) throw new Error("too-large");
     const { default: mermaid } = await load();
     mermaid.initialize({ ...MERMAID_CONFIG, themeVariables: mermaidThemeVariables(doc) });
     if (!(await mermaid.parse(source, { suppressErrors: true }))) throw new Error("invalid");

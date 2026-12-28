@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { verifyRoutesBeforeEachTest } from "./route-verification.js";
 
 // The user's message is saved as soon as a chat request is accepted, before
 // any reply. These run the real /api/chat routes on an in-memory database
@@ -27,6 +28,8 @@ mock.module(new URL("../src/middleware/require-session.js", import.meta.url).hre
 
 const { config } = await import("../src/config.js");
 config.moderationApiKey = "";
+// The classifier falls back to the router key since moderation moved there (43fa86f); its approval is what keeps it off here.
+config.moderationDataPolicyApproved = false;
 config.providerKeys.primaryFree = "";
 config.providerKeys.paid = "fixture-key";
 // These requests run on Lumen's production route type (the router's paid zero-retention route) with the fixture engine. (Nova, which
@@ -102,6 +105,9 @@ async function thread(userId) {
 const conversationCount = async (userId) => (await client.query("SELECT count(*)::int AS n FROM conversations WHERE user_id = $1", [userId])).rows[0].n;
 // The user turns the model was sent with this text.
 const userTurns = (request, text) => request.messages.filter((message) => message.role === "user" && String(message.content).includes(text)).length;
+
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
 
 test("a failed first reply keeps the message and its new conversation; Retry answers it in place", async (t) => {
   const userId = "persist-fail";
@@ -240,7 +246,7 @@ test("a reply keeps its model through a failed first try and a retry; user messa
   const saved = eventOf(await stream(base, { message: "Which model answers this?" }), "conversation");
   model = "answer";
   const done = eventOf(await stream(base, { message: "Which model answers this?", conversationId: saved.conversationId }), "complete");
-  assert.deepEqual([done.modelKey, done.model], ["lumen", "VibhavGPT Lumen"]);
+  assert.deepEqual([done.modelKey, done.model], ["lumen", "VibhavOS Lumen"]);
   let rows = await thread(userId);
   assert.deepEqual(rows.map((row) => [row.role, row.metadata.model ?? null]), [["user", null], ["assistant", "lumen"]], "the retry's reply records its model");
   assert.deepEqual(rows[0].metadata, {}, "the user message stays model-free, its missing-reply mark cleared");

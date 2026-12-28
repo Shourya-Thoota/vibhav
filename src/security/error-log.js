@@ -28,7 +28,7 @@ const ERROR_CODES = listed([
   "ERR_INVALID_URL", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_SOCKET",
   "23502", "23503", "23505", "23514", "22001", "22003", "22P02", "40001", "40P01", "42P01", "42703", "42501", "53300", "53200", "57014", "57P01", "08000", "08001", "08003", "08004", "08006", "08P01", "28P01", "3D000", "25P02", "55P03",
   "resource_missing", "rate_limit", "api_connection_error", "api_error", "authentication_error", "invalid_request_error", "idempotency_error",
-  "rate_limit_exceeded", "insufficient_quota", "invalid_api_key", "model_not_found", "server_error", "context_length_exceeded", "invalid_value", "unsupported_value",
+  "rate_limit_exceeded", "insufficient_quota", "invalid_api_key", "model_not_found", "unknown_url", "server_error", "context_length_exceeded", "invalid_value", "unsupported_value",
 ]);
 const SQL_STATES = listed([...ERROR_CODES].filter((code) => /^[0-9][0-9A-Z]{4}$/.test(code)));
 // What the HTTP body parser calls each failure.

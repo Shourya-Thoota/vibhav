@@ -131,7 +131,7 @@ export default function SecurityPanel({ user }) {
     try {
       const result = await request("/api/auth/two-factor/enable", {
         method: "POST",
-        body: JSON.stringify({ password, method: recoveryComplete ? "totp" : method, issuer: "VibhavGPT" }),
+        body: JSON.stringify({ password, method: recoveryComplete ? "totp" : method, issuer: "VibhavOS" }),
       });
       if (result.method === "otp") {
         setActive(true);

@@ -34,13 +34,14 @@ test.after(async () => { await browser?.close(); fixture?.close(); });
 
 const COMPLETE = `event: complete\ndata: ${JSON.stringify({ conversationId: "00000000-0000-4000-8000-000000000001", reply: "Done.", model: "VibhavGPT Nova", modelKey: "nova", sources: [], activitySummary: [], messageId: "m1" })}\n\n`;
 
-async function open({ width = 1280, height = 900, sky = "light", route = "/app/chat" } = {}) {
+async function open({ width = 1280, height = 900, sky = "light", route = "/app/chat", holdFirst } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: sky, reducedMotion: "reduce", hasTouch: width < 500, isMobile: width < 500 });
   await context.addInitScript((value) => { try { localStorage.setItem("vibhavgpt-theme", value); localStorage.setItem("vibhavgpt-theme-chosen", "1"); localStorage.setItem("vibhavgpt-chat-topography", "off"); } catch { /* none */ } }, sky);
   const page = await context.newPage();
   const sent = [];
   await page.route("**/api/chat/stream", async (route) => {
     sent.push(JSON.parse(route.request().postData() ?? "{}"));
+    if (sent.length === 1 && holdFirst) await holdFirst;
     await route.fulfill({ status: 200, contentType: "text/event-stream", body: COMPLETE });
   });
   const errors = [];
@@ -63,7 +64,7 @@ async function mention(page, input, query) {
 const state = (input) => input.evaluate((node) => ({ value: node.value, start: node.selectionStart, end: node.selectionEnd }));
 const marks = (page) => page.locator(".composer__mirror mark.composer__mention").allTextContents();
 
-test("choosing a connector puts @Name in the sentence with a highlight behind it, and no chip row above the text", { skip: skipReason }, async () => {
+test("choosing a connector puts @Name in the sentence with a highlight behind it, and a removable account token", { skip: skipReason }, async () => {
   const { context, page, input, errors } = await open();
   await input.click();
   await input.pressSequentially("Save the file to ");
@@ -72,11 +73,14 @@ test("choosing a connector puts @Name in the sentence with a highlight behind it
   assert.equal(after.value, "Save the file to @Google Drive ");
   assert.equal(after.start, after.value.length, "the caret is after the mention and its space");
   assert.deepEqual(await marks(page), ["@Google Drive"]);
-  assert.equal(await page.locator(".composer-mentions-chips").count(), 0, "no separate chip row");
+  assert.equal(await page.locator(".composer-mentions-chips").count(), 1, "one compact selection row");
   // Typing carries on from the caret, and the mention stays.
   await input.pressSequentially("tomorrow");
   assert.equal((await state(input)).value, "Save the file to @Google Drive tomorrow");
   assert.deepEqual(await marks(page), ["@Google Drive"]);
+  await page.getByRole("button", {name:"Remove Google Drive"}).click({timeout:3000});
+  assert.equal((await state(input)).value, "Save the file to  tomorrow");
+  assert.deepEqual(await marks(page), []);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -85,10 +89,20 @@ test("the highlight sits exactly under the mention's text: same place, same size
   for (const [width, height] of [[1280, 900], [390, 844]]) {
     const { context, page, input } = await open({ width, height });
     await input.click();
-    await input.pressSequentially("A fairly long opening sentence that will need to wrap onto a second line before the connector appears here: ");
+    // Only the mention needs key-by-key handling. Insert the wrapping text
+    // as two edits so a busy renderer need not process 200 extra keystrokes.
+    await page.keyboard.insertText("A fairly long opening sentence that will need to wrap onto a second line before the connector appears here: ");
     await mention(page, input, "gmail");
-    await input.pressSequentially("and then some more words after it so the paragraph keeps going across several lines of the composer");
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))); // the box has finished growing
+    await page.keyboard.insertText("and then some more words after it so the paragraph keeps going across several lines of the composer");
+    await page.waitForFunction(() => {
+      const input = document.querySelector("textarea.composer__input");
+      const mirror = document.querySelector(".composer__mirror");
+      return input?.value.endsWith("lines of the composer") && mirror?.textContent.includes(input.value);
+    });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
     const geometry = await page.evaluate(() => {
       const textarea = document.querySelector("textarea.composer__input");
       const mark = document.querySelector(".composer__mirror mark.composer__mention");
@@ -128,8 +142,7 @@ test("a mention that wraps across two lines keeps its highlight on both, and typ
   await input.click();
   await input.pressSequentially("Please put this file into ");
   await mention(page, input, "drive");
-  await input.press("Home");
-  await input.press("Control+Home");
+  await input.press(process.platform === "darwin" ? "Meta+ArrowUp" : "Control+Home");
   await input.pressSequentially("Hello there, ");
   assert.deepEqual(await marks(page), ["@Google Drive"]);
   const value = (await state(input)).value;
@@ -273,6 +286,36 @@ test("the highlight is visible in both skies and never takes a click: clicking i
     const box = await page.locator(".composer__mirror mark").first().boundingBox();
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     assert.equal(await page.evaluate(() => document.activeElement?.tagName), "TEXTAREA");
+    await context.close();
+  }
+});
+
+test("editing a queued message restores only explicitly chosen connectors with their original offsets", { skip: skipReason }, async () => {
+  const first = Promise.withResolvers();
+  const { context, page, input, sent, errors } = await open({ holdFirst: first.promise });
+  try {
+    const started = page.waitForRequest("**/api/chat/stream");
+    await input.fill("First question");
+    await input.press("Enter");
+    await started;
+    await input.pressSequentially("  Read ");
+    await mention(page, input, "gmail");
+    await input.pressSequentially("and compare");
+    await input.press("Enter");
+    await page.locator(".chat-queue__edit").click();
+    assert.deepEqual(await marks(page), ["@Gmail"]);
+    await input.evaluate(node => node.setSelectionRange(node.value.length, node.value.length));
+    await input.pressSequentially(" notes");
+    await input.press("Enter");
+    await page.locator(".chat-queue__item").waitFor();
+    const sentQueued = page.waitForResponse(response => response.url().endsWith("/api/chat/stream") && sent.length === 2);
+    first.resolve();
+    await sentQueued;
+    assert.deepEqual(sent[1].selectedConnectors, ["gmail"]);
+    assert.equal(sent[1].message, "Read @Gmail and compare notes");
+    assert.deepEqual(errors, []);
+  } finally {
+    first.resolve();
     await context.close();
   }
 });

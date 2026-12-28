@@ -18,8 +18,9 @@ test("the waiting reply carries no placeholder text that could open as a drawer"
     assert.ok(!waiting.includes(filler), `"${filler}" is not in the waiting status`);
   }
   assert.match(waiting, /sources=\{liveSources\}/, "real web sources can still be opened");
-  // The status only opens when it has real content or sources.
-  assert.match(tool, /const expandable = Boolean\(content\?\.trim\(\) \|\| sources\.length\);/);
+  // The status only opens when it has real content: thinking text, sources, or the steps the server reported finished ("Read from Google
+  // Drive"; 2026-11-21). No filler text can make it expandable.
+  assert.match(tool, /const expandable = Boolean\(content\?\.trim\(\) \|\| sources\.length \|\| steps\.length\);/);
 });
 
 test("the thinking drawer and Thought for X s appear only with real thinking", () => {
@@ -31,7 +32,7 @@ test("the thinking drawer and Thought for X s appear only with real thinking", (
   // pill as the live thinking status.
   assert.match(trace, /aria-expanded=\{open\}/);
   assert.match(trace, /<button type="button" className="thinking-tool__toggle" aria-expanded=\{open\}/);
-  assert.match(trace, /const restingOrb = <span className="thinking-tool__orb" aria-hidden="true"><i \/><i \/><i \/><\/span>;/);
+  assert.match(trace, /const restingOrb = <span className="thinking-tool__orb" aria-hidden="true" \/>;/);
   assert.doesNotMatch(trace, /data-active/, "the finished orb is at rest");
   assert.match(trace, /const label = seconds === null \|\| Number\(seconds\) < 1 \? "Thought" : thoughtLabel\(seconds\);/);
   // The live block and the finished tag are both driven only by streamed thinking.

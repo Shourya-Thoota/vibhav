@@ -4,21 +4,97 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="dark light" />
-    <meta name="description" content="VibhavGPT brings AI chat, image creation, and study tools together in one workspace." />
+    <meta name="description" content="VibhavOS brings AI chat, image creation, and study tools together in one workspace." />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="VibhavGPT" />
-    <meta property="og:title" content="VibhavGPT: chat, create, and study with AI" />
-    <meta property="og:description" content="VibhavGPT brings AI chat, image creation, and study tools together in one workspace." />
+    <meta property="og:site_name" content="VibhavOS" />
+    <meta property="og:title" content="VibhavOS: chat, create, and study with AI" />
+    <meta property="og:description" content="VibhavOS brings AI chat, image creation, and study tools together in one workspace." />
     <meta property="og:image" content="https://vibhavgpt.com/brand/vibhavgpt-icon-512.png" />
-    <meta property="og:image:alt" content="VibhavGPT brand icon" />
+    <meta property="og:image:alt" content="VibhavOS brand icon" />
     <meta name="twitter:card" content="summary" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="/brand/vibhavgpt-icon-180.png" />
     <link rel="manifest" href="/brand/manifest.webmanifest" />
-    <title>VibhavGPT: AI chat, image creation, and study</title>
+    <title>VibhavOS: AI chat, image creation, and study</title>
+    <!-- The loading screen's first frame (2026-11-29). Before the app's script has loaded, the page already shows the loading screen in the
+         reader's saved sky, accent and motion choice, read the same way the app reads them (theme-surfaces.js, App.jsx, chat-topography.js),
+         so there is no blank or white first frame. The app's BootScreen renders the same markup with these same rules, so nothing moves
+         when it takes over. The name is wiped in by a block of VibhavGPT blue, and when the app is ready the whole screen wipes
+         away (BootScreen.jsx). -->
+    <link rel="preload" href="/fonts/v1/source-serif-4/source-serif-4-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var accents = ["cerulean", "nebula", "pine", "ember", "amber"];
+        try {
+          var store = window.localStorage;
+          var theme = store.getItem("vibhavgpt-theme");
+          if (store.getItem("vibhavgpt-theme-chosen") !== "1") theme = "light";
+          else if (theme === "system") {
+            theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+          }
+          root.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
+          var accent = store.getItem("vibhavgpt-accent");
+          // Until 2026-12-26 the default was ember and every browser saved it unasked, so it counts only once it has been picked.
+          if (accent === "ember" && store.getItem("vibhavgpt-accent-chosen") !== "1") accent = null;
+          root.setAttribute("data-accent", accents.indexOf(accent) >= 0 ? accent : "cerulean");
+          var motion = store.getItem("vibhavgpt-motion");
+          var deviceReduces = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+          if (motion === "reduce" || (motion !== "full" && deviceReduces)) root.setAttribute("data-motion", "reduce");
+        } catch (error) {
+          root.setAttribute("data-theme", "light");
+          root.setAttribute("data-accent", "cerulean");
+        }
+      })();
+    </script>
+    <style>
+      html { background-color: #0d0d10; color-scheme: dark; }
+      html[data-theme="light"] { background-color: #ffffff; color-scheme: light; }
+      body { margin: 0; }
+      @font-face { font-family: "Source Serif 4"; font-style: normal; font-weight: 200 900; font-display: block; src: url("/fonts/v1/source-serif-4/source-serif-4-latin-opsz-normal.woff2") format("woff2"); }
+      /* VibhavOS's blue, whatever accent the reader chose, over white or a deep navy: no warm tones on the loading screen. */
+      .boot, .boot-exit, .brand-wipe {
+        --boot-accent: #0a84ff;
+        --boot-text: #a9b4c6;
+        --boot-ink: #f2f6fc;
+        --boot-face: linear-gradient(180deg, #101a2c 0%, #0b111d 52%, #080a10 100%);
+      }
+      :root[data-theme="light"] :is(.boot, .boot-exit, .brand-wipe) { --boot-accent: #0066cc; --boot-text: #4b5565; --boot-ink: #101828; --boot-face: #ffffff; }
+      .boot {
+        position: relative;
+        box-sizing: border-box;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 14px;
+        min-height: 100vh;
+        min-height: 100dvh;
+        margin: 0;
+        padding: 24px 16px;
+        background: var(--boot-face);
+        color: var(--boot-text);
+        font: 400 16px/24px -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      }
+      /* The app lets its page wash show through shells (theme/vibhav.css); the loading screen keeps its own ground. */
+      :root:root:root:root .boot { background: var(--boot-face); }
+      .boot__brand { display: grid; justify-items: center; gap: 16px; }
+      .boot__mark { display: block; width: 64px; height: 64px; border-radius: 14px; }
+      /* The name: faint underneath, then a block of the accent sweeps across and leaves it in full ink. The words are drawn from
+         data-word, so the screen's readable text stays the status line alone. */
+      .boot__word { position: relative; display: block; padding: 0 6px; font: 500 40px/48px "Source Serif 4", Georgia, serif; letter-spacing: -0.02em; white-space: nowrap; }
+      .boot__word::before { content: attr(data-word); color: var(--boot-ink); opacity: 0.14; }
+      .boot__word::after { content: attr(data-word); position: absolute; inset: 0 6px; color: var(--boot-ink); opacity: 0; animation: boot-ink 2.2s linear infinite; animation-delay: var(--boot-at, 0ms); }
+      .boot__block { position: absolute; z-index: 1; inset: 3px 0; border-radius: 4px; background: var(--boot-accent); clip-path: inset(0 100% 0 0); animation: boot-block 2.2s cubic-bezier(0.77, 0, 0.18, 1) infinite; animation-delay: var(--boot-at, 0ms); }
+      @keyframes boot-block { 0% { clip-path: inset(0 100% 0 0); } 28% { clip-path: inset(0 0 0 0); } 56%, 100% { clip-path: inset(0 0 0 100%); } }
+      @keyframes boot-ink { 0%, 27% { opacity: 0; } 28%, 84% { opacity: 1; } 100% { opacity: 0; } }
+      .boot__status { margin: 0; text-align: center; }
+      :root[data-motion="reduce"] .boot__block { display: none; animation: none; }
+      :root[data-motion="reduce"] .boot__word::after { opacity: 1; animation: none; }
+      @media (max-width: 760px) { .boot__mark { width: 56px; height: 56px; } .boot__word { font-size: 34px; line-height: 42px; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><main class="boot" data-boot-shell aria-busy="true"><div class="boot__brand" aria-hidden="true"><img class="boot__mark" src="/brand/vibhavgpt-icon-64.png" alt="" width="64" height="64" /><span class="boot__word" data-word="VibhavOS"><span class="boot__block"></span></span></div><p class="boot__status" role="status">Opening your workspace…</p></main></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

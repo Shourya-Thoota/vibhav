@@ -201,14 +201,8 @@
 /* Locked rows stay legible: the lock says why, so the row is not faded. */
 .ui-popover.model-list .ui-option[aria-disabled="true"] { opacity: 1; }
 
-/* --- Switch rows ------------------------------------------------------------- */
-
-.ui-menu__switch { position: relative; flex: 0 0 auto; width: var(--switch-width); height: var(--switch-height); margin-left: auto; border-radius: var(--radius-pill); background: var(--color-rule-2); transition: background-color var(--dur-micro) var(--ease-out); }
-.ui-menu__switch::after { content: ""; position: absolute; top: var(--switch-inset); left: var(--switch-inset); width: var(--switch-knob); height: var(--switch-knob); border-radius: var(--radius-round); background: var(--color-paper-2); box-shadow: var(--shadow-sm); transition: transform var(--dur-micro) var(--ease-out); }
-.ui-menu__switch[data-on] { background: var(--color-accent); }
-.ui-menu__switch[data-on]::after { transform: translateX(var(--switch-travel)); }
-.ui-menu__item[disabled] .ui-menu__switch { opacity: 0.5; }
-@media (prefers-reduced-motion: reduce) { .ui-menu__switch, .ui-menu__switch::after { transition: none; } }
+/* --- Switch rows: the track is components/ui/switch.css -------------------- */
+.ui-menu__switch { margin-left: auto; }
 
 /* --- Account menu specifics (a wider panel; its billing line) ------------- */
 

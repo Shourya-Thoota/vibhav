@@ -37,7 +37,7 @@ export function validateSearchIntent(value) {
   const entities = Array.isArray(value.entities)
     ? value.entities.filter((item) => typeof item === "string").map((item) => item.trim().slice(0, 80)).filter(Boolean).slice(0, 8)
     : [];
-  if (!topic && !searchQuery) return null;
+  if (typeof value.needs_search !== "boolean" || (!topic && !searchQuery)) return null;
   return {
     needs_search: value.needs_search !== false,
     topic,

@@ -102,3 +102,90 @@ test("failed document generation refunds its reservation and does not finalize u
   }), /malformed output/);
   assert.deepEqual(events, [["usage", "credit"]]);
 });
+
+test("a separate answer key written section by section: every call knows it is the key and has the questions", async () => {
+  const priorDocument = { title: "Cells", sections: [{ heading: "Reading", body: "Cells are the unit of life." }], questions: [{ prompt: "What is the unit of life?", options: [], points: 1 }] };
+  const calls = [];
+  const callModel = async (_model, [system, user]) => {
+    const input = JSON.parse(user.content);
+    calls.push({ system: system.content, input });
+    if (input.document) return response({ valid: true });
+    if (input.section) return response({ body: "1. The cell is the unit of life. Accept any sentence that names the cell as the smallest living unit; award 1 point." });
+    return response({ title: "Cells: answer key", kind: "general", sections: [{ heading: "Answers", brief: "Answer question 1." }] });
+  };
+  const request = "Create a worksheet about cells. Do not include answers in the worksheet. Put all answers in a separate document.";
+  await buildDocumentPlan({ prompt: request, format: "docx", priorDocument, intent: { audience: "teacher" } }, { callModel });
+  assert.equal(calls.length, 3, "outline, section, review");
+  for (const { system, input } of calls) {
+    assert.equal(input.file.role, "teacher-answer-key");
+    assert.match(system, /must include the answers/);
+    assert.equal(input.priorDocument.questions[0].prompt, "What is the unit of life?");
+  }
+  // A document that is not one of a pair is written and reviewed as before.
+  calls.length = 0;
+  await buildDocumentPlan({ prompt: "Write a short guide to cells.", format: "docx" }, { callModel });
+  for (const { system, input } of calls) { assert.equal(input.file, undefined); assert.doesNotMatch(system, /file\.role/); }
+});
+
+const SOLAR_PROMPT = "Create an editable Word worksheet about the solar system. Include a short reading passage, exactly 3 illustrations, 8 multiple-choice questions, and 4 short-answer questions. Make every question answerable from the passage or illustrations. Do not include answers in the worksheet. Put all answers in a separate editable Word document.";
+const passage = { heading: "Reading passage", body: "The solar system formed about 4.6 billion years ago from a cloud of gas and dust." };
+const picture = { kind: "illustration", prompt: "Textbook illustration of the planets, no lettering.", caption: "The planets" };
+async function studentDraft(section, { format = "docx", questions = [{ prompt: "How old is the solar system?", options: [], points: 2 }], availableImages = [] } = {}) {
+  const feedback = [];
+  const callModel = async (_model, [, user]) => {
+    const input = JSON.parse(user.content);
+    if (input.document) return response({ valid: true });
+    feedback.push(input.retryFeedback);
+    return response({ title: "The Solar System", kind: "worksheet", sections: [passage, section], questions });
+  };
+  const result = await buildDocumentPlan({ prompt: SOLAR_PROMPT, format, availableImages, intent: { audience: "student" } }, { callModel }).catch((error) => ({ error }));
+  return { ...result, feedback };
+}
+
+test("a section without text is accepted when it has something to show", async () => {
+  for (const [name, section, options] of [
+    ["a figure to be drawn", { heading: "The planets", figures: [picture] }],
+    ["a figure and blank text", { heading: "The planets", body: " ", figures: [picture] }],
+    ["a table", { heading: "Planet sizes", table: { columns: ["Planet", "Size"], rows: [["Earth", "Small"]] } }],
+    ["an image from the conversation", { heading: "Your photo", figures: [{ kind: "existing", ref: "image-1", caption: "Your photo" }] }, { availableImages: [{ ref: "image-1", description: "A photo" }] }],
+  ]) {
+    const { plan, error, feedback } = await studentDraft(section, options);
+    assert.equal(error, undefined, `${name}: ${error?.message}`);
+    assert.deepEqual(plan.sections.map(({ heading }) => heading), ["Reading passage", section.heading, "Questions"], name);
+    assert.equal(feedback.length, 1, name);
+  }
+  const { plan } = await studentDraft({ heading: "Multiple-Choice Questions", answerSpace: true });
+  assert.deepEqual(plan.sections.map(({ heading }) => heading), ["Reading passage", "Questions"], "a bare question heading is folded into the questions");
+});
+
+test("a section with nothing to show is refused, and the retry says so", async () => {
+  for (const [name, section, options] of [
+    ["no text", { heading: "Fun facts" }],
+    ["blank text", { heading: "Fun facts", body: "  " }],
+    ["a figure with no description to draw", { heading: "The planets", figures: [{ kind: "illustration", caption: "The planets" }] }],
+    ["an image that is not in the conversation", { heading: "Your photo", figures: [{ kind: "existing", ref: "image-7", caption: "Your photo" }] }, { availableImages: [{ ref: "image-1", description: "A photo" }] }],
+    ["a table with no rows", { heading: "Planet sizes", table: { columns: ["Planet"], rows: [] } }],
+    ["a figure in a format that shows none", { heading: "The planets", figures: [picture] }, { format: "txt" }],
+  ]) {
+    const { error, feedback } = await studentDraft(section, options);
+    assert.equal(error?.code, "document-content-invalid", name);
+    assert.deepEqual([error.rejection, error.rejectionCode], ["structure-invalid", "empty-section"], name);
+    assert.equal(feedback.length, 3, name);
+    assert.match(feedback[1], /A section had a heading with nothing to show under it/, name);
+  }
+  const bare = await studentDraft({ heading: "Multiple-Choice Questions" }, { questions: [] });
+  assert.equal(bare.error?.code, "document-draft-invalid", "a question heading with no questions");
+});
+
+test("a picture-only section opens in every format that shows pictures", async () => {
+  const { renderDocument } = await import("../src/generation/document-render.js");
+  const { validateRenderedDocument } = await import("../src/generation/document-validate.js");
+  const { drawFigure, planFigures } = await import("../src/generation/document-figures.js");
+  const figure = { kind: "diagram", caption: "Orbit", diagram: { type: "flow", title: "Orbit", nodes: ["Sun", "Earth"] } };
+  const only = validateDocumentPlan({ title: "The Solar System", sections: [passage, { heading: "The planets", figures: [figure] }] });
+  const asset = await drawFigure(only.sections[1].figures[0]);
+  for (const format of ["docx", "pdf", "pptx", "html"]) {
+    const rendered = await renderDocument({ format, plan: only, assets: new Map(planFigures(only).map(({ key }) => [key, asset])) });
+    await validateRenderedDocument({ format, buffer: rendered.buffer, plan: only, figures: 1 });
+  }
+});

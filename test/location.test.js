@@ -148,12 +148,25 @@ test("it is rate limited, never logged, and calls no outside service", async (t)
   const statuses = [];
   for (let i = 0; i < 6; i += 1) statuses.push((await send(url, "alice", "POST", { q: "paris" }, "/search")).status);
   assert.deepEqual(statuses, [200, 200, 200, 200, 429, 429]);
-  for (const file of ["../src/location/router.js", "../src/location/lookup.js", "../src/location/context.js"]) {
+  for (const file of ["../src/location/router.js", "../src/location/lookup.js", "../src/location/context.js", "../src/location/local-answers.js"]) {
     const code = (await readFile(new URL(file, import.meta.url), "utf8")).replace(/\/\/.*$/gm, "");
     assert.doesNotMatch(code, /console\.|logger|fetch\(|https?:\/\/|axios|XMLHttpRequest/, `${file}: no logging, no network`);
   }
   const chat = await readFile(new URL("../src/chat/router.js", import.meta.url), "utf8");
-  assert.match(chat, /locationContext\(userId, \{ protectedConversation: protectedChat \}\)/, "the chat asks for it, and tells it whether the conversation is protected");
+  assert.match(chat, /const locationLine = protectedChat \? "" : locationContextLine\(savedLocation\);/, "the chat adds it only outside a protected conversation");
   // Vulcan, and since #112 every third-party model, is protected from its first turn: neither gets location context.
   assert.match(chat, /let protectedChat = normalizeModelKey\(modelKey\) === "vesper" \|\| isThirdPartyModel\(modelKey\);/, "the protected models never get it");
+});
+
+test("CI runs the location privacy and Max price suites in the required postgres-concurrency job", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/postgres-concurrency-ci.yml", import.meta.url), "utf8");
+  const jobs = workflow.indexOf("\n  browser-tests:");
+  const start = workflow.indexOf("- name: Execute location privacy and Max price suites");
+  assert.ok(start > 0 && start < jobs, "a step of the postgres-concurrency job");
+  const step = workflow.slice(start, workflow.indexOf("\n", workflow.indexOf("run:", start)));
+  for (const file of ["location-answers", "location", "weather", "checkout-price-guard", "max-legacy-price", "max-availability", "plan-comparison"]) {
+    assert.ok(step.includes(`test/${file}.test.js`), file);
+  }
+  assert.match(step, /--experimental-test-module-mocks --import \.\/test\/setup-env\.js --test/);
+  assert.doesNotMatch(step, /continue-on-error/);
 });

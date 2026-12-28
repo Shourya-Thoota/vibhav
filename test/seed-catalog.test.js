@@ -70,7 +70,7 @@ test("Seed Catalog: Complete multi-family real inventory verification", () => {
 
   const nova = SEED_MODEL_REFERENCE_MATRIX.find((m) => m.id === "nova");
   assert.ok(nova);
-  assert.equal(nova.developer, "VibhavGPT");
+  assert.equal(nova.developer, "VibhavOS");
   assert.equal(nova.plans, "All");
 
   // Verify all models with prices have matching multiplier and dot mappings

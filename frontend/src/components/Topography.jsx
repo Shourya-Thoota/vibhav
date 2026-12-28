@@ -1507,7 +1507,9 @@ const Topography = ({
       [terrain, fieldProgram, sculptProgram, downProgram, blurProgram, compositeProgram, markerProgram].forEach(
         program => program && gl.deleteProgram(program.program)
       );
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      // Give the context back only when the canvas has left the page. The effect also runs again on the same canvas (after the browser restores
+      // a lost context, and in React's development mode), and a canvas never gets a second context: losing it here would leave it blank for good.
+      if (!canvas.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext();
     };
   }, [generation]);
 

@@ -304,7 +304,7 @@ test("exhausted allowance restricts paid usage and offers explicit approved free
   assert.deepEqual(summary.freeChoices, [{
     id: "vibhavgpt-lumen",
     modelKey: "lumen",
-    displayName: "VibhavGPT Lumen",
+    displayName: "VibhavOS Lumen",
     description: "Lightweight, simple tasks included on all accounts.",
     available: true,
     unavailableReason: null,

@@ -166,6 +166,14 @@ test("primary returns reasoning-only empty content -> fallback succeeds", async 
   const fallbackLogs = logs("inference_internal_fallback");
   assert.equal(fallbackLogs.length, 1);
   assert.equal(fallbackLogs[0].reason, "provider-empty-response");
+
+  // The failure log says why the reply had no text (finish reason and token counts), never the text itself.
+  const failed = logs("inference_stream_failed").filter((entry) => entry.code === "provider-empty-response");
+  assert.ok(failed.length >= 1);
+  assert.equal(failed[0].finishReason, "stop");
+  assert.equal(failed[0].completionTokens, 20);
+  assert.equal(failed[0].reasoningTokens, null);
+  assert.ok(!JSON.stringify(failed).includes("Thinking deeply"));
 });
 
 test("primary fails mid-stream after partial output reached client -> NO silent replay or restart", async (t) => {

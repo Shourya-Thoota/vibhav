@@ -61,6 +61,6 @@ test("group names never echo a provider id", () => {
   for (const id of ["anthropic", "openai", "google", "xai", "alibaba", "moonshot", "nvidia", "zhipu", "xiaomi", "deepseek", "provider-a"]) {
     assert.equal(formatGroupDisplayName(id), "More models", id);
   }
-  assert.equal(formatGroupDisplayName("vibhavgpt"), "VibhavGPT");
+  assert.equal(formatGroupDisplayName("vibhavgpt"), "VibhavOS");
   assert.match("Claude 3.5 Haiku", VENDOR, "the guard is not vacuous");
 });

@@ -51,20 +51,16 @@ export const imageJobs = {
   },
 };
 
-// The percentage shown while an image is made is an estimate from elapsed
-// time, not a figure from the provider. It eases toward 99% and never
-// reaches it while waiting: about 90% at the typical duration, then slower
-// and slower. The real result shows 100%. Production image requests took 15
-// to 58 s (median about 25 s), so 25 s is the typical duration.
-export const IMAGE_TYPICAL_MS = 25_000;
-const CEILING = 99;
-const RATE = Math.log(CEILING / (CEILING - 90)) / IMAGE_TYPICAL_MS;
+// While an image is made the provider reports nothing until it is done, so
+// the plate shows only what is known: that the request is running and how
+// long it has run. No percentage is shown, because any figure would be a
+// guess. Production image requests took 15 to 58 s, which the hint says.
+export const IMAGE_TYPICAL_HINT = "Usually 15 to 60 seconds";
 
-export function imageProgress(startedAt, now = Date.now(), typicalMs = IMAGE_TYPICAL_MS) {
-  const elapsed = Math.max(0, now - startedAt);
-  const rate = typicalMs === IMAGE_TYPICAL_MS ? RATE : Math.log(CEILING / (CEILING - 90)) / typicalMs;
-  return Math.min(CEILING, Math.floor(CEILING * (1 - Math.exp(-rate * elapsed))));
+export function elapsedLabel(startedAt, now = Date.now()) {
+  const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
 }
 
-export const progressLabel = (percent) => `Generating... ${percent}%`;
-export const generatingLabel = (startedAt, now = Date.now()) => progressLabel(imageProgress(startedAt, now));
+export const generatingLabel = (startedAt, now = Date.now()) => `Generating · ${elapsedLabel(startedAt, now)}`;

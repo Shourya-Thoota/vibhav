@@ -12,8 +12,8 @@
 
      1. Shared tokens        spacing, radius, rules, layers, type, layout,
                              motion, identical in both skies
-     2. Deep Space (dark)    the default sky; also the un-themed first paint
-     3. Daybreak (light)     the same system seen at dawn
+     2. Deep Space (dark)    base tokens for pages without a theme
+     3. Daybreak (light)     the default sky selected before first paint
      4. Universes            Orbit cyan, Nebula violet, Mars copper (plus the
                              two older accents still offered in Settings),
                              chosen with data-accent on <html>
@@ -34,6 +34,14 @@
      tokens only; no component writes its own radius. A true circle is a
      different shape from a pill and has its own token, --radius-round.
    ========================================================================== */
+
+/* --- 0. Typefaces --------------------------------------------------------
+   The homepage's two, on every page (owner decision, 2026-12-26): Inter for text, controls and the name, Source Serif 4 for
+   headings. Both SIL OFL, served from this origin (fonts/v1), so no visitor's address reaches a font service. */
+@font-face{font-family:"Inter Variable";font-style:normal;font-weight:100 900;font-display:swap;src:url(/fonts/v1/inter/inter-latin-wght-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Inter Variable";font-style:normal;font-weight:100 900;font-display:swap;src:url(/fonts/v1/inter/inter-latin-ext-wght-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Source Serif 4";font-style:normal;font-weight:200 900;font-display:swap;src:url(/fonts/v1/source-serif-4/source-serif-4-latin-opsz-normal.woff2) format("woff2");unicode-range:U+20-7E,U+A0-FF,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+300-301,U+303-304,U+308-309,U+323,U+329,U+2002,U+2009,U+200B,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2032-2033,U+2039-203A,U+2044,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215}
+body { font-feature-settings: "cv11"; }
 
 /* --- 1. Shared tokens ---------------------------------------------------- */
 
@@ -110,20 +118,17 @@
    --z-toast: 500;
    --z-tooltip: 600;
 
-   /* Type families: the platform's system face (SF Pro on Apple devices,
-     Segoe UI on Windows, Roboto on Android), which already carries optical
-     sizing and tracking tables, and nothing to download. Hierarchy comes from
-     weight, size, leading and size-specific tracking (--tracking-*), not from
-     making headings larger. Geist Mono stays self-hosted for code. */
-   --font-display: "Google Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-   --display-weight: 550;
-   --display-tracking: -0.015em;
+   /* Type families. Text, controls and the name in Inter; headings in Source Serif 4; Geist Mono for code. Hierarchy comes
+     from weight, size, leading and size-specific tracking (--tracking-*). */
+   --font-display: "Source Serif 4", Georgia, "Times New Roman", serif;
+   --display-weight: 500;
+   --display-tracking: -0.02em;
    /* Tracking by size: tighter as type grows, slightly open when small. */
    --tracking-display: -0.015em;
    --tracking-title: -0.014em;
    --tracking-body: 0;
    --tracking-small: 0.006em;
-   --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+   --font-body: "Inter Variable", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
    --font-mono: ui-monospace, "SF Mono", "Geist Mono", Menlo, Consolas, monospace;
 
    /* Type scale. Display sizes are fluid; the rest are fixed steps. */
@@ -186,12 +191,17 @@
    --ring-offset: 2px;
    --page-narrow: 54rem;
    --logo-md: 1.75rem;
+   /* The narrowest a card in a grid of cards can be (the connectors directory). */
+   --card-grid-min: 17rem;
    /* A switch: track, knob, the knob's inset from the track edge, and how far it travels. */
-   --switch-width: 2.5rem;
-   --switch-height: 1.5rem;
-   --switch-knob: 1rem;
-   --switch-inset: 3px;
-   --switch-travel: 1rem;
+   --switch-width: 2.125rem;
+   --switch-height: 1.25rem;
+   --switch-knob: 0.875rem;
+   --switch-inset: calc((var(--switch-height) - var(--switch-knob)) / 2);
+   --switch-travel: calc(var(--switch-width) - var(--switch-knob) - 2 * var(--switch-inset));
+   --skill-meta-column: 10rem;
+   --composer-picker-width: 40rem;
+   --composer-picker-height: min(22.5rem, 55vh);
    /* How much ink a control takes on when pointed at and when pressed (an overlay's opacity), and a spinner's turn. */
    --veil-hover: 0.07;
    --veil-press: 0.12;
@@ -200,6 +210,28 @@
    --tint-press: color-mix(in srgb, var(--color-ink) 12%, transparent);
    --veil-fill: 0.14;
    --dur-spin: 840ms;
+   /* Extensions (the marketplace, its cards, detail panel and skill editor). Sizes in rem follow the desktop type scale; a touch
+      target stays --hit-min. */
+   --page-wide: 78rem;           /* the marketplace column: three cards of --card-grid-min and their gaps, with room */
+   --card-gap: 0.75rem;          /* between cards in a grid */
+   --card-pad: 1rem;             /* inside a card */
+   --radius-tile: 12px;          /* a card, a field group, a panel section */
+   --logo-sm: 1.25rem;           /* a logo in a chip or a menu row */
+   --logo-lg: 2.5rem;            /* a logo in a detail header */
+   --control-sm: 1.875rem;       /* a compact icon control (a card's action, a row's menu) */
+   --control-md: 2.25rem;        /* a text button or field on desktop */
+   --icon-sm: 1rem;
+   --icon-md: 1.125rem;
+   --sheet-side: 34rem;          /* the detail panel's width beside the page */
+   --sheet-page: 72rem;          /* the skill editor's width */
+   --line-clamp-desc: 2;         /* a card's description, in lines */
+   --editor-min: 22rem;          /* the instructions editor's least height */
+   --sheet-inset: 1.5rem;        /* the full-page sheet's margin from the window */
+   --sheet-enter: 1.5rem;        /* how far a sheet travels as it opens */
+   --card-min-h: 6.5rem;         /* a marketplace card's least height */
+   --preview-max: 18rem;         /* a read-only file preview before it scrolls */
+   --drop-min: 10rem;            /* the import drop zone's height */
+   --list-max: 16rem;            /* a choice list before it scrolls */
    /* Material: blur and saturation for the glass levels (per-sky tints are
      --glass-1 for bars and the composer, --glass-2 for menus and sheets).
      A glass surface is its tint under --glass-sheen (a restrained inner
@@ -219,69 +251,72 @@
    --color-accent-line: color-mix(in srgb, var(--color-accent) 32%, var(--color-rule));
 }
 
-/* Gloss follows the chosen accent. The page ground stays warm ivory or
-   charcoal; the accent is the control, not the sky. The highlight stays in
+/* Gloss follows the chosen accent. The page ground is white or deep navy;
+   the accent is the control, not the sky. The highlight stays in
    the top fifth so the label keeps contrast. */
 :root {
-   --gloss-primary: linear-gradient(180deg, color-mix(in srgb, var(--color-accent) 86%, #fff8f3) 0%, var(--color-accent) 28%, color-mix(in srgb, var(--color-accent) 78%, #1c1612) 100%);
-   --gloss-primary-hover: linear-gradient(180deg, color-mix(in srgb, var(--color-accent) 74%, #fff8f3) 0%, var(--color-accent) 24%, color-mix(in srgb, var(--color-accent) 70%, #1c1612) 100%);
-   --gloss-primary-edge: inset 0 1px 0 rgb(255 248 243 / 32%), inset 0 -1px 0 rgb(28 22 18 / 14%), 0 1px 2px rgb(40 24 16 / 18%), 0 6px 16px -6px color-mix(in srgb, var(--color-accent) 42%, transparent);
-   --gloss-secondary: linear-gradient(180deg, #fffaf4, #f3eadf);
-   --gloss-secondary-edge: inset 0 1px 0 rgb(255 250 244 / 90%), 0 0 0 0.5px rgb(60 48 40 / 22%), 0 1px 2px rgb(40 28 18 / 6%);
-   --input-inset: inset 0 1px 2px rgb(40 28 18 / 8%);
+   --gloss-primary: linear-gradient(180deg, color-mix(in srgb, var(--color-accent) 86%, #f5f9ff) 0%, var(--color-accent) 28%, color-mix(in srgb, var(--color-accent) 78%, #0b1220) 100%);
+   --gloss-primary-hover: linear-gradient(180deg, color-mix(in srgb, var(--color-accent) 74%, #f5f9ff) 0%, var(--color-accent) 24%, color-mix(in srgb, var(--color-accent) 70%, #0b1220) 100%);
+   --gloss-primary-edge: inset 0 1px 0 rgb(245 249 255 / 32%), inset 0 -1px 0 rgb(11 18 32 / 14%), 0 1px 2px rgb(16 28 52 / 18%), 0 6px 16px -6px color-mix(in srgb, var(--color-accent) 42%, transparent);
+   --gloss-secondary: linear-gradient(180deg, #fbfdff, #eef2f8);
+   --gloss-secondary-edge: inset 0 1px 0 rgb(250 252 255 / 90%), 0 0 0 0.5px rgb(40 52 72 / 22%), 0 1px 2px rgb(18 30 52 / 6%);
+   --input-inset: inset 0 1px 2px rgb(18 30 52 / 8%);
 }
 
 :root[data-theme="dark"],
 :root:not([data-theme="light"]) {
-   --gloss-secondary: linear-gradient(180deg, #3a322c, #2a241f);
-   --gloss-secondary-edge: inset 0 1px 0 rgb(255 244 232 / 12%), 0 0 0 0.5px rgb(20 14 10 / 60%), 0 1px 2px rgb(12 8 6 / 40%);
-   --input-inset: inset 0 1px 2px rgb(12 8 6 / 45%);
+   --gloss-secondary: linear-gradient(180deg, #27324a, #1c2437);
+   --gloss-secondary-edge: inset 0 1px 0 rgb(232 240 255 / 12%), 0 0 0 0.5px rgb(8 12 22 / 60%), 0 1px 2px rgb(4 8 16 / 40%);
+   --input-inset: inset 0 1px 2px rgb(4 8 16 / 45%);
 }
 
 /* --- 2. Night (dark) ------------------------------------------------------ */
 
-/* Orbital clarity, night side: deep neutral grounds (not a navy wallpaper),
-   warm light ink, one mineral accent. Dark is also the un-themed first
+/* Night side (owner decision, 2026-12-26: VibhavGPT is a blue theme): deep
+   navy grounds, cool light ink, one accent. Dark is also the un-themed first
    paint, so nothing flashes bright before the boot script runs. */
 :root,
 :root[data-theme="dark"] {
    color-scheme: dark;
 
-   --color-paper: #120f0d;
-   --color-paper-2: #1e1a17;
-   --color-paper-3: #2a241f;
-   --color-paper-deep: #161311;
-   --color-paper-4: #3a322c;
-   --color-paper-raised: #221e1a;
+   --color-paper: #0b0f17;
+   --color-paper-2: #121826;
+   --color-paper-3: #1a2233;
+   --color-paper-deep: #0e131e;
+   --color-paper-4: #273146;
+   --color-paper-raised: #161d2d;
 
-   /* Night wash: warm charcoal with restrained peach and rose. The accent
-      is a small pool, not the sky, so Orbit cyan cannot turn the page navy. */
+   /* Night wash: navy with restrained blue pools, the loading screen's ground. */
    --page-wash:
-      radial-gradient(68rem 42rem at 8% -8%, color-mix(in srgb, #e7b89a 18%, transparent), transparent 64%),
-      radial-gradient(52rem 36rem at 96% 6%, color-mix(in srgb, #d7a3a8 14%, transparent), transparent 62%),
+      radial-gradient(68rem 42rem at 8% -8%, color-mix(in srgb, #5b8cff 18%, transparent), transparent 64%),
+      radial-gradient(52rem 36rem at 96% 6%, color-mix(in srgb, #7c8cf0 12%, transparent), transparent 62%),
       radial-gradient(36rem 24rem at 72% 0%, color-mix(in srgb, var(--color-accent) 12%, transparent), transparent 70%),
-      linear-gradient(180deg, #1c1815 0%, #14110f 52%, #0d0d10 100%);
+      linear-gradient(180deg, #101a2c 0%, #0b111d 52%, #080a10 100%);
    --page-wash-calm:
-      radial-gradient(48rem 26rem at 50% -12%, color-mix(in srgb, #e7c2ae 10%, transparent), transparent 72%),
-      linear-gradient(180deg, color-mix(in srgb, var(--color-accent) 6%, #181512) 0%, color-mix(in srgb, var(--color-accent) 4%, #120f0d) 100%);
-   --wash-stage: #1c1816;
+      radial-gradient(48rem 26rem at 50% -12%, color-mix(in srgb, #8fb4ff 10%, transparent), transparent 72%),
+      linear-gradient(180deg, color-mix(in srgb, var(--color-accent) 6%, #101624) 0%, color-mix(in srgb, var(--color-accent) 4%, #0b0f17) 100%);
+   --wash-stage: #101624;
 
    /* The accent used as text (links, tags, letters on a tint), not as a fill: lighter at night, so it keeps 4.5:1
      on its own tint and on the wash. The accent itself is unchanged, and white on it is still the button's. */
-   --color-accent-text: color-mix(in srgb, var(--color-accent) 78%, #fff8f3);
-   --wash-fade: #100e0c;
+   --color-accent-text: color-mix(in srgb, var(--color-accent) 78%, #f5f9ff);
+   --wash-fade: #090c13;
    /* flat stand-in for the calm wash, for overlay fades that end in transparent */
 
-   --color-ink: #f6f1ea;
-   --color-ink-2: #e7ddd2;
-   --color-neutral: #d4c6b8;
+   --color-ink: #f2f5fb;
+   --color-ink-2: #dde3ef;
+   --color-neutral: #c2cbdc;
    /* Secondary greys pass AA (4.5:1) as text on every dark ground here, up to
      #3a3a3c; Apple's own #8e8e93 does not. */
-   --color-muted: #cbbbaa;
-   --color-faint: #b7a594;
+   --color-muted: #b0bbce;
+   --color-faint: #9ca8bd;
 
-   --color-rule: rgb(120 96 80 / 42%);
-   --color-rule-2: rgb(168 136 112 / 48%);
+   --color-rule: rgb(104 128 168 / 34%);
+   --color-rule-2: rgb(140 164 206 / 44%);
+   /* Brand marks sit on a light tile in both skies: many are drawn dark-on-clear and their makers ask that they
+     keep their own colours, so the tile is what changes with the sky, never the mark. */
+   --logo-tile: #f3f5f9;
+   --logo-tile-edge: rgb(255 255 255 / 0%);
 
    --color-accent-ink: #ffffff;
 
@@ -303,7 +338,7 @@
 
    /* Planetary light: an atmosphere at a horizon's edge and the grazing
      light along a terminator. Decoration only, never a control colour. */
-   --color-atmosphere: #e0b197;
+   --color-atmosphere: #8fb8ff;
    --color-terminator: rgb(255 255 255 / 50%);
    --color-planet-shadow: rgb(4 5 6 / 18%);
    --color-star: transparent;
@@ -315,17 +350,17 @@
    --color-sky-blue: #2f4a63;
 
    /* Glass: two levels for chrome that floats over content. */
-   --glass-1: rgb(48 40 34 / 54%);
-   --glass-2: rgb(42 34 28 / 78%);
+   --glass-1: rgb(30 40 62 / 54%);
+   --glass-2: rgb(22 30 48 / 78%);
    --glass-edge: rgb(255 255 255 / 12%);
    --glass-highlight: rgb(255 255 255 / 9%);
    --glass-sheen: linear-gradient(180deg, rgb(255 255 255 / 7%), rgb(255 255 255 / 0%) 46%);
    --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), inset 0 0 0 1px rgb(255 255 255 / 3%), 0 1px 2px rgb(0 0 0 / 40%), 0 14px 36px -12px rgb(0 0 0 / 70%);
-   --glass-solid: #221e1a;
+   --glass-solid: #161d2d;
    /* Material, by weight (see the note under "Material" in section 1). */
-   --lg-tint-s: rgb(62 50 42 / 42%);
-   --lg-tint-m: rgb(48 38 32 / 58%);
-   --lg-tint-l: rgb(40 32 26 / 82%);
+   --lg-tint-s: rgb(52 66 100 / 42%);
+   --lg-tint-m: rgb(34 46 74 / 58%);
+   --lg-tint-l: rgb(26 35 57 / 82%);
    --lg-filter-s: blur(8px) saturate(160%) brightness(1.08);
    --lg-filter-m: blur(14px) saturate(170%) brightness(1.04);
    --lg-filter-l: blur(26px) saturate(150%);
@@ -383,6 +418,8 @@
 
    --color-rule: rgb(24 24 27 / 12%);
    --color-rule-2: rgb(24 24 27 / 24%);
+   --logo-tile: #ffffff;
+   --logo-tile-edge: var(--color-rule);
 
    --color-accent-ink: #ffffff;
 
@@ -401,9 +438,9 @@
    --shadow-pop: 0 22px 56px -20px rgb(0 0 0 / 22%);
    --shadow-menu: 0 1px 2px rgb(0 0 0 / 6%), 0 10px 28px -12px rgb(0 0 0 / 18%);
 
-   --color-atmosphere: #e7b89a;
+   --color-atmosphere: #a9c8f5;
    --color-terminator: rgb(0 0 0 / 35%);
-   --color-planet-shadow: rgb(40 34 24 / 16%);
+   --color-planet-shadow: rgb(24 34 56 / 16%);
    --color-star: transparent;
    --color-star-bright: transparent;
    --color-sheen: rgb(255 255 255 / 75%);
@@ -413,11 +450,11 @@
    --color-sky-blue: #9fb6cc;
 
    --glass-1: rgb(255 255 255 / 50%);
-   --glass-2: rgb(255 255 253 / 74%);
+   --glass-2: rgb(253 254 255 / 74%);
    --glass-edge: rgb(255 255 255 / 72%);
    --glass-highlight: rgb(255 255 255 / 80%);
    --glass-sheen: linear-gradient(180deg, rgb(255 255 255 / 42%), rgb(255 255 255 / 0%) 52%);
-   --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 95%), inset 0 -1px 0 rgb(23 24 28 / 4%), 0 0 0 0.5px rgb(23 24 28 / 12%), 0 1px 2px rgb(40 34 24 / 8%), 0 12px 32px -10px rgb(40 34 24 / 22%);
+   --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 95%), inset 0 -1px 0 rgb(23 24 28 / 4%), 0 0 0 0.5px rgb(23 24 28 / 12%), 0 1px 2px rgb(24 34 56 / 8%), 0 12px 32px -10px rgb(24 34 56 / 22%);
    --glass-solid: var(--color-paper-2);
    --lg-tint-s: rgb(255 255 255 / 30%);
    --lg-tint-m: rgb(255 255 255 / 52%);
@@ -523,27 +560,18 @@
 
 /* --- 4. Universes -------------------------------------------------------- */
 
-/* The universe picks which accent is THE accent. Mars copper is the
-   un-themed first paint. Orbit cyan remains available when chosen.
-   Night accents that are light (the default copper, plus nebula, pine and
-   amber) use dark ink on the button. Orbit cyan stays light enough that
-   white text keeps contrast. */
+/* The universe picks which accent is THE accent. VibhavGPT's blue (Orbit
+   cyan) is the default; the others remain available when chosen. White text
+   sits on the blue in both skies, and on every day accent; the other night
+   accents are light, so their buttons take dark ink. */
 :root {
-   --color-accent: var(--color-accent-ember);
-   --color-accent-hover: var(--color-accent-ember-hover);
-}
-
-/* Night copper is a light peach, so the label is dark. Day copper is deep
-   enough for white. Orbit cyan keeps white in both modes. */
-:root,
-:root[data-theme="dark"],
-:root:not([data-theme="light"]) {
-   --color-accent-ink: #1c1612;
-}
-
-:root[data-theme="light"],
-:root[data-accent="cerulean"] {
+   --color-accent: var(--color-accent-cerulean);
+   --color-accent-hover: var(--color-accent-cerulean-hover);
    --color-accent-ink: #ffffff;
+}
+
+:root:is([data-accent="nebula"], [data-accent="ember"], [data-accent="pine"], [data-accent="amber"]):not([data-theme="light"]) {
+   --color-accent-ink: #0b1220;
 }
 
 :root[data-accent="cerulean"] {
@@ -651,7 +679,7 @@
 
    /* Type */
    --font-ui: var(--font-body);
-   --font-logo: var(--font-display);
+   --font-logo: var(--font-body);
 }
 
 /* The page wash. The root keeps the flat paper colour (the first paint, and what shows if the layer

@@ -7,21 +7,28 @@ import helmet from "helmet";
 import { fromNodeHeaders, toNodeHandler } from "better-auth/node";
 import { auth, configuredSocialProviders } from "./auth.js";
 import { createTotpReplayGuard, totpReplayIdentity } from "./security/totp-replay.js";
+import { authJson, capAuthBody } from "./security/auth-body-limit.js";
 import { config } from "./config.js";
 import { logInferencePolicy } from "./chat/policy-report.js";
 import { startRouteGuards } from "./chat/route-policy-guard.js";
-import { guardedRoutes, routeInventoryReport } from "./chat/route-inventory.js";
+import { baseNotRouterReport, guardedRoutes, routeInventoryReport } from "./chat/route-inventory.js";
 import { startMarketplaceReferences } from "./models/marketplace.js";
 import { chatCapacity } from "./chat/capacity.js";
 import { chatRouter } from "./chat/router.js";
 import { memoryRouter } from "./memory/router.js";
 import { usageRouter } from "./usage/router.js";
 import { allowanceRouter } from "./usage/allowance-router.js";
-import { billingRouter, stripeWebhookHandler } from "./billing/router.js";
+import { billingRouter, paypalWebhookHandler, stripeWebhookHandler } from "./billing/router.js";
 import { accountRouter } from "./account/router.js";
 import { searchRouter } from "./search/router.js";
-import { VOICE_REMOVED, voiceRouter } from "./voice/router.js";
+import { SETTLEMENT_JSON_LIMIT, VOICE_REMOVED, voiceRouter } from "./voice/router.js";
 import { startLiveUsageReconciliationJob } from "./voice/live-usage.js";
+import { startRunRecovery } from "./chat/run-store.js";
+import { startUnattachedFileCleanup } from "./uploads/service.js";
+import { logFailure } from "./security/error-log.js";
+import { enforceReplyPolicy } from "./chat/output-safety.js";
+import { cancelUsageReservation, finalizeUsage } from "./usage/service.js";
+import { lookupGenerationUsage } from "./chat/providers.js";
 import { securityRouter } from "./security/router.js";
 import { generationRouter } from "./generation/router.js";
 import { profileRouter, surveyStatus } from "./profile/router.js";
@@ -30,15 +37,18 @@ import { createChatSearchRouter } from "./chat/search-router.js";
 import { createBuildRouter } from "./build/router.js";
 import { googlePhotoUrl, pictureVersion } from "./profile/picture.js";
 import { createPreferencesRouter, loadPreferences } from "./profile/preferences.js";
-import { GATED_PATHS, createAgreementsGate, createAgreementsRouter } from "./account/agreements.js";
+import { GATED_PATHS, PURCHASE_PATHS, createAgreementsGate, createAgreementsRouter } from "./account/agreements.js";
 import { createLibraryRouter } from "./library/router.js";
 import { createAvatarRouter } from "./avatars/router.js";
 import { createLocationRouter } from "./location/router.js";
 import { catalogRouter, meCatalogPreferencesRouter } from "./models/catalog-router.js";
 import { connectorsRouter } from "./connectors/router.js";
 import { skillsRouter } from "./skills/router.js";
+import { createStudyRouter } from "./study/router.js";
 import { visibleNameFields, warnIfNameBlocklistMissing } from "./security/display-name.js";
 import { uploadRouter } from "./uploads/router.js";
+import { createDictationRouter } from "./dictation/router.js";
+import { createBrowserAgentRouter } from "./extension/router.js";
 import { disableTwoFactorWithReauth } from "./middleware/require-two-factor-password.js";
 import { createNativeOAuthRouter } from "./auth/native-oauth.js";
 import { compPlanAccountCount } from "./billing/comp-accounts.js";
@@ -52,6 +62,9 @@ app.disable("x-powered-by");
 app.set("trust proxy", 1);
 
 app.use(helmet());
+// Auto-Browse for the browser extension. Off (404) until BROWSER_EXTENSION_IDS is set. Mounted before cors() because it answers its
+// own preflight requests, for those extension origins and this route only.
+app.use("/api/extension/browser-agent", createBrowserAgentRouter());
 app.use(
   cors({
     origin: config.clientOrigins,
@@ -106,17 +119,20 @@ async function writeAuthResponse(res, response) {
   return (await import("node:stream")).Readable.fromWeb(response.body).pipe(res);
 }
 
+// Oversized bodies are refused before the sign-in library reads them (security/auth-body-limit.js, Batch 6).
+app.use(["/api/auth", "/api/native-auth"], capAuthBody);
+
 // Better Auth must be mounted before express.json(); see its Express integration docs.
 app.post("/api/auth/email-otp/send-verification-otp", authLimiter, otpDeliveryLimiter, authHandler);
 app.post("/api/auth/email-otp/request-password-reset", authLimiter, passwordResetDeliveryLimiter, authHandler);
-app.post("/api/auth/two-factor/disable", express.json(), disableTwoFactorWithReauth);
+app.post("/api/auth/two-factor/disable", authJson, disableTwoFactorWithReauth);
 // Better Auth intentionally returns an empty HTTP 500 for unexpected endpoint
 // errors. Keep the normal handler for every auth route, but proxy this one
 // endpoint so an undecipherable legacy TOTP seed gets a safe, actionable
 // response instead of the generic "try again" message.
 // Authenticator codes are single-use (security/totp-replay.js): an accepted code is refused if sent again while it could still be valid.
 const totpReplay = createTotpReplayGuard();
-app.post("/api/auth/two-factor/verify-totp", authLimiter, express.json(), async (req, res, next) => {
+app.post("/api/auth/two-factor/verify-totp", authLimiter, authJson, async (req, res, next) => {
   try {
     const identity = totpReplayIdentity(req.headers.cookie, req.ip);
     const code = typeof req.body?.code === "string" ? req.body.code : "";
@@ -159,23 +175,41 @@ app.all("/api/auth/*splat", authLimiter, authHandler);
 app.use("/api/native-auth", createNativeOAuthRouter({ auth, authBaseUrl: config.authBaseUrl, limiter: authLimiter, providers: configuredSocialProviders }));
 
 app.post("/api/webhooks/stripe", ...stripeWebhookHandler);
+app.post("/api/webhooks/paypal", ...paypalWebhookHandler);
+
+// Voice settlement bodies are read here, before the agreements gate can resolve a
+// session (which would touch the database). A malformed JSON body must answer 400
+// from the parser, not 500 from session lookup.
+const voiceSettlementJson = express.json({ limit: SETTLEMENT_JSON_LIMIT });
+app.use("/api/voice", (req, res, next) => {
+  if (
+    req.method === "POST"
+    && /^\/live\/session\/[^/]+\/(connected|heartbeat|end)(?:\/|$)/.test(req.path)
+  ) return voiceSettlementJson(req, res, next);
+  return next();
+});
+
+// Voice has been retired (see voice/router.js). The two entry points that used to start a
+// session always answer 410, so they answer here, before the agreements gate can resolve a
+// session and before any JSON parser reads a body they will never use.
+app.post(["/api/voice/transcribe", "/api/voice/live/session"], (_req, res) => res.status(410).json(VOICE_REMOVED));
 
 // Eligibility and agreements (src/account/agreements.js): the age question and the Terms and Privacy acceptance are recorded here, and
 // the routes that do work refuse an account that has not done them (or is under the minimum age). Mounted before those routes.
 app.use("/api/me/agreements", createAgreementsRouter());
 app.use(GATED_PATHS, createAgreementsGate());
+app.use(PURCHASE_PATHS, createAgreementsGate());
 
-// Voice has been retired (see voice/router.js). The two entry points that used to start a
-// session always answer 410, so they answer here, before any JSON parser reads a body they
-// will never use. The lifecycle routes that settle an earlier call remain in the router,
-// which gives each one a parser sized to its own body (the 28 MB limit that base64-encoded
-// audio uploads once needed is gone).
-app.post(["/api/voice/transcribe", "/api/voice/live/session"], (_req, res) => res.status(410).json(VOICE_REMOVED));
+// The lifecycle routes that settle an earlier call remain in the router, which gives each one a
+// parser sized to its own body (the 28 MB limit that base64-encoded audio uploads once needed is gone).
 app.use("/api/voice", voiceRouter);
 
 // Multipart parsing belongs only to the upload router. Keeping it isolated
 // avoids accepting files on unrelated JSON endpoints.
 app.use("/api/uploads", uploadRouter);
+
+// Cloud dictation (src/dictation): off unless DICTATION_CLOUD=groq and GROQ_API_KEY are set. Multipart, so mounted before the JSON parser.
+app.use("/api/dictation", createDictationRouter());
 
 app.use(express.json({ limit: "1mb" }));
 
@@ -246,6 +280,7 @@ app.use("/api/generation", generationRouter);
 app.use("/api/models", catalogRouter);
 app.use("/api/connectors", connectorsRouter);
 app.use("/api/skills", skillsRouter);
+app.use("/api/study", createStudyRouter());
 app.use("/api/me/catalog-preferences", meCatalogPreferencesRouter);
 
 app.use((_req, res) => res.status(404).json({ error: "Not found." }));
@@ -282,7 +317,13 @@ app.use(async (error, _req, res, _next) => {
   } else {
     logApiError(error, _req);
   }
-  const status = error.status ?? 500;
+  let status = Number.isInteger(error.status) ? error.status : 500;
+  if (typeof error?.type === "string") {
+    if (error.type === "entity.too.large") status = 413;
+    else if (parserFailureMessage(error)) {
+      status = Number.isInteger(error.status) && error.status >= 400 && error.status < 500 ? error.status : 400;
+    }
+  }
   // Only server errors (5xx) are reported, tagged with the chat reference id
   // when there is one; client errors are answered and not reported.
   if (config.sentryDsn && reportServerError(error, { status, requestId: _req.chatRequestId ?? null, route: _req.baseUrl || null })) {
@@ -297,8 +338,9 @@ export function startServer() {
     console.log(`VibhavGPT API listening on port ${config.port}`);
     // The social sign-in providers that are set up (names only; never an id or secret).
     console.info(JSON.stringify({ event: "auth_providers", configured: configuredSocialProviders }));
-    // How many complimentary-plan accounts are configured (a count only; never an address).
-    console.info(JSON.stringify({ event: "comp_accounts", configured: compPlanAccountCount() }));
+    // How many complimentary accounts are configured, unlimited (COMP_PLAN_ACCOUNTS) and limited (COMP_LIMITED_ACCOUNTS): counts only,
+    // never an address. A limited list that is not valid JSON parses to nothing, so a change to it is checked here after the redeploy.
+    console.info(JSON.stringify({ event: "comp_accounts", configured: compPlanAccountCount(), limited: config.compLimitedAccounts.size }));
     // The Lumen gateway's live policy check runs before the policy line, so the line states what the check found. Until it finishes
     // the gateway is closed (lumenStageApproval), so nothing can reach it unverified.
     // Every route on the router is checked (route-policy-guard.js); Lumen's line keeps its own event name. Then one line lists every
@@ -311,10 +353,31 @@ export function startServer() {
     ])
       .finally(() => {
         console.info(JSON.stringify(routeInventoryReport()));
+        // Routes that expect the router but are configured with another base URL are closed (route-inventory.js). Said once, loudly.
+        const notRouter = baseNotRouterReport();
+        if (notRouter) console.error(JSON.stringify({ event: notRouter.event, routes: notRouter.routes, host: notRouter.host }));
         logInferencePolicy();
       });
   });
   startLiveUsageReconciliationJob();
+  // Replies a deploy or crash cut off (run-store.js): saved with what was written, after the content check every reply gets, and their
+  // usage reservations reconciled once (released, or settled only at the provider's confirmed usage). Nothing is generated again.
+  startRunRecovery({
+    checkReply: async (text, run) => {
+      if (!config.contentSafetyEnforcement) return { reply: text, verdict: null };
+      const matureContent = (await loadPreferences(run.userId).catch(() => null))?.matureContent === true;
+      return enforceReplyPolicy(text, { matureContent, userId: run.userId, requestId: run.id });
+    },
+    finalize: finalizeUsage,
+    cancel: cancelUsageReservation,
+    lookupUsage: (hold) => lookupGenerationUsage(hold),
+  });
+  // Files no message holds, 24 hours after they were made (uploads never sent, generated documents whose reply was never saved): removed by
+  // a pass shortly after start and then every hour (uploads/service.js cleanupUnattachedFiles). Counts only in the log.
+  startUnattachedFileCleanup({
+    onRemoved: (removed) => console.info(JSON.stringify({ event: "unattached_files_removed", removed })),
+    onError: (error) => logFailure("unattached_file_cleanup_failed", error, {}, "warn"),
+  });
   // Queue depth, in-flight replies and wait times per tier, from the shared capacity store, once a minute (counts only).
   chatCapacity.startReporter();
 

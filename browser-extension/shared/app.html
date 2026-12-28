@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>VibhavGPT</title>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <!-- The browser already heads the side panel with the VibhavGPT name and icon, so this is a toolbar only. -->
+  <header class="top">
+    <button id="open-history" class="glass switcher" type="button" title="History" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4"/><path d="M3.5 4v4.4h4.4M12 7.5V12l3 2"/></svg>
+      <span id="thread-title">New chat</span>
+      <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+    </button>
+    <span class="spacer"></span>
+    <button id="new-chat" class="glass round" type="button" aria-label="New chat" title="New chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button id="open-settings" class="glass round" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+    </button>
+  </header>
+
+  <div class="stage">
+  <main id="scroller">
+    <div id="empty" class="empty">
+      <div class="orb" aria-hidden="true"><img src="icons/icon-128.png" width="60" height="60" alt=""></div>
+      <h1>How can I help?</h1>
+      <p>Ask anything, bring in what you’re reading, or let Auto-Browse do a task.</p>
+      <div class="suggestions">
+        <button type="button" class="glass" data-suggest="quote"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 11h14M5 16h8"/></svg>Ask about selected text</button>
+        <button type="button" class="glass" data-suggest="browse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 4 14 6-6 2.5L10.5 19z"/></svg>Browse this page for me</button>
+        <button type="button" class="glass" data-suggest="site"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.4 3.6 5.2 3.6 8.5s-1.1 6.1-3.6 8.5c-2.5-2.4-3.6-5.2-3.6-8.5s1.1-6.1 3.6-8.5z"/></svg>Open a site and do a task</button>
+      </div>
+    </div>
+    <div id="thread" role="log" aria-label="Conversation"></div>
+  </main>
+  <div id="plan-layer" hidden></div>
+  </div>
+
+  <footer class="dock">
+    <p id="notice" role="status"></p>
+    <div id="composer" class="composer glass">
+      <ul id="chips" aria-label="Attached to your message" hidden></ul>
+      <textarea id="prompt" rows="1" aria-label="Message VibhavGPT" placeholder="Message VibhavGPT…"></textarea>
+      <div class="tools">
+        <button id="add" class="icon" type="button" aria-label="Select from page" title="Select from page" aria-haspopup="menu" aria-expanded="false" aria-controls="add-menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M4 16v3a1 1 0 0 0 1 1h3"/><path d="m12 12 8.5 3.3-3.7 1.5-1.5 3.7z"/></svg>
+        </button>
+        <button id="auto" class="pill" type="button" aria-pressed="false">
+          <span class="dot" aria-hidden="true"></span>Auto-Browse
+        </button>
+        <button id="mode" class="pill" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="mode-menu" title="Approval mode" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5 6.2v5.3c0 4.3 3 7.6 7 9 4-1.4 7-4.7 7-9V6.2z"/></svg><span id="mode-label">Smart</span></button>
+        <span class="tools-end">
+        <button id="model" class="model" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="model-menu" title="Model"><span id="model-label">Lumen</span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
+        <button id="send" class="send" type="button" aria-label="Send">
+          <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+          <svg class="square" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+        </button>
+        </span>
+      </div>
+      <div id="add-menu" class="menu" role="menu" aria-label="Select from page" hidden>
+        <button id="add-quote" role="menuitem" type="button">Quote selected text</button>
+        <button id="add-shot" role="menuitem" type="button">Capture screenshot</button>
+        <button id="add-title" role="menuitem" type="button">Add page title</button>
+        <button id="add-file" role="menuitem" type="button">Attach an image file</button>
+      </div>
+      <div id="mode-menu" class="menu" role="menu" aria-label="Approval mode" hidden>
+        <button type="button" role="menuitemradio" data-mode="smart" aria-checked="true"><strong>Smart Auto-Approve</strong><span>Asks before anything sensitive</span></button>
+        <button type="button" role="menuitemradio" data-mode="ask" aria-checked="false"><strong>Ask for everything</strong><span>Asks before every action</span></button>
+        <button type="button" role="menuitemradio" data-mode="full" aria-checked="false"><strong>Full Access</strong><span>Never asks during a task</span></button>
+      </div>
+      <div id="model-menu" class="menu end" role="menu" aria-label="Model" hidden>
+        <p id="model-note" hidden></p>
+      </div>
+      <input id="file" type="file" accept="image/png,image/jpeg" aria-label="Choose an image" hidden>
+    </div>
+    <p id="disclosure" class="disclosure"></p>
+  </footer>
+
+  <div id="scrim" hidden></div>
+
+  <aside id="history" class="drawer start" role="dialog" aria-modal="true" aria-label="History" hidden>
+    <div class="drawer-head"><h2>History</h2><button class="icon close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <p id="history-status" role="status"></p>
+    <ul id="history-list"></ul>
+  </aside>
+
+  <aside id="settings" class="drawer" role="dialog" aria-modal="true" aria-label="Settings" hidden>
+    <div class="drawer-head"><h2>Settings</h2><button class="icon close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="drawer-body">
+      <section id="account-card" class="card" data-state="off">
+        <h3>Account</h3>
+        <p id="account-state" role="status">Not connected</p>
+        <div class="account"><span class="who"><span id="account-name"></span><span id="account-email"></span></span><span id="plan-badge" class="badge" hidden></span></div>
+        <p id="account-note"></p>
+        <button id="connect" class="primary" type="button">Connect to VibhavGPT</button>
+      </section>
+      <section class="card">
+        <h3 id="theme-label">Appearance</h3>
+        <div class="segmented" role="group" aria-labelledby="theme-label">
+          <button id="theme-light" type="button" aria-pressed="true">Daybreak</button>
+          <button id="theme-dark" type="button" aria-pressed="false">Deep Space</button>
+        </div>
+      </section>
+      <section class="card">
+        <h3>Auto-Browse</h3>
+        <fieldset class="modes">
+          <legend>Approval mode</legend>
+          <label><input type="radio" name="mode" value="smart" id="mode-smart" checked><span><strong>Smart Auto-Approve</strong><span>Reads and moves around on its own. Asks before deleting, submitting, paying, sending, changing account settings or leaving the site.</span></span></label>
+          <label><input type="radio" name="mode" value="ask" id="mode-ask"><span><strong>Ask for everything</strong><span>Asks before every click, keystroke and page change.</span></span></label>
+          <label><input type="radio" name="mode" value="full" id="mode-full"><span><strong>Full Access</strong><span>Runs every step without asking.</span></span></label>
+        </fieldset>
+        <label class="switch"><span>Skip the plan approval in Full Access</span><input id="skip-plan" type="checkbox" role="switch" disabled></label>
+        <label class="switch"><span>Start new chats with Auto-Browse on</span><input id="auto-default" type="checkbox" role="switch"></label>
+        <p>Passwords, card numbers and one-time codes are never read or typed, in any mode.</p>
+        <p>While planning, VibhavGPT may search the web for how a site works, using the site’s name and a few plain words from your task.</p>
+      </section>
+      <a class="secondary" href="https://vibhavgpt.com/app/settings" target="_blank" rel="noopener noreferrer">All settings on vibhavgpt.com ↗</a>
+    </div>
+  </aside>
+
+  <div id="full-warning" hidden>
+    <section class="card" role="alertdialog" aria-modal="true" aria-labelledby="full-title" aria-describedby="full-text">
+      <h2 id="full-title">Turn on Full Access?</h2>
+      <div id="full-text">
+        <p>VibhavGPT will click, type, submit, delete, buy and send without asking you first. A web page can try to trick it into doing something you didn’t ask for.</p>
+        <p>It still never reads or types passwords, card numbers or one-time codes, and your browser still asks the first time a task reaches a new site.</p>
+      </div>
+      <div class="row">
+        <button id="full-confirm" class="primary danger" type="button">Turn on Full Access</button>
+        <button id="full-cancel" class="secondary" type="button">Cancel</button>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

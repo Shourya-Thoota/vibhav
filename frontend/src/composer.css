@@ -90,8 +90,8 @@
 .model-sheet__group:first-child { padding-top: 0; }
 .model-row[data-locked] .model-row__name,
 .model-row[data-locked] .model-row__desc { color: var(--color-muted); }
-.model-row[data-locked] .model-orb,
-.model-row[data-locked] .model-brand { filter: grayscale(1); opacity: 0.55; }
+/* Only VibhavGPT's own orb dims; a maker's logo is never greyed or faded (the lock and "Upgrade" already say it). */
+.model-row[data-locked] .model-orb { filter: grayscale(1); opacity: 0.55; }
 
 /* The phone sheet wraps the same row; its old icon disc is gone. */
 .model-sheet__option { align-items: flex-start; }
@@ -270,6 +270,7 @@
 }
 
 .composer-mentions-popover__name {
+  overflow-wrap: anywhere;
   font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.25;
@@ -303,6 +304,22 @@
   font-weight: 700;
 }
 
+.composer-mentions-popover__group {
+  padding: var(--space-xs) var(--space-sm) 2px;
+  margin-top: var(--space-2xs);
+  border-top: var(--rule-fine) solid var(--color-rule-2);
+  color: var(--color-faint);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.composer-mentions-popover__group:first-child {
+  margin-top: 0;
+  border-top: none;
+}
+
 .composer-mentions-popover__empty {
   margin: 0;
   padding: var(--space-sm);
@@ -328,29 +345,32 @@
   padding: 6px 8px 0;
 }
 
+/* A selected capability reads as part of the toolbar: icon, name and a quiet remove control, with no pill around them. */
 .composer-mentions-chip {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2xs);
   max-width: 100%;
-  padding: 2px var(--space-2xs) 2px var(--space-xs);
-  border: var(--rule-fine) solid var(--color-rule-2);
-  border-radius: var(--radius-mark);
-  background: var(--color-paper-2);
-  color: var(--color-ink-2);
-  font-size: var(--text-xs);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: 500;
   line-height: 1.3;
 }
 
 .composer-mentions-chip button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
   border: none;
   background: none;
+  border-radius: var(--radius-round);
   color: var(--color-muted);
-  font-size: 1rem;
-  line-height: 1;
   cursor: pointer;
-  padding: 0 2px;
 }
+
+.composer-mentions-chip button:hover { color: var(--color-ink); background: var(--color-paper-3); }
+.composer__left .composer-mentions-chips { padding: 0; }
 
 .composer-mentions-chip__slash {
   color: var(--color-muted);
@@ -376,18 +396,17 @@
   -webkit-user-select: none;
 }
 .composer__mention {
-  background: color-mix(in srgb, var(--color-accent, #a3451e) 17%, transparent);
+  background: color-mix(in srgb, var(--color-accent, #0066cc) 17%, transparent);
   border-radius: 4px;
   color: transparent;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
-:root:not([data-theme="light"]) .composer__mention { background: color-mix(in srgb, var(--color-accent, #d97a4b) 28%, transparent); }
+:root:not([data-theme="light"]) .composer__mention { background: color-mix(in srgb, var(--color-accent, #0a84ff) 28%, transparent); }
 
 
 /* The makers' official marks are black on transparent. In the dark sky they are drawn in white, in the picker and above replies. */
 :root:not([data-theme="light"]) img[data-mono] { filter: invert(1); }
-:root:not([data-theme="light"]) .model-row[data-locked] .model-brand[data-mono] { filter: invert(1) grayscale(1); }
 
 /* --- The composer model control (opens the centered picker) --------------------------------------------------------------------- */
 /* [mark] [exact name] [thinking level, muted] [chevron]: one line, vertically centred, a 44px target. On a narrow screen only the name
@@ -449,11 +468,253 @@
 .model-modal__option .model-row__name { font-size: var(--text-sm); font-weight: 600; }
 .model-modal__option .model-row__desc { color: var(--color-muted); font-size: var(--text-xs); line-height: 1.35; }
 /* The thinking level stays in view at the bottom of the panel while the list scrolls above it. */
-.model-modal__thinking { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px calc(-1 * var(--space-lg)) 0; padding: 12px var(--space-lg) 0; border-top: var(--rule-fine) solid var(--color-rule); background: var(--surface-raised); }
-.model-modal__thinking-label { color: var(--color-ink-2); font-size: var(--text-sm); font-weight: 600; }
 .model-modal__levels { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .model-modal__level { min-height: 36px; padding: 0 12px; border: var(--rule-fine) solid var(--color-rule-2); border-radius: var(--radius-pill); background: transparent; color: var(--color-ink-2); font: inherit; font-size: var(--text-sm); cursor: pointer; }
 .model-modal__level[aria-checked="true"] { border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 12%, transparent); color: var(--color-ink); font-weight: 600; }
 .model-modal__level:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .model-modal__not-adjustable { color: var(--color-muted); font-size: var(--text-sm); }
-.model-modal__done { margin-left: auto; min-height: 44px; }
+.model-modal__why-wrap { padding: 4px 2px 0; }
+.model-modal__why-trigger { min-height: 44px; padding: 6px 4px; border: 0; background: transparent; color: var(--color-muted); font: inherit; font-size: var(--text-xs); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.model-modal__why-trigger:hover { color: var(--color-ink); }
+.model-modal__why-trigger:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 6px; }
+.model-modal__why-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, var(--color-ink) 32%, transparent); }
+.model-modal__why-popup { width: min(380px, 100%); padding: 18px 20px; border: var(--rule-fine) solid var(--color-rule-2); border-radius: var(--radius-panel, 14px); background: var(--color-paper-raised); color: var(--color-ink); box-shadow: 0 18px 44px color-mix(in srgb, var(--color-ink) 18%, transparent); }
+.model-modal__why-title { margin: 0 0 8px; font-size: var(--text-base); font-weight: 600; color: var(--color-ink); }
+.model-modal__why-actions { display: flex; justify-content: flex-end; }
+.model-modal__why-close { min-height: 44px; min-width: 72px; padding: 0 16px; border: var(--rule-fine) solid var(--color-rule-2); border-radius: var(--radius-pill); background: transparent; color: var(--color-ink); font: inherit; font-size: var(--text-sm); font-weight: 500; cursor: pointer; }
+/* "Why are some models not available?": one popup, with a list that scrolls when it is long. */
+.model-modal__retired-popup { width: min(440px, 100%); max-height: min(560px, calc(100dvh - 32px)); display: flex; flex-direction: column; }
+.model-modal__retired-list { margin: 0 0 16px; padding: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 12px; }
+.model-modal__retired-item { display: flex; align-items: flex-start; gap: 10px; }
+.model-modal__retired-item .model-brand { flex: none; margin-top: 2px; }
+.model-modal__retired-text { display: grid; gap: 2px; min-width: 0; }
+.model-modal__retired-name { font-size: var(--text-sm); font-weight: 600; color: var(--color-ink); }
+.model-modal__retired-reason { font-size: var(--text-sm); line-height: 1.5; color: var(--color-ink-2); }
+.model-modal__why-close:hover { background: color-mix(in srgb, var(--color-ink) 6%, transparent); }
+.model-modal__why-close:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* --- Ask VibhavGPT from selected text (components/AskFromSelection.jsx) ------------------------------------------------------------
+   The floating button beside a selection, the quote waiting above the message box, and a sent quote inside its message. Paper & Ink
+   surfaces and the shared radii, rules and shadows, so they match the menus and the attachment tray in both themes. */
+
+.ask-selection {
+  position: fixed;
+  z-index: var(--z-popover);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 14px 0 5px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  /* Ink on paper, inverted: it reads as a control above the text in both themes, without the accent competing with Send. */
+  background: var(--color-ink);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--color-paper) 14%, transparent) inset, var(--shadow-menu);
+  color: var(--color-paper);
+  font: 600 var(--text-sm) / 1 var(--font-ui);
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transform-origin: 50% 100%;
+  animation: ask-selection-in 160ms var(--ease-out) both;
+  transition: background-color var(--dur-micro, 120ms) var(--ease-out), transform var(--dur-micro, 120ms) var(--ease-out);
+}
+.ask-selection[data-below] { transform-origin: 50% 0; }
+.ask-selection[data-within] { position: absolute; }
+.ask-selection__mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-round);
+  background: var(--color-accent);
+  color: var(--color-accent-ink, #fff);
+}
+.ask-selection:hover { background: color-mix(in srgb, var(--color-ink) 86%, var(--color-paper)); }
+.ask-selection:active { transform: scale(0.97); }
+.ask-selection:focus-visible { outline: var(--ring-width, 2px) solid var(--color-focus); outline-offset: var(--ring-offset, 2px); }
+@media (pointer: coarse) { .ask-selection { min-height: 44px; padding: 0 18px 0 8px; } .ask-selection__mark { width: 28px; height: 28px; } }
+@keyframes ask-selection-in { from { opacity: 0; transform: translateY(4px) scale(0.96); } to { opacity: 1; transform: none; } }
+.ask-selection[data-below] { animation-name: ask-selection-in-below; }
+@keyframes ask-selection-in-below { from { opacity: 0; transform: translateY(-4px) scale(0.96); } to { opacity: 1; transform: none; } }
+:root[data-motion="reduce"] .ask-selection { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) { .ask-selection { animation: none; transition: none; } }
+@media (forced-colors: active) { .ask-selection { border: 1px solid ButtonText; } }
+
+.composer-quote {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  margin: 10px 12px 0;
+  padding: 8px 6px 9px 14px;
+  border: var(--rule-fine) solid var(--color-accent-line, var(--color-rule));
+  border-radius: var(--radius-menu-row);
+  background: var(--color-accent-soft, color-mix(in srgb, var(--color-accent) 8%, transparent));
+  animation: pop-in 240ms var(--spring) both;
+}
+/* The accent rule along the quote's left edge: what is quoted, set apart from what will be typed. */
+.composer-quote::before {
+  position: absolute;
+  inset: 9px auto 9px 6px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--color-accent);
+  content: "";
+}
+.composer-quote__head { display: flex; align-items: center; gap: 6px; min-height: 24px; }
+.composer-quote__mark { flex: none; color: var(--color-accent-text, var(--color-accent)); }
+.composer-quote__label { color: var(--color-accent-text, var(--color-accent)); font: 600 var(--text-xs, 12px) / 1 var(--font-ui); letter-spacing: 0.02em; }
+.composer-quote__size { color: var(--color-muted); font-size: var(--text-xs, 12px); }
+.composer-quote__text {
+  display: -webkit-box;
+  margin: 0;
+  padding-right: 8px;
+  overflow: hidden;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+.composer-quote[data-long] .composer-quote__text {
+  -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent);
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+.composer-quote__remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  border-radius: var(--radius-round);
+  color: var(--color-muted);
+}
+.composer-quote__remove:hover { background: color-mix(in srgb, var(--color-ink) 8%, transparent); color: var(--color-ink); }
+.composer-quote__remove:focus-visible { outline: var(--ring-width, 2px) solid var(--color-focus); outline-offset: 1px; }
+@media (pointer: coarse) {
+  /* A 44px target, without making the quote itself taller. */
+  .composer-quote__remove { position: relative; }
+  .composer-quote__remove::before { position: absolute; inset: -11px; content: ""; }
+}
+@media (forced-colors: active) { .composer-quote::before { background: Highlight; } }
+.composer[data-layout="pill"] .composer-quote { margin: 10px 2px 2px; }
+.workspace .composer[data-layout="pill"][data-quoting] { border-radius: var(--radius-card); }
+:root[data-motion="reduce"] .composer-quote { animation: none; }
+
+/* A sent quote, inside the message that asked about it: set apart from the question, in the message's own colours. */
+.message-quote {
+  display: block;
+  margin: 0 0 var(--space-xs);
+  padding: var(--space-2xs) var(--space-sm);
+  border-left: 3px solid color-mix(in srgb, currentColor 45%, transparent);
+  border-radius: 3px var(--radius-menu-row) var(--radius-menu-row) 3px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 0.92em;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  opacity: 0.9;
+}
+/* The desktop composer is a grid: the plus, the text and the controls on one row, attached files below. A quote takes its own full row
+   above them, and the corners soften a little for the taller box, as they do on the phone. */
+.workspace .composer[data-quoting]:not([data-layout="pill"]) { border-radius: var(--radius-card); }
+.workspace .composer[data-quoting] > .composer-quote { grid-column: 1 / -1; grid-row: 1; margin: 12px 0 0; }
+.workspace .composer[data-quoting] > .composer__input-wrap { grid-column: 2; grid-row: 2; }
+.workspace .composer[data-quoting] .composer__left,
+.workspace .composer[data-quoting] .composer__right { grid-row: 2; }
+.workspace .composer[data-quoting] .tray { grid-row: 3; }
+
+/* A notice's own buttons side by side (the Vulcan notice: Use Vulcan, New chat). */
+.chat-banner__actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-xs); }
+
+/* The + menu (Batch 3): a compact top level; each larger set opens in the same panel, with a Back row. */
+.composer-add-menu__chevron { flex: none; margin-left: auto; color: var(--color-muted); }
+.composer-add-menu__step .ui-menu__description { color: var(--color-muted); }
+.composer-add-menu__back .ui-menu__name { font-weight: 600; }
+.composer-add-menu__list { max-height: min(300px, 45vh); overflow-y: auto; overscroll-behavior: contain; }
+.composer-add-menu .ui-menu__icon svg { width: 16px; height: 16px; }
+.add-sheet__empty { margin: 0; padding: 12px 16px; color: var(--color-muted); font-size: var(--text-sm); }
+.add-sheet__row > .ui-menu__switch { margin-left: auto; }
+
+/* --- Dictation bar (components/DictationBar.jsx, Batch 3B #30) ------------- */
+.dictation-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 2px 4px 6px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  color: var(--ink);
+  font-size: 0.84rem;
+}
+.dictation-bar[data-phase="error"] { border-color: color-mix(in srgb, var(--color-danger, #c62828) 45%, var(--line)); }
+.dictation-bar__status, .dictation-bar__text, .dictation-bar__title { margin: 0; line-height: 1.4; }
+.dictation-bar__status { flex: 1 1 220px; min-width: 0; }
+.dictation-bar__title { font-weight: 600; flex: 1 1 100%; }
+.dictation-bar__text { flex: 1 1 100%; color: var(--muted); }
+.dictation-bar__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dictation-bar .btn--sm { min-height: 32px; padding: 0 12px; font-size: 0.8rem; }
+.dictation-bar__language select {
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8rem;
+}
+.dictation-bar__language select:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.composer__mic[data-phase="listening"], .composer__mic[data-phase="recording"] { color: var(--accent); }
+@media (max-width: 760px) {
+  .dictation-bar .btn--sm, .dictation-bar__language select { min-height: 44px; }
+  .dictation-bar__language select { font-size: 16px; }
+}
+
+/* The phone's Chat/Study controls occupy the same space as the slash menu. */
+@media (max-width: 760px) {
+  .composer-wrap:has(.composer-mentions-popover) .start-below__tabs { visibility:hidden; }
+}
+
+/* The @ and / pickers align with the composer. */
+.composer:has(.composer-mentions-popover) { position: relative; }
+.composer .composer__input-wrap:has(.composer-mentions-popover) { position: static; }
+.composer-mentions-popover { left: 0; right: 0; max-width: min(var(--composer-picker-width), calc(100dvw - var(--space-md))); max-height: var(--composer-picker-height); border-color: var(--color-rule); border-radius: var(--radius-menu); }
+.composer-mentions-popover__head { position: absolute; inset-block-start: 0; inset-inline-end: 0; z-index: 1; min-height: 0; padding: 0; border: 0; }
+.composer-mentions-popover__list > li:nth-child(-n+2) .composer-mentions-popover__row, .composer-mentions-popover__list > li.composer-mentions-popover__group:first-child, .composer-mentions-popover__empty { padding-inline-end: var(--hit-min); }
+.composer-mentions-popover__list > li.composer-mentions-popover__group:first-child { margin-top: 0; padding-top: var(--space-xs); }
+.composer-mentions-popover__close { display: grid; place-items: center; flex: 0 0 var(--hit-min); width: var(--hit-min); height: var(--hit-min); padding: 0; border-radius: var(--radius-input); color: var(--color-muted); }
+.composer-mentions-popover__close:hover { background: var(--tint-hover); color: var(--color-ink); }
+.composer-mentions-popover__close:focus-visible { outline: var(--ring-width) solid var(--color-focus); outline-offset: calc(-1 * var(--ring-width)); }
+.composer-mentions-popover__close svg { width: var(--icon-sm); height: var(--icon-sm); }
+.composer-mentions-popover__list { flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; scrollbar-width: thin; }
+.composer-mentions-popover__group { margin-top: var(--space-2xs); padding-top: var(--space-2xs); border: 0; color: var(--color-muted); font-size: var(--text-xs); font-weight: 560; text-transform: none; letter-spacing: normal; }
+.composer-mentions-popover__row { min-height: var(--hit-min); padding-block: var(--space-xs); font: inherit; }
+.composer-mentions-popover__row:hover, .composer-mentions-popover__row[data-active] { background: var(--tint-hover); }
+.composer-mentions-popover__row:focus-visible { outline: var(--ring-width) solid var(--color-focus); outline-offset: calc(-1 * var(--ring-width)); }
+.composer-mentions-popover__text { display: grid; grid-template-columns: minmax(7rem, 0.55fr) minmax(0, 1fr); align-items: center; gap: var(--space-sm); }
+.composer-mentions-popover__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-mentions-popover__meta { min-width: 0; overflow-wrap: anywhere; line-height: var(--leading-body); }
+.composer-mentions-popover__skill-mark { display: grid; place-items: center; width: var(--logo-sm); height: var(--logo-sm); border-radius: var(--radius-mark); background: var(--color-paper-2); }
+.composer-mentions-popover__skill-mark svg { color: var(--color-ink-2); }
+.composer-add-menu { width: min(15rem, calc(100dvw - var(--space-md))); max-height: min(26.25rem, 65dvh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.composer-add-menu .ui-menu__item { min-height: var(--hit-min); border-radius: var(--radius-input); }
+.composer-add-menu .ui-menu__icon { width: var(--logo-sm); height: var(--logo-sm); }
+.composer-add-menu .ui-menu__icon .service-logo { width: 100%; height: 100%; }
+.composer-add-menu__list { max-height: min(300px, 45vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+@media (max-width: 520px) {
+  .composer-mentions-popover__text { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .composer-mentions-popover__meta { line-height: var(--leading-tight); }
+}
+@media (prefers-reduced-motion: reduce) { .composer-mentions-popover__row, .composer-mentions-popover__close { transition: none; } }

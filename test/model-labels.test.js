@@ -48,10 +48,10 @@ test("the chat labels saved, reloaded and live replies by their own model", () =
   assert.match(app, /const \{ modelLabel, modelSwitches \} = createReplyLabels\(\[\.\.\.MODELS, \.\.\.THIRD_PARTY_OPTIONS, \.\.\.RETIRED_REPLY_LABELS, \.\.\.BUILD_REPLY_LABELS\]\);/, "one label helper, from the picker's models and the retired models' own names");
   assert.match(app, /thoughtSeconds: message\.thoughtSeconds \?\? null,\s*model: message\.model \?\? null,/, "a reloaded reply keeps its stored model");
   assert.match(app, /model: reply\.modelKey \?\? null, fresh: !streamedAny,/, "a new reply keeps the model the server saved");
-  assert.match(app, /\{studyMode \? "VibhavGPT" : modelLabel\(message\.model\)\}/, "saved replies use their stored label; Study stays VibhavGPT");
+  assert.match(app, /\{studyMode \? "VibhavOS" : modelLabel\(message\.model\)\}/, "saved replies use their stored label; Study stays VibhavOS");
   assert.doesNotMatch(app, /message\.model \?\? modelInfo\.full/, "a saved reply never falls back to the selected model");
   assert.match(app, /setStreamingModel\(sentModel\);\s*setBusy\(true\);/, "the pending reply remembers the model it was sent to");
-  assert.match(app, /\{studyMode \? "VibhavGPT" : modelLabel\(streamingModel \?\? sentModel\)\}/, "the live byline uses that model");
+  assert.match(app, /\{studyMode \? "VibhavOS" : modelLabel\(streamingModel \?\? sentModel\)\}/, "the live byline uses that model");
 });
 
 test("the 'Now using' mark is worked out per render, never stored, and switching stays blocked while busy", () => {
@@ -71,5 +71,5 @@ test("an interrupted reply kept on screen is labeled by the model it was sent to
   assert.equal(modelLabel(partial.model), "VibhavGPT Nova");
   assert.equal(modelLabel(interruptedStreamMessage("Half an answer", "VibhavGPT Nova").model), NEUTRAL_REPLY_LABEL, "a display name would have read as plain VibhavGPT");
   assert.match(app, /model: reply\.modelKey \?\? null, fresh: !streamedAny,/, "saved replies still keep the server's stored key");
-  assert.match(app, /\{studyMode \? "VibhavGPT" : modelLabel\(message\.model\)\}/);
+  assert.match(app, /\{studyMode \? "VibhavOS" : modelLabel\(message\.model\)\}/);
 });

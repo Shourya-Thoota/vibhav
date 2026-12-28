@@ -41,7 +41,7 @@ test("mapConnectorError: permission and scope errors name the service and guide 
   const err = new Error("403 Forbidden: insufficient_scope for Google Drive files");
   const mapped = mapConnectorError(err, { toolName: "google_drive_upload_file" });
   assert.match(mapped.message, /Google Drive/);
-  assert.match(mapped.message, /reconnect Google Drive in Extensions > Connectors/i);
+  assert.match(mapped.message, /Reconnect Google Drive in Settings -> Connectors/);
   assert.equal(mapped.code, "insufficient_scope");
   assert.doesNotMatch(mapped.message, FORBIDDEN_VENDORS);
 });

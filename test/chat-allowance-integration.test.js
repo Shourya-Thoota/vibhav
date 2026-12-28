@@ -7,6 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { sql } from "drizzle-orm";
 import { approveLumenStages } from "./lumen-approvals.js";
+import { verifyRoutesBeforeEachTest } from "./route-verification.js";
 
 // The real /api/chat routes and generateChat handler on an in-memory database,
 // with only the upstream model providers faked. Registry rows below are TEST
@@ -43,9 +44,12 @@ const gateway = await import("../src/chat/allowance-gateway.js");
 config.moderationApiKey = "";
 config.providerKeys.primaryFree = "fixture-key";
 config.providerKeys.paid = "fixture-key";
+config.vesperTransport = "router";
 config.chatModels.vesper = "fixture/vesper-model";
+config.vesperProviders = ["fixture-host"];
 config.chatModels.lumen = "fixture/lumen-model";
 approveLumenStages(config);
+verifyRoutesBeforeEachTest(["vesper"]);
 
 const PERIOD_START = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
 const PERIOD_END = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000);
@@ -118,6 +122,9 @@ async function spend(userId, micros) {
 let upstream = { paid: [], primaryFree: [] };
 let paidRequests = [];
 let lumenRequests = [];
+// Moderation runs on the router's zero-retention endpoint (the paid route), ahead of the reply.
+let classifierRequests = [];
+let classifierReplies = [];
 let generation = { status: 400, body: "{}" };
 const usageChunk = ({ prompt = 1000, completion = 500, cost, id = reservedId(1) } = {}) => ({
   id, choices: [{ delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: prompt, completion_tokens: completion, ...(cost === undefined ? {} : { cost }) },
@@ -146,10 +153,19 @@ function fakeFetch(realFetch) {
     const href = String(url);
     if (href.startsWith(config.providerBaseUrls.paid)) {
       if (href.includes("/generation")) return new Response(generation.body, { status: generation.status });
-      paidRequests.push(JSON.parse(init.body));
+      const body = JSON.parse(init.body);
+      // The content-safety check runs on this route before the reply; it must not take a reply queued for the customer's call.
+      if (isClassifier(body)) {
+        classifierRequests.push(body);
+        return (classifierReplies.shift() ?? (() => Response.json({ choices: [{ message: { content: '{"flagged": false, "category": ""}' } }] })))(init);
+      }
+      paidRequests.push(body);
       return (upstream.paid.shift() ?? answer({ cost: 0.0003 }))(init);
     }
     if (href.startsWith(config.providerBaseUrls.primaryFree)) {
+      // Background memory extraction (every eligible message, from turn 1) shares this stage; it is neither a customer request nor
+      // one of the queued replies.
+      if (JSON.parse(init.body).model === config.memoryExtractionModel) return Response.json({ choices: [{ message: { content: '{"facts":[]}' } }] });
       lumenRequests.push(JSON.parse(init.body));
       return (upstream.primaryFree.shift() ?? answer())(init);
     }
@@ -164,6 +180,8 @@ async function serve(t, userId) {
   upstream = { paid: [], primaryFree: [] };
   paidRequests = [];
   lumenRequests = [];
+  classifierRequests = [];
+  classifierReplies = [];
   generation = { status: 400, body: "{}" };
   const app = express();
   app.use(express.json());
@@ -196,6 +214,39 @@ const messageRows = async (userId) => (await client.query(
 async function waitFor(check, { tries = 120, delay = 50 } = {}) {
   for (let i = 0; i < tries; i += 1) { const value = await check(); if (value) return value; await new Promise((resolve) => setTimeout(resolve, delay)); }
   return null;
+}
+
+async function readUntilPartial(response, { timeoutMs = 5000 } = {}) {
+  const reader = response.body?.getReader();
+  assert.ok(reader, "expected response body stream");
+  const decoder = new TextDecoder();
+  let text = "";
+  const deadline = Date.now() + timeoutMs;
+  try {
+    while (!text.includes("Partial")) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new Error(`Timed out after ${timeoutMs}ms waiting for "Partial" chunk (received: ${text || "<empty>"})`);
+      let timer;
+      const next = await Promise.race([
+        reader.read().finally(() => clearTimeout(timer)),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`Timed out after ${timeoutMs}ms waiting for "Partial" chunk (received: ${text || "<empty>"})`)), remaining);
+        }),
+      ]);
+      if (next.done) {
+        text += decoder.decode();
+        if (!text.includes("Partial")) {
+          throw new Error(`Stream closed before "Partial" chunk arrived (received: ${text || "<empty>"})`);
+        }
+        break;
+      }
+      text += decoder.decode(next.value, { stream: true });
+    }
+    return text;
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
+  }
 }
 
 // --------------------------------------------------------------------------
@@ -328,9 +379,7 @@ test("disconnect with late usage: the stream is cancelled, final usage is collec
   upstream.paid.push(hangsUntilAborted());
   const controller = new AbortController();
   const response = await fetch(`${base}/api/chat/stream`, { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body: JSON.stringify({ model: "vesper", message: "Write a long story." }) });
-  const reader = response.body.getReader();
-  let text = "";
-  while (!text.includes("Partial")) text += new TextDecoder().decode((await reader.read()).value);
+  await readUntilPartial(response);
   controller.abort();
 
   const settled = await waitFor(async () => (await ledger(userId)).find((row) => row.status === "settled"));
@@ -351,9 +400,7 @@ test("disconnect with no obtainable usage stays uncertain: no charge, no release
   upstream.paid.push(hangsUntilAborted());
   const controller = new AbortController();
   const response = await fetch(`${base}/api/chat/stream`, { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body: JSON.stringify({ model: "vesper", message: "Write a long story." }) });
-  const reader = response.body.getReader();
-  let text = "";
-  while (!text.includes("Partial")) text += new TextDecoder().decode((await reader.read()).value);
+  await readUntilPartial(response);
   controller.abort();
 
   const uncertain = await waitFor(async () => (await ledger(userId)).find((row) => row.status === "uncertain"));
@@ -499,7 +546,44 @@ test("platform overhead is recorded as overhead and never touches the allowance"
   const source = await readFile(new URL("../src/chat/router.js", import.meta.url), "utf8");
   const gatewaySource = await readFile(new URL("../src/chat/allowance-gateway.js", import.meta.url), "utf8");
   assert.doesNotMatch(gatewaySource, /from "\.\.\/(memory|search)\/|from "\.\/moderation\.js"|callSearchIntentModel|callImagePromptModel/, "helper calls never pass through the customer gateway");
-  assert.match(source, /checkModeration\(content, \{ userId, requestId/);
+  // The router must hand moderation the person and the turn, whatever the spelling (it used to be checked as the literal text
+  // "checkModeration(content, { userId, requestId", which broke when the call was rewritten with the same values). What that achieves is
+  // proven by behaviour in the next test.
+  assert.match(source, /checkModeration\(fullText, \{[^}]*\buserId\b[^}]*\brequestId\b[^}]*\}\)/, "the whole message, quote included, is moderated");
+});
+
+test("platform overhead, through the route: the classifier's cost is recorded for that person and turn as overhead, and the allowance counts only the reply", async (t) => {
+  const userId = "overhead-user";
+  await addUser(userId);
+  enforce(t);
+  const shadowBefore = config.featureAllowanceLedgerShadow;
+  config.featureAllowanceLedgerShadow = true;
+  t.after(() => { config.featureAllowanceLedgerShadow = shadowBefore; });
+  const { base } = await serve(t, userId);
+  // The classifier answers with JSON and its own usage.
+  // As the verified route answers: the moderation model on the pinned host (anything else is a route mismatch and is not recorded).
+  classifierReplies.push(() => new Response(JSON.stringify({ model: config.moderationModel, provider: "Amazon Bedrock", choices: [{ message: { content: '{"flagged": false, "category": ""}' } }], usage: { prompt_tokens: 120, completion_tokens: 6 } }), { headers: { "Content-Type": "application/json" } }));
+  upstream.paid.push(answer({ cost: 0.000321, prompt: 1000, completion: 500 }));
+  const events = await stream(base, { message: "Explain photosynthesis briefly." });
+  assert.equal(eventOf(events, "complete")?.reply, REPLY);
+  assert.equal(classifierRequests.length, 1, "the classifier ran once");
+
+  const overhead = await waitFor(async () => (await client.query(
+    "SELECT user_id, request_id, operation, status, settled_cost_micros, reserved_cost_micros, metadata FROM shadow_cost_ledger WHERE user_id = $1 AND operation = 'moderation'", [userId])).rows[0]);
+  assert.ok(overhead, "the classifier's cost was recorded");
+  assert.equal(overhead.metadata.accountingClass, "platform_overhead");
+  assert.equal(overhead.user_id, userId, "attributed to the person whose message it checked");
+  const customerRows = (await client.query("SELECT request_id, operation FROM shadow_cost_ledger WHERE user_id = $1 AND operation <> 'moderation'", [userId])).rows;
+  assert.equal(customerRows.length, 1, "one allowance row, for the reply");
+  assert.ok(overhead.request_id && customerRows[0].request_id.startsWith(`${overhead.request_id}:`), `and to the same turn as the reply (${overhead.request_id} / ${customerRows[0].request_id})`);
+  assert.ok(!["settled", "reconciled", "reserved", "dispatched", "uncertain"].includes(overhead.status), `an overhead row is not an allowance state (${overhead.status})`);
+  assert.equal(overhead.settled_cost_micros ?? 0, 0);
+  assert.equal(overhead.reserved_cost_micros ?? 0, 0);
+
+  const summary = await getAllowanceSummary({ userId, db });
+  assert.equal(summary.allowance.confirmedMicros, 321, "only the reply's provider-reported cost is charged");
+  assert.equal(summary.allowance.pendingMicros, 0);
+  assert.equal(await legacyEvents(userId), 0);
 });
 
 test("the gateway returns raw replies only to the internal tool loop, and never an error naming a vendor", async (t) => {
@@ -521,7 +605,7 @@ test("the summary reports enforcement per account: only models that truly consum
 
   const connected = await getAllowanceSummary({ userId, db, settings: on });
   assert.equal(connected.enforcementConnected, true);
-  assert.deepEqual(connected.enforcedModels, [{ modelKey: "vesper", displayName: "VibhavGPT Vulcan" }], "vesper is listed but has no eligible endpoint, so it is not claimed");
+  assert.deepEqual(connected.enforcedModels, [{ modelKey: "vesper", displayName: "VibhavOS Vulcan" }], "vesper is listed but has no eligible endpoint, so it is not claimed");
 
   assert.equal((await getAllowanceSummary({ userId, db, settings: { ...on, featureChatAllowanceEnforcement: false } })).enforcementConnected, false, "gate off");
   assert.equal((await getAllowanceSummary({ userId, db, settings: { ...on, chatAllowanceActivatedAt: new Date(Date.now() + 86_400_000) } })).enforcementConnected, false, "before the cutover");

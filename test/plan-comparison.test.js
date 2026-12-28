@@ -52,8 +52,8 @@ test("yearly price helpers", () => {
   assert.equal(yearlySaving("$4.99", "$49.99"), 17);
   assert.equal(yearlySaving("$12.99", "$129.99"), 17);
   assert.equal(yearlySaving("$50", "$500"), 17);
-  // Max since 2026-11-15: $499.90 a year against 12 x $49.99 ($599.88) saves 16.7%, shown as about 17%; about $41.66 a month.
-  assert.equal(yearlySaving("$49.99", "$499.90"), 17);
-  assert.equal(monthlyEquivalent("$499.90"), "$41.66");
+  // Max since 2026-12-06: $499.99 a year against 12 x $49.99 ($599.88) saves 16.7%, shown as about 17%; about $41.67 a month.
+  assert.equal(yearlySaving("$49.99", "$499.99"), 17);
+  assert.equal(monthlyEquivalent("$499.99"), "$41.67");
   assert.equal(yearlySaving("$0", "$0"), null);
 });

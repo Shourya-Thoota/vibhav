@@ -60,7 +60,7 @@ test("a direct grant: its plan on both surfaces, labelled as granted access, nev
   });
   assert.match(sidebar, /Pro plan/);
   assert.match(card, /Pro plan/);
-  assert.match(card, /Access granted by VibhavGPT/);
+  assert.match(card, /Access granted by VibhavOS/);
   assert.doesNotMatch(card, /Android app/);
   assert.deepEqual(buttons, []);
 });

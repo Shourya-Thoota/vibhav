@@ -91,7 +91,7 @@ test("the thread keeps one contained scroller: no nested trap, no repinned compo
 });
 
 test("composer behaviour, focus and phone safe areas are unchanged", () => {
-  assert.match(app, /placeholder="Ask VibhavGPT"/, "the composer keeps its label in both states");
+  assert.match(app, /placeholder="Ask VibhavOS"/, "the composer keeps its label in both states");
   assert.match(app, /\{STUDY_STARTERS\.map\(\(label\) => <button type="button"[^>]*onClick=\{\(\) => \{ setDraft\(label\); inputRef\.current\?\.focus\(\); \}\}/, "a chip fills the box and returns focus instead of sending");
   assert.match(
     app,

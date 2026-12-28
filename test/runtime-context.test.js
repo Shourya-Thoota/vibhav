@@ -5,7 +5,7 @@ import {
   buildTemporalSpatialLocalization,
   buildSubscriptionStateContext,
   buildPlatformKnowledgeGraph,
-  shouldTriggerPeriodicMemoryUpdate,
+  shouldExtractMemory,
   assembleStandardizedPlatformPayload,
 } from "../src/chat/runtime-context.js";
 
@@ -103,45 +103,19 @@ test("Runtime Context: Subscription State & Capability Scopes with active AI cre
   assert.ok(!maxScope.capabilityScope.includes("400 Extra-High prompts"));
 });
 
-test("Runtime Context: Periodic memory update triggers on milestones and session boundaries", () => {
-  // Should NOT trigger on routine arbitrary turn 1 or turn 3
-  assert.equal(
-    shouldTriggerPeriodicMemoryUpdate({ turnCount: 1, userMessage: "Hello assistant." }),
-    false
-  );
-  assert.equal(
-    shouldTriggerPeriodicMemoryUpdate({ turnCount: 3, userMessage: "What is quantum computing?" }),
-    false
-  );
-
-  // Milestone: Every 5 turns
-  assert.equal(
-    shouldTriggerPeriodicMemoryUpdate({ turnCount: 5, userMessage: "Okay got it." }),
-    true
-  );
-  assert.equal(
-    shouldTriggerPeriodicMemoryUpdate({ turnCount: 10, userMessage: "Thanks." }),
-    true
-  );
-
-  // Milestone: High contextual density (>800 characters)
-  const longPrompt = "a".repeat(850);
-  assert.equal(
-    shouldTriggerPeriodicMemoryUpdate({ turnCount: 2, userMessage: longPrompt }),
-    true
-  );
-
-  // Explicit memory request
-  assert.equal(
-    shouldTriggerPeriodicMemoryUpdate({ turnCount: 2, userMessage: "Please remember that I prefer dark mode." }),
-    true
-  );
-
-  // Session boundary
-  assert.equal(
-    shouldTriggerPeriodicMemoryUpdate({ turnCount: 2, userMessage: "Bye", isSessionBoundary: true }),
-    true
-  );
+test("Runtime Context: memory extraction runs on every non-empty message, turn 1 included, unless saving is off or the chat is protected", () => {
+  const personal = { scope: "personal" };
+  // Every eligible message, with no turn-count milestone: the first message of a new chat and a short one alike.
+  assert.equal(shouldExtractMemory({ memoryTarget: personal, protectedChat: false, userMessage: "i love mac studios" }), true);
+  assert.equal(shouldExtractMemory({ memoryTarget: { scope: "project", projectId: "p1" }, userMessage: "Okay got it." }), true);
+  // Saving off (account, conversation, temporary chat or project switch): memoryTarget is null.
+  assert.equal(shouldExtractMemory({ memoryTarget: null, userMessage: "i love mac studios" }), false);
+  // A protected (Vulcan or third-party model) chat never sends its messages to another route.
+  assert.equal(shouldExtractMemory({ memoryTarget: personal, protectedChat: true, userMessage: "i love mac studios" }), false);
+  // Nothing to extract from an empty message.
+  assert.equal(shouldExtractMemory({ memoryTarget: personal, userMessage: "   " }), false);
+  assert.equal(shouldExtractMemory({ memoryTarget: personal, userMessage: undefined }), false);
+  assert.equal(shouldExtractMemory(), false);
 });
 
 test("Runtime Context: Standardized Platform Runtime Payload assembly", () => {
@@ -162,7 +136,7 @@ test("Runtime Context: Standardized Platform Runtime Payload assembly", () => {
   assert.ok(payload.includes("Active Billing Tier: PLUS"));
   assert.ok(payload.includes("Monthly Token Allowance Budget (MTAB): $3.00"));
   assert.ok(payload.includes("User works as a software architect."));
-  assert.ok(payload.includes("VibhavGPT Baseline Architecture & Ecosystem Grounding"));
+  assert.ok(payload.includes("VibhavOS Baseline Architecture & Ecosystem Grounding"));
   assert.ok(payload.includes("</PlatformRuntimePayload>"));
 });
 
@@ -170,9 +144,9 @@ test("Runtime Context: Standardized Platform Runtime Payload assembly", () => {
 test("each plan's scope names exactly the models that plan includes, and never a retired one", async () => {
   const { buildSubscriptionStateContext, planModelsSentence } = await import("../src/chat/runtime-context.js");
   assert.equal(planModelsSentence("free"), "Models on this plan: Lumen. Also included: Study.");
-  assert.equal(planModelsSentence("plus"), "Models on this plan: Lumen, GLM 5.3, GLM 5.3 Flash, GPT-6 Luna, Gemini 4 Hydrogen. Also included: Study.");
-  assert.equal(planModelsSentence("pro"), "Models on this plan: Lumen, Vulcan, GLM 5.3, GLM 5.3 Flash, GPT-6 Luna, GPT-6.1 Terra, Gemini 4 Hydrogen, Gemini 4 Argon. Also included: Study and Build (VibhavGPT Tecton).");
-  assert.equal(planModelsSentence("max"), "Models on this plan: Lumen, Vulcan, Zenith, GLM 5.3, GLM 5.3 Flash, GPT-6 Luna, GPT-6.1 Terra, GPT-6.2 Sol, GPT-6.2 Astra, Gemini 4 Hydrogen, Gemini 4 Argon, Gemini 4 Carbon. Also included: Study and Build (VibhavGPT Tecton).");
+  assert.equal(planModelsSentence("plus"), "Models on this plan: Lumen, GLM 5.3, GLM 5.3 Flash, GPT-6 Luna, Gemini Helium. Also included: Study.");
+  assert.equal(planModelsSentence("pro"), "Models on this plan: Lumen, Vulcan, GLM 5.3, GLM 5.3 Flash, GPT-6 Luna, GPT-6.1 Terra, Gemini Helium, Gemini 4 Neon. Also included: Study and Build (VibhavOS Tecton).");
+  assert.equal(planModelsSentence("max"), "Models on this plan: Lumen, Vulcan, Zenith, GLM 5.3, GLM 5.3 Flash, GPT-6 Luna, GPT-6.1 Terra, GPT-6.2 Sol, GPT-6.3 Astra, Gemini Helium, Gemini 4 Neon, Gemini 4 Carbon. Also included: Study and Build (VibhavOS Tecton).");
   for (const tier of ["free", "plus", "pro", "max"]) {
     for (const creditsActive of [true, false]) {
       const scope = buildSubscriptionStateContext({ tier, creditsActive }).capabilityScope;
@@ -180,4 +154,15 @@ test("each plan's scope names exactly the models that plan includes, and never a
       assert.ok(scope.endsWith(planModelsSentence(tier)), `${tier}: names its models`);
     }
   }
+});
+
+test("the authorized day follows DST and private turns ignore geography and client offsets",()=>{
+  const now=new Date("2026-07-01T02:00:00Z");
+  const req={headers:{"x-timezone":"America/New_York","x-timezone-offset":"10000","x-geo-city":"Queens"}};
+  const local=buildTemporalSpatialLocalization({req,now});
+  assert.equal(local.exactLocalDate,"2026-06-30");
+  assert.equal(local.activeTimezoneOffset,"UTC-04:00");
+  const hidden=buildTemporalSpatialLocalization({req,now,locationEnabled:false});
+  assert.equal(hidden.timezone,"UTC");
+  assert.doesNotMatch(JSON.stringify(hidden),/Queens|New_York/);
 });

@@ -114,7 +114,7 @@ test("Composio extensions: Production unconfigured enforcement (NO synthetic suc
           parameters: { title: "Unconfigured Doc", content: "Content" },
         });
       },
-      /Composio integration is not configured/
+      (error) => /connector service is not configured/i.test(error.message) && !/composio/i.test(error.message),
     );
 
     // 3. Status returns configuration_required
@@ -153,14 +153,19 @@ test("Composio extensions: Production unconfigured enforcement (NO synthetic suc
 
 test("Composio extensions: Live external execution with valid credentials and mock transport", async () => {
   process.env.COMPOSIO_API_KEY = "test-live-key";
+  process.env.COMPOSIO_AUTH_CONFIG_IDS = JSON.stringify({ googledocs: "ac_docs" });
 
   const fakeFetch = async (url, options) => {
-    if (url.includes("/connected_accounts/link") || url.includes("/connectedAccounts/link")) {
+    if (url.endsWith("/connected_accounts/link")) {
+      const body = JSON.parse(options.body);
+      assert.equal(body.auth_config_id, "ac_docs");
+      assert.equal(body.user_id, "test-user-live");
+      assert.ok(new URL(body.callback_url).searchParams.get("state"));
       return {
         ok: true,
         json: async () => ({
           redirect_url: "https://connect.composio.dev/link/ln_live123",
-          connection_request_id: "ca_req_456",
+          connected_account_id: "ca_req_456",
         }),
       };
     }
@@ -169,6 +174,7 @@ test("Composio extensions: Live external execution with valid credentials and mo
       return {
         ok: true,
         json: async () => ({
+          successful: true,
           data: {
             documentId: "real_doc_999",
             documentUrl: "https://docs.google.com/document/d/real_doc_999/edit",
@@ -179,7 +185,10 @@ test("Composio extensions: Live external execution with valid credentials and mo
       };
     }
 
-    if (url.includes("/connectedAccounts/") && options?.method === "DELETE") {
+    if (url.endsWith("/connected_accounts/ca_req_456") && options.method !== "DELETE") {
+      return Response.json({ user_id: "test-user-live", id: "ca_req_456", toolkit: { slug: "googledocs" }, status: "ACTIVE" });
+    }
+    if (url.endsWith("/connected_accounts/ca_req_456") && options?.method === "DELETE") {
       return { ok: true, json: async () => ({ success: true }) };
     }
 
@@ -199,6 +208,7 @@ test("Composio extensions: Live external execution with valid credentials and mo
     const docResult = await executeComposioTool({
       userId: "test-user-live",
       toolSlug: "google_docs_create_document",
+      connectedAccountId: "ca_req_456",
       parameters: { title: "Quarterly Systems Strategy" },
       fetchImpl: fakeFetch,
     });
@@ -214,6 +224,7 @@ test("Composio extensions: Live external execution with valid credentials and mo
     });
     assert.equal(revoked.success, true);
   } finally {
+    delete process.env.COMPOSIO_AUTH_CONFIG_IDS;
     delete process.env.COMPOSIO_API_KEY;
   }
 });
@@ -237,7 +248,7 @@ test("Composio extensions: Connect MCP consumer key (ck_...) transport, connecti
                 toolkit: "googledocs",
                 status: "initiated",
                 redirect_url: "https://connect.composio.dev/link/lk_mcp_test_99",
-                accounts: [{ id: "googledocs_test_acc", status: "initiated" }],
+                accounts: [{ id: "googledocs_test_acc", alias: params.arguments.toolkits[0].alias, status: "initiated" }],
               },
             },
           },
@@ -276,7 +287,7 @@ test("Composio extensions: Connect MCP consumer key (ck_...) transport, connecti
       if (action === "remove") {
         return {
           ok: true,
-          text: async () => `data: ${JSON.stringify({ jsonrpc: "2.0", id: 3, result: { content: [{ type: "text", text: JSON.stringify({ successful: true }) }] } })}\n\n`,
+          text: async () => `data: ${JSON.stringify({ jsonrpc: "2.0", id: 3, result: { content: [{ type: "text", text: JSON.stringify({ successful: true, data: { results: { github: { status: "removed" } } } }) }] } })}\n\n`,
         };
       }
     }
@@ -335,6 +346,7 @@ test("Composio extensions: Connect MCP consumer key (ck_...) transport, connecti
     const execResult = await executeComposioTool({
       userId: "test-mcp-user",
       toolSlug: "google_docs_create_document",
+      connectedAccountId: "googledocs_test_acc",
       parameters: { title: "MCP Generated Specification", content: "# Specifications\nDetails here." },
       fetchImpl: fakeMcpFetch,
     });
@@ -357,6 +369,7 @@ test("Composio extensions: Connect MCP consumer key (ck_...) transport, connecti
     });
     assert.equal(revoked.success, true);
   } finally {
+    delete process.env.COMPOSIO_AUTH_CONFIG_IDS;
     delete process.env.COMPOSIO_API_KEY;
   }
 });
@@ -420,13 +433,16 @@ test("Composio extensions: Skills CRUD and script injection protection", async (
 
 test("Composio extensions: Action approvals, exact binding, and replay rejection", async () => {
   process.env.COMPOSIO_API_KEY = "test-live-key";
+  process.env.COMPOSIO_AUTH_CONFIG_IDS = JSON.stringify({ googledocs: "ac_docs" });
 
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url) => {
+    if (url.endsWith("/connected_accounts/ca_alpha")) return Response.json({ user_id: userA, id: "ca_alpha", toolkit: {slug: "googledocs"}, status: "ACTIVE" });
     if (url.includes("/tools/execute/")) {
       return {
         ok: true,
         json: async () => ({
+          successful: true,
           data: {
             documentId: "doc_approved_123",
             documentUrl: "https://docs.google.com/document/d/doc_approved_123/edit",
@@ -448,6 +464,9 @@ test("Composio extensions: Action approvals, exact binding, and replay rejection
   };
 
   try {
+    await connectUserConnector(userA, "googledocs", { accessToken: "fixture", metadata: {
+      accountId: "ca_alpha", verifiedUserId: userA, verifiedAccountId: "ca_alpha", ownershipVerified: true, toolkitSlug: "googledocs",
+    } });
     // Create pending tool action for User A using service method
     const pending = await createPendingAction({
       userId: userA,
@@ -495,4 +514,50 @@ test("Composio extensions: Action approvals, exact binding, and replay rejection
     globalThis.fetch = originalFetch;
     delete process.env.COMPOSIO_API_KEY;
   }
+});
+
+test("project account status, cached labels, drive approval and reconnect stay bound to one identity", async t => {
+  const service = await import("../src/connectors/service.js");
+  const alice = "drive-owner", bob = "different-person";
+  const original = globalThis.fetch;
+  process.env.COMPOSIO_API_KEY = "project_test";
+  process.env.COMPOSIO_AUTH_CONFIG_IDS = '{"googledrive":"ac_drive"}';
+  let owner = alice, problem = 0, writes = 0;
+  globalThis.fetch = async (url, init) => {
+    if (url.endsWith("/connected_accounts/link")) {
+      return Response.json({connected_account_id:"ca_drive",redirect_url:"https://connect.composio.dev/link/fixture"});
+    }
+    if (init.method === "POST" || init.method === "DELETE") writes++;
+    if (problem) return Response.json({}, {status: problem});
+    return Response.json({id:"ca_drive",user_id:owner,status:"ACTIVE",toolkit:{slug:"googledrive"},
+      user_name:"Confidential", auth_config:{id:"ac_drive", scopes:["drive"]}, granted_scopes:["drive.file"]});
+  };
+  t.after(() => {
+    globalThis.fetch = original;
+    delete process.env.COMPOSIO_API_KEY;
+    delete process.env.COMPOSIO_AUTH_CONFIG_IDS;
+  });
+  const flow = await service.initiateConnectorFlow(alice,"googledrive");
+  assert.equal((await service.checkConnectorStatus(bob,"googledrive",flow.attemptId)).status,"invalid_state");
+  assert.equal((await service.checkConnectorStatus(alice,"googledrive",flow.attemptId)).status,"connected");
+  const summary = async () => (await service.getConnectorsSummary(alice)).find(row => row.id === "googledrive");
+  assert.equal((await summary()).toolPermissions.google_drive_upload_file,"verified");
+  const pending = await service.createPendingAction({userId:alice,toolName:"google_drive_upload_file",
+    actionDescription:"Upload",payload:{fileName:"private.txt",content:"fixture",folderName:"My Drive"}});
+  for (problem of [429,503]) {
+    const row = await summary();
+    assert.equal(row.enabled,false);
+    assert.deepEqual(row.metadata,{});
+    assert.doesNotMatch(row.blockerNotice,/reconnect/i);
+    assert.equal(await service.verifyConnectorAfterFailure(alice,"googledrive"),true);
+  }
+  problem = 0;
+  assert.equal((await summary()).enabled,true);
+  owner = bob;
+  assert.equal(await service.getConnectorAccountId(alice,"googledrive"),null);
+  assert.deepEqual((await summary()).metadata,{});
+  await assert.rejects(service.approveAndExecuteAction(alice,pending.id,pending.payloadHash),/account changed/i);
+  await service.disconnectUserConnector(alice,"googledrive");
+  assert.equal(writes,0);
+  assert.equal((await service.checkConnectorStatus(alice,"googledrive")).status,"disconnected");
 });

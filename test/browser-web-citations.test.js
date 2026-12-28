@@ -34,28 +34,34 @@ const SOURCES = [
 ];
 const REPLY = "The tower is 330 metres tall [1] and stands in Paris [2]. A stray [7] stays text. In code, `items[1]` is untouched.";
 const frames = [
-  `event: conversation\ndata: ${JSON.stringify({ conversationId: "conv_cite" })}\n\n`,
+  `event: conversation\ndata: ${JSON.stringify({ conversationId: CONVERSATION_ID })}\n\n`,
   `event: delta\ndata: ${JSON.stringify({ text: REPLY })}\n\n`,
-  `event: complete\ndata: ${JSON.stringify({ conversationId: "conv_cite", messageId: "m1", reply: REPLY, sources: SOURCES, activitySummary: ["Searched the web"], model: "lumen", webSearched: true })}\n\n`,
+  `event: complete\ndata: ${JSON.stringify({ conversationId: CONVERSATION_ID, messageId: "m1", reply: REPLY, sources: SOURCES, activitySummary: ["Searched the web"], model: "lumen", webSearched: true })}\n\n`,
 ].join("");
 
-for (const [width, sky] of [[1280, "light"], [390, "dark"]]) {
+for (const [width, sky] of [[1280, "light"], [1280, "dark"], [390, "light"], [390, "dark"]]) {
   test(`citations at ${width}px (${sky}): numbered links to the real sources, and a matching numbered Sources list`, { skip: skipReason }, async () => {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: sky, reducedMotion: "reduce", ...(width < 500 ? { isMobile: true, hasTouch: true } : {}) });
     await context.addInitScript((s) => { try { localStorage.setItem("vibhavgpt-theme", s); localStorage.setItem("vibhavgpt-theme-chosen", "1"); } catch {} }, sky);
     const page = await context.newPage();
     const thirdParty = [];
     page.on("request", (request) => { if (/toureiffel|example\.org/.test(request.url())) thirdParty.push(request.url()); });
-    await page.route("**/api/chat/stream", (route) => route.fulfill({ status: 200, contentType: "text/event-stream", body: frames }));
+    let origin;
+    await page.route("**/api/chat/stream", route => {
+      origin = route.request().postDataJSON().inputMethod;
+      return route.fulfill({status:200,contentType:"text/event-stream",body:frames});
+    });
     // The fixture's saved conversation already has a model, so Enter sends.
     await page.goto(`${fixture.url}/app/chat?conversation=${CONVERSATION_ID}`, { waitUntil: "networkidle" });
     const input = page.locator(".composer__input, textarea").first();
     await input.waitFor({ timeout: 20000 });
-    await input.fill("Tell me about the Eiffel Tower");
+    if (sky==="light") await input.pressSequentially("Tell me about the Eiffel Tower");
+    else await input.fill("Tell me about the Eiffel Tower");
     await input.press("Enter");
     const citations = page.locator(".bubble--assistant a.citation");
     await citations.first().waitFor({ timeout: 15000 });
 
+    assert.equal(origin,sky==="light"?"typed":"unknown");
     const found = await citations.evaluateAll((links) => links.map((a) => ({ text: a.textContent, href: a.href, target: a.target, rel: a.rel, label: a.getAttribute("aria-label") })));
     assert.deepEqual(found, [
       { text: "1", href: "https://www.toureiffel.paris/en/the-monument", target: "_blank", rel: "noopener noreferrer", label: "Source 1: Eiffel Tower facts, toureiffel.paris" },
@@ -80,6 +86,7 @@ for (const [width, sky] of [[1280, "light"], [390, "dark"]]) {
     for (const link of await list.locator("a").all()) assert.ok((await link.boundingBox()).height >= 44, "each source row is a 44px target");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, "no sideways scroll");
     assert.deepEqual(thirdParty, [], "nothing was requested from the sources' own sites");
+    assert.ok(await page.locator(".sources-disclosure").last().evaluate(el=>el.scrollWidth <= el.clientWidth+1));
     await page.screenshot({ path: path.resolve(`test-results/web-citations-${width}-${sky}.png`) }).catch(() => {});
     await context.close();
   });

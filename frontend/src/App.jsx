@@ -1,30 +1,33 @@
+import { nextInput } from "./input-method.js";
 import { Children, createContext, Fragment, isValidElement, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { App as CapacitorApp } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { Capacitor } from "@capacitor/core";
 import ReactMarkdown from "react-markdown";
-import { attachmentGuidance, perFileProblem } from "./upload-guidance.js";
+import { attachmentGuidance } from "./upload-guidance.js";
 import BuildThreads from "./components/threads/BuildThreads.jsx";
 import BuildProject from "./components/BuildProject.jsx";
 import { visibleBuildStream } from "./build-stream.js";
-import { IMAGES_PER_MONTH, IMAGES_PER_WEEK, countText } from "./plan-entitlements.js";
-import { backgroundReply, liveRepliesSnapshot, liveReplyForConversation, readReplyEvents, seedLiveReplies, subscribeLiveReplies, trackLiveReply, untrackLiveReply } from "./live-replies.js";
+import { backgroundReplies, createLiveReplies, readReplyEvents } from "./live-replies.js";
+import BackgroundReplies from "./components/BackgroundReplies.jsx";
 import remarkGfm from "remark-gfm";
 import { loadedMath, loadMath, needsMath } from "./math-loader.js";
 import {
   AlignJustify, AlignLeft, ArrowLeft, ArrowRight, ArrowUp, BarChart3, Brain, Check, ChevronDown, ChevronRight, Copy, CreditCard, Eye, EyeOff, FileText, Fingerprint,
-  Image as ImageIcon, Layers, LogOut, MapPin, Mail, Menu as MenuIcon, Mic,
+  Image as ImageIcon, Layers, LogOut, MapPin, Menu as MenuIcon, Mic,
   Moon, Paperclip, Plug, Plus, RotateCw, Settings as SettingsIcon,
   Download, Lock, MessageSquareText, Palette, Search, ShieldCheck, SlidersHorizontal, Sparkles, SquarePen, Sun, Trash2, UserRound, X,
-  PenLine, ScanSearch, Wand2, BookOpen, GraduationCap, ListChecks,
+  PenLine, ScanSearch, BookOpen, GraduationCap, ListChecks,
   HatGlasses, Square,
+ Puzzle, AlignCenter
 } from "lucide-react";
 import { canonicalModelKey } from "./token-quotas.js";
 import SecurityPanel from "./components/SecurityPanel.jsx";
 import ImageWorkspace from "./components/ImageWorkspace.jsx";
 import { imageJobs } from "./image-jobs.js";
 import Sidebar from "./components/Sidebar.jsx";
+import { ProviderMark } from "./components/PaymentMarks.jsx";
 import ChatSearch from "./components/ChatSearch.jsx";
 import KeyboardShortcutsDialog from "./components/KeyboardShortcutsDialog.jsx";
 import { launchPathFromLink, shortcutForEvent } from "./keyboard-shortcuts.js";
@@ -33,6 +36,9 @@ import Library from "./components/Library.jsx";
 import SavedAvatars from "./components/SavedAvatars.jsx";
 import LocationSettings from "./components/LocationSettings.jsx";
 import ConnectorsSettings from "./components/ConnectorsSettings.jsx";
+import { Switch, SwitchTrack } from "./components/ui/switch.jsx";
+import AskFromSelection, { ComposerQuote, QuotedMessage } from "./components/AskFromSelection.jsx";
+import { composeQuotedMessage, splitQuotedMessage } from "./quote-model.js";
 import ActionApprovalCard from "./components/ActionApprovalCard.jsx";
 import ModelSelector from "./components/catalog/ModelSelector.jsx";
 import Extensions from "./components/extensions/Extensions.jsx";
@@ -41,7 +47,7 @@ import {
   ComposerMentionsPopover,
   connectorDisplayName,
   detectMentionTrigger,
-  filterConnectorsForPicker,
+  filterMentionItemsForPicker,
   filterSkillsForPicker,
 } from "./components/composer/ComposerMentions.jsx";
 import MentionMirror from "./components/composer/MentionMirror.jsx";
@@ -61,39 +67,53 @@ import "./pricing.css";
 import "./plans-clean.css";
 import { BUILD_MODEL, buildIncluded, productModeFromPath, productPath, STUDY_TAGLINES, STUDY_STARTERS } from "./product-modes.js";
 import { passkeysSupported, signInWithPasskey as runPasskeySignIn } from "./passkey-auth.js";
-import { Banner, MenuGroup, BottomSheet, ChoiceCards, dismissTopOverlay, Field, IconButton, Menu, MenuItem, MenuSeparator, Modal, NARROW_QUERY, Segmented, Select, SettingsSelect, useMediaQuery } from "./components/ui.jsx";
-import { RevealWords, TypingDots, useTypewriter } from "./components/Typing.jsx";
+import { Banner, MenuGroup, BottomSheet, ChoiceCards, dismissTopOverlay, Field, IconButton, Menu, MenuItem, MenuSeparator, Modal, NARROW_QUERY, Segmented, Select, SettingsSelect, useBackDismiss, useMediaQuery } from "./components/ui.jsx";
+import { RevealWords, useTypewriter } from "./components/Typing.jsx";
+import { ConversationSkeleton, ListSkeleton, MeterSkeleton } from "./components/Loading.jsx";
 import { copyText } from "./clipboard.js";
-import { joinDictation, useDictation } from "./dictation.js";
+import { describeDictationError, joinDictation, retryableDictationError, useDictation } from "./dictation.js";
+import { cloudRecordingSupported, fetchCloudDictationConfig, useCloudDictation } from "./dictation-cloud.js";
+import { readCloudConsent, watchCloudConsent, readDictationLanguage, writeCloudConsent, writeDictationLanguage } from "./dictation-prefs.js";
+import DictationBar from "./components/DictationBar.jsx";
 import { protectPlainDollarSigns, normalizeTexDelimiters } from "./markdown.js";
 import { emailOtpVerificationRequest } from "./auth-code-endpoint.js";
 import { api, apiRequest, responseError } from "./api.js";
 import { accessStatus } from "./access-status.js";
 import WorkspaceNotice from "./components/notice/WorkspaceNotice.jsx";
-import { PrivateFileLink, PrivateImage, ResourceLink, saveFile } from "./components/PrivateMedia.jsx";
+import { ServiceLogo } from "./components/extensions/ServiceLogo.jsx";
+import { PrivateFileLink, PrivateImage, ReplyImage, ResourceLink, saveFile } from "./components/PrivateMedia.jsx";
 import { ThinkingTool } from "./components/ui/thinking-tool.jsx";
-import { LiveStatusLabel, ReasoningTrace } from "./components/ui/reasoning-trace.jsx";
+import { LiveStatusLabel, ReasoningTrace, TurnElapsed } from "./components/ui/reasoning-trace.jsx";
 import { SourcesDisclosure } from "./components/ui/sources-disclosure.jsx";
+import { SkillsUsed } from "./components/ui/skills-used.jsx";
 import { citationLabel, remarkCitations, sourcesByNumber } from "./citations.js";
 import { ImagePromptDisclosure } from "./components/ui/image-prompt-disclosure.jsx";
-import { elapsedSeconds } from "./live-status.js";
+import { completedStep, nextLivePhase, elapsedSeconds, isCountingPhase, liveStatusLabel } from "./live-status.js";
 import { applyPageMetadata } from "./seo.js";
 import { DELETION_PLAN_NOTICE } from "./public-pages.js";
 import { PublicFaq } from "./components/PublicPageDetails.jsx";
+import { PlanMark } from "./components/PlanMark.jsx";
+import { addedFeatures, TRIAL_LINE } from "./plan-cards.js";
 import { resetPageScroll } from "./page-scroll.js";
 import { SETTINGS_SECTIONS, settingsPath, settingsRoute } from "./settings-routes.js";
+import { claimExamDrafts } from "./study/exam-drafts.js";
+import { claimSearchAnswers, clearSearchAnswers, searchAnswerWriter, searchAnswer, searchSources } from "./search-answers.js";
 import { updateStatusLabel, updateStore } from "./desktop-updates.js";
 import { parseStudyBlock, STUDY_BLOCK_LANGUAGES } from "./study-widgets.js";
 import InteractiveFlashcards from "./components/InteractiveFlashcards.jsx";
 import InteractiveQuiz from "./components/InteractiveQuiz.jsx";
+import StudyHome, { StudyFeedback } from "./study/StudyHome.jsx";
+import StudyLibrary from "./study/StudyLibrary.jsx";
+import { StudyPlaceContext } from "./study/StudyParts.jsx";
 import StudyWritingTools from "./components/StudyWritingTools.jsx";
 import { createReplyLabels } from "./model-labels.js";
-import { DiscordMark, GitHubMark, MicrosoftMark } from "./components/SocialSignInMarks.jsx";
+import { DiscordMark, GitHubMark, GoogleMark, MicrosoftMark } from "./components/SocialSignInMarks.tsx";
 import {
   HOUSE_INTELLIGENCE, HOUSE_MIN_PLAN, HOUSE_MODELS, HOUSE_PLAN_COPY, INTELLIGENCE_LABELS, INTELLIGENCE_TONES, RETIRED_HOUSE_NAMES, isRetiredHouseKey,
-  PICKER_SECTIONS, PROVIDER_MARK_FILES, COLOR_MARKS, RETIRED_THIRD_PARTY_IDS, RETIRED_THIRD_PARTY_NAMES, inheritedThinkingLevel, thirdPartyReplacement, THIRD_PARTY_BILLING_NOTE, THIRD_PARTY_MODELS, THIRD_PARTY_PROVIDERS, THINKING_LEVEL_LABELS, currentThirdPartyKey, marketplaceThinking, resolveMarketplaceThinking, intelligenceRank, providerLogo, providerName, thirdPartyPlanCopy,
+  PICKER_SECTIONS, PROVIDER_MARK_FILES, COLOR_MARKS, RETIRED_THIRD_PARTY_IDS, RETIRED_THIRD_PARTY_NAMES, inheritedThinkingLevel, thirdPartyReplacement, THIRD_PARTY_BILLING_NOTE, THIRD_PARTY_MODELS, THIRD_PARTY_PROVIDERS, THINKING_LEVEL_LABELS, currentThirdPartyKey, marketplaceThinking, resolveMarketplaceThinking, intelligenceRank, providerLogo, providerName, thirdPartyPlanCopy, retiredModelsFor,
 } from "./model-marketplace.js";
 import { mergeOlderPage, messageKey, restoredScrollTop } from "./conversation-pages.js";
+import { nextFollowing } from "./chat-follow.js";
 import DiagramViewer from "./components/DiagramViewer.jsx";
 import { isDiagramLanguage } from "./diagrams.js";
 import { productKnowledgeFor } from "./product-knowledge.js";
@@ -105,6 +125,8 @@ import { usagePercentage, combinedTokenUsage } from "./usage-percentage.js";
 import { interruptedStreamMessage } from "./stream-recovery.js";
 import { createReplyStreamGuard } from "./reasoning-guard.js";
 import SiteFooter from "./components/SiteFooter.jsx";
+import SettingsBackdrop from "./components/SettingsBackdrop.jsx";
+import { ATTACHMENT_ACCEPT, MAX_ATTACHMENTS, anyUploading, isImageAttachment, planAttachmentAdd, rejectionMessage, uploadAttachment } from "./upload-queue.js";
 import EligibilityGate from "./components/EligibilityGate.jsx";
 import { DEFAULT_UNIFIED_LEVEL, THINKING_CHOICES, toUnified, unifiedLabel } from "./thinking-levels.js";
 import { THEME_KEYS, THEME_CHOSEN_KEY, readSurfaceThemes, surfaceForView } from "./theme-surfaces.js";
@@ -123,20 +145,27 @@ import "./chat-reference.css";
 import "./compact.css";
 import "./menus.css";
 import "./usage-limits.css";
+import "./sidebar-identity.css";
+import { BuddyProvider, BuddySlot, buddyChanges, useBuddy } from "./buddy/BuddyContext.jsx";
+import { buddyNameIssue, normalizeBuddy } from "./buddy/buddy-model.js";
+import BuddyPersonalizationCard from "./buddy/BuddyPersonalizationCard.jsx";
+import BuddyCustomizer from "./buddy/BuddyCustomizer.jsx";
+import BuddyCompanion from "./buddy/BuddyCompanion.jsx";
+import BootScreen, { WorkspaceLoading } from "./components/BootScreen.jsx";
+import LegalPage from "./legal-page.jsx";
 import Onboarding, { PersonalitySlider } from "./components/Onboarding.jsx";
 import {
   accentForTheme, CAPABILITY_OPTIONS, landingModeFor, mergeInstructions, personalityHeadline,
-  defaultOnboarding, EXPERTISE_OPTIONS, onboardingForUser, PERSONALITY_AXES, readOnboarding, responseStyleForPersonality, ROLE_OPTIONS, stripManagedInstructions,
+  defaultOnboarding, EXPERTISE_OPTIONS, onboardingForUser, PERSONALITY_AXES, readOnboarding, responseStyleForPersonality, roleLabel, stripManagedInstructions,
   THEME_OPTIONS, UNIT_OPTIONS, writeOnboarding,
 } from "./onboarding.js";
+import { checkoutErrorMessage, checkoutRequestSignal, forgetPayPalCreditAttempt, onPageRestored, openCheckoutPage, paypalCreditAttempt } from "./checkout-redirect.js";
 import { checkDirectAndroidUpdate } from "./direct-distribution.js";
 import { NAMELESS_GREETING, workspaceNames } from "./display-names.js";
 import { comparisonGroupsFor, monthlyEquivalent, yearlySaving } from "./plan-comparison.js";
 import Sentry from "./sentry.js";
 
-// Terms and Privacy load on demand, in their own chunk, so the app bundle
-// carries only what the app itself shows.
-const Legal = lazy(() => import("./Legal.jsx"));
+const ProductDemo = lazy(() => import("./components/ProductDemo.tsx"));
 
 const BRAND_ICON = "/brand/vibhavgpt-icon-64.png";
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY;
@@ -270,6 +299,24 @@ const ACCENTS = [
   { id: "amber", label: "Amber" },
 ];
 
+// VibhavGPT's blue is the default. Until 2026-12-26 it was Mars copper, and every browser saved that unasked, so a saved "ember"
+// counts only once the reader (or their account) has picked it. Mirrors index.html and theme/appearance-boot.js.
+const DEFAULT_ACCENT = "cerulean";
+const ACCENT_CHOSEN_KEY = "vibhavgpt-accent-chosen";
+function resolveSavedAccent() {
+  try {
+    const saved = localStorage.getItem("vibhavgpt-accent");
+    if (saved === "ember" && localStorage.getItem(ACCENT_CHOSEN_KEY) !== "1") return DEFAULT_ACCENT;
+    return ACCENTS.some((option) => option.id === saved) ? saved : DEFAULT_ACCENT;
+  } catch { return DEFAULT_ACCENT; }
+}
+function markAccentChosen(chosen) {
+  try {
+    if (chosen) localStorage.setItem(ACCENT_CHOSEN_KEY, "1");
+    else localStorage.removeItem(ACCENT_CHOSEN_KEY);
+  } catch { /* storage blocked */ }
+}
+
 const THEMES = [
   { id: "system", label: "Match system", description: "Follow your device between Daybreak and Deep Space." },
   { id: "light", label: "Daybreak", description: "Light grey grounds and dark ink." },
@@ -278,27 +325,32 @@ const THEMES = [
 
 const prefersLight = () => window.matchMedia?.("(prefers-color-scheme: light)").matches ?? false;
 
-// Deep Space is the default sky. Older builds saved "system" for every reader
-// who never opened the setting, so "system" counts only once the reader has
+// Daybreak is the default sky. Older builds saved "system" or "dark" for every
+// reader who never opened the setting, so those count only once the reader has
 // picked a sky themselves (vibhavgpt-theme-chosen). Mirrors
 // theme/appearance-boot.js. Chat and Study each keep their own sky (theme-surfaces.js).
 function resolveSavedThemes() {
-  try { return readSurfaceThemes(localStorage); } catch { return { chat: "dark", study: "dark" }; }
+  try { return readSurfaceThemes(localStorage); } catch { return { chat: "light", study: "light" }; }
 }
 
 // Appearance lives above sign-in so the login screen honours it too. Theme and
 // accent are independent: theme picks the sky, accent picks the light running
 // through it, and the accent's value depends on which sky resolved.
 function useAppearance() {
-  const [accentId, setAccentIdLocal] = useState(() => localStorage.getItem("vibhavgpt-accent") || "ember");
+  const [accentId, setAccentIdLocal] = useState(resolveSavedAccent);
   // The reader's choice is also saved to the account, so it follows them to another device. Signed out there is no account:
   // the request is refused and the choice stays on this device only until they sign in.
   const setAccentId = useCallback((id) => {
+    markAccentChosen(true);
     setAccentIdLocal(id);
     api("/api/me/preferences", { method: "PATCH", body: JSON.stringify({ accent: id }) }).catch(() => {});
   }, []);
   // Adopting the account's accent, or going back to the default, is not a choice to save.
-  const adoptAccent = useCallback((id) => setAccentIdLocal(ACCENTS.some((option) => option.id === id) ? id : "ember"), []);
+  const adoptAccent = useCallback((id) => {
+    const known = ACCENTS.some((option) => option.id === id);
+    markAccentChosen(known);
+    setAccentIdLocal(known ? id : DEFAULT_ACCENT);
+  }, []);
   // Chat and Study each have their own sky. `surface` is the one on screen (see surfaceForView); `themeId` is its choice.
   const [themeIds, setThemeIds] = useState(resolveSavedThemes);
   const [surface, setSurface] = useState("chat");
@@ -331,8 +383,8 @@ function useAppearance() {
     try { localStorage.setItem(THEME_KEYS.chat, themeIds.chat); localStorage.setItem(THEME_KEYS.study, themeIds.study); } catch { /* storage blocked */ }
   }, [themeIds]);
 
-  // The boot script in each HTML entry already set data-accent before first
-  // paint; this keeps it in step with the picker from then on.
+  // The script in index.html already set data-accent (and data-theme) before the
+  // first paint; this keeps it in step with the picker from then on.
   useEffect(() => {
     const accent = ACCENTS.find((option) => option.id === accentId) ?? ACCENTS[0];
     document.documentElement.setAttribute("data-accent", accent.id);
@@ -545,7 +597,7 @@ function MobileTurnstileBridge({ theme }) {
 
   const sendToken = useCallback((token) => {
     if (!postBridgeStatus("turnstile-token", { token })) {
-      setError("This security check must be opened from the VibhavGPT app.");
+      setError("This security check must be opened from the VibhavOS app.");
       return;
     }
     setComplete(true);
@@ -565,7 +617,7 @@ function MobileTurnstileBridge({ theme }) {
             <div className="auth__step">
               <div className="auth__head">
                 <h1 className="auth__title" id="bridge-title">Security check</h1>
-                <p className="auth__subtitle">Complete this check to continue securely in VibhavGPT.</p>
+                <p className="auth__subtitle">Complete this check to continue securely in VibhavOS.</p>
               </div>
               {complete ? <p className="note note--good">Verification complete. Passing it to the app…</p> : <TurnstileWidget onToken={sendToken} onError={reportError} onReady={() => postBridgeStatus("turnstile-widget-ready")} resetKey={cycle} theme={theme} />}
               {error && <><p className="note note--error" role="alert">{error}</p><button className="btn btn--secondary btn--block" type="button" onClick={() => { setError(""); setCycle((value) => value + 1); }}>Try again</button></>}
@@ -579,32 +631,51 @@ function MobileTurnstileBridge({ theme }) {
 
 /* -- Transport ------------------------------------------------------------ */
 
+// A reply that fails for one of these shows the chat's own banner, with Retry; the page-wide notice would say the same thing a second time.
+const CHAT_INLINE_ACCESS = ["service", "network"];
+// The page lost the reply's stream (a background tab, a sleeping phone, a dropped connection) while the reply kept running on the server.
+const streamLost = (message) => Object.assign(new Error(message), { code: "stream_lost" });
 
-async function streamChat(payload, onStatus, { signal, onDelta, onConversation, onReply } = {}) {
+// Resolves once the page is in view (at once if it already is), so a lost stream is followed again when the person comes back to it.
+// Web-searched answers the server could not store (no search-result storage rights) are kept by this tab until it is closed:
+// search-answers.js (searchAnswerWriter, searchAnswer).
+
+const pageInView = () => new Promise((resolve) => {
+  if (typeof document === "undefined" || document.visibilityState !== "hidden") return resolve();
+  const shown = () => { if (document.visibilityState !== "hidden") { document.removeEventListener("visibilitychange", shown); resolve(); } };
+  document.addEventListener("visibilitychange", shown);
+});
+
+const newTurnKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
+
+
+async function streamChat(payload, onStatus, { signal, onDelta, onConversation, onReply, turnKey = newTurnKey() } = {}) {
   let response;
   try {
     response = await apiRequest("/api/chat/stream", {
       method: "POST",
       credentials: "include",
       // X-Reply-Detach: the reply keeps running if this page goes away; it is stopped only by the Stop button (src/chat/live-replies.js).
-      headers: { "Content-Type": "application/json", Accept: "text/event-stream", "X-Reply-Detach": "1" },
+      // X-Turn-Key: one per send. The same send arriving twice is answered (and charged) once (src/chat/run-store.js).
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream", "X-Reply-Detach": "1", "X-Turn-Key": turnKey },
       body: JSON.stringify(payload),
       signal,
+      inlineAccess: CHAT_INLINE_ACCESS,
     });
   } catch (error) {
     if (signal?.aborted) throw new DOMException("Request aborted", "AbortError");
     if (Number.isInteger(error?.status)) {
       if (error.status === 401) throw new Error("Your session has expired. Sign in again, then retry your message.");
-      if (error.access) throw error;
-      throw new Error(error.message || "VibhavGPT couldn't accept this request. Please retry your message.");
+      if (error.access || error.code === "build_in_progress" || error.code === "turn_in_progress") throw error;
+      throw new Error(error.message || "VibhavOS couldn't accept this request. Please retry your message.");
     }
-    throw new Error("Couldn't connect to VibhavGPT. Check your connection and try sending again.");
+    throw new Error("Couldn't connect to VibhavOS. Check your connection and try sending again.");
   }
   if (!response.ok || !response.body) {
     if (response.status === 401) throw new Error("Your session has expired. Sign in again, then retry your message.");
     if (response.status === 429) throw new Error("You've reached a usage limit or need more credits for this request. Check your plan and try again.");
-    if (response.status >= 500 || !response.ok) throw new Error("VibhavGPT is temporarily unavailable. Please retry your message shortly.");
-    throw new Error("VibhavGPT opened a response stream that could not be read. Please retry your message.");
+    if (response.status >= 500 || !response.ok) throw new Error("VibhavOS is temporarily unavailable. Please retry your message shortly.");
+    throw new Error("VibhavOS opened a response stream that could not be read. Please retry your message.");
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -616,14 +687,14 @@ async function streamChat(payload, onStatus, { signal, onDelta, onConversation, 
     if (!event || !encoded) return;
     let data;
     try { data = JSON.parse(encoded); } catch {
-      throw new Error("VibhavGPT returned an unreadable response. Please retry your message.");
+      throw new Error("VibhavOS returned an unreadable response. Please retry your message.");
     }
     if (event === "reply") onReply?.(data);
     if (event === "status") onStatus(data.phase, data);
     if (event === "delta") onDelta?.(data);
     // The message was saved before any reply: the conversation it is in.
     if (event === "conversation") onConversation?.(data);
-    if (event === "error") throw responseError(data, data.status);
+    if (event === "error") throw responseError(data, data.status, { inline: CHAT_INLINE_ACCESS });
     if (event === "complete") complete = data;
   }
   try {
@@ -638,10 +709,10 @@ async function streamChat(payload, onStatus, { signal, onDelta, onConversation, 
   } catch (error) {
     if (signal?.aborted) throw error;
     if (error instanceof Error && !(error instanceof TypeError)) throw error;
-    throw new Error("The connection ended before VibhavGPT finished replying. Your message is still available to retry.");
+    throw streamLost("The connection ended before VibhavOS finished replying. Your message is still available to retry.");
   }
   if (buffer.trim()) handleEvent(buffer);
-  if (!complete) throw new Error("The response ended before VibhavGPT could reply.");
+  if (!complete) throw streamLost("The response ended before VibhavOS could reply.");
   return complete;
 }
 
@@ -662,13 +733,19 @@ async function attachReplyStream(replyId, { signal, onStatus, onDelta, onConvers
   if (!response.ok || !response.body) return null;
   let complete = null;
   let replayGone = false;
-  await readReplyEvents(response, (event, data) => {
-    if (event === "status") onStatus?.(data.phase, data);
-    if (event === "delta") onDelta?.(data);
-    if (event === "conversation") onConversation?.(data);
-    if (event === "error") { if (data?.reload) { replayGone = true; return; } throw responseError(data, data.status); }
-    if (event === "complete") complete = data;
-  });
+  try {
+    await readReplyEvents(response, (event, data) => {
+      if (event === "status") onStatus?.(data.phase, data);
+      if (event === "delta") onDelta?.(data);
+      if (event === "conversation") onConversation?.(data);
+      // replyEnded: the reply itself ended in an error, unlike a failure to follow it, where it may still be running.
+      if (event === "error") { if (data?.reload) { replayGone = true; return; } throw Object.assign(responseError(data, data.status, { inline: CHAT_INLINE_ACCESS }), { replyEnded: true }); }
+      if (event === "complete") complete = data;
+    });
+  } catch (error) {
+    if (signal?.aborted || !(error instanceof TypeError)) throw error;
+    throw streamLost("The connection ended before VibhavOS finished replying.");
+  }
   return replayGone ? null : complete;
 }
 
@@ -725,9 +802,9 @@ function authErrorMessage(error, isSignUp) {
 }
 
 const Brand = ({ size = "" }) => (
-  <a className={`brand ${size}`.trim()} href="/home" aria-label="VibhavGPT home">
+  <a className={`brand ${size}`.trim()} href="/" aria-label="VibhavOS home">
     <img src={BRAND_ICON} alt="" />
-    <span>VibhavGPT</span>
+    <span>VibhavOS</span>
   </a>
 );
 
@@ -791,14 +868,7 @@ export default function App() {
   const isPlainRoot = window.location.pathname === "/" && !window.location.search && !window.location.hash;
   let showLanding = isPlainRoot || ["/home", "/home/"].includes(window.location.pathname);
   if (showLanding && Capacitor.isNativePlatform()) {
-    if (loading) {
-      return (
-        <main className="boot">
-          <img src={BRAND_ICON} alt="" />
-          <TypingDots label="Opening your workspace" />
-        </main>
-      );
-    }
+    if (loading) return <BootScreen />;
     if (user) {
       window.history.replaceState(null, "", "/app");
       showLanding = false;
@@ -809,21 +879,21 @@ export default function App() {
     return null;
   }
   if (showLanding) {
-    return <iframe className="home-frame" title="VibhavGPT home" src="/home/index.html" />;
+    return <iframe className="home-frame" title="VibhavOS home" src="/home/index.html" />;
   }
   if (window.location.pathname === "/pricing") {
     return <PublicPricing signedIn={Boolean(user)} />;
   }
   if (isMobileTurnstileBridge) return <MobileTurnstileBridge theme={appearance.resolved} />;
-  if (loading) {
-    return (
-      <main className="boot">
-        <img src={BRAND_ICON} alt="" />
-        <TypingDots label="Opening your workspace" />
-      </main>
-    );
+  // The same screen as index.html's first frame, so nothing moves when React takes over (components/BootScreen.jsx).
+  // The legal pages and the Guarantee are public: they show at once, without waiting for the session check.
+  if (loading && !legal) return <BootScreen />;
+  // Kept web-search answers belong to the signed-in account: another account, or none, clears them (search-answers.js).
+  if (!loading) {
+    claimSearchAnswers(user?.id ?? null);
+    claimExamDrafts(user?.id ?? null);
   }
-  if (legal) return <Suspense fallback={null}><Legal page={legal} onBack={closeLegal} backLabel={user ? "Back to VibhavGPT" : "Back to sign in"} /></Suspense>;
+  if (legal) return <Suspense fallback={null}><LegalPage page={legal} onBack={closeLegal} backLabel={user ? "Back to VibhavOS" : "Back to sign in"} /></Suspense>;
   // The guarded /onboarding route: a deep link to a survey this account has
   // already finished is not a second survey, it is the workspace. Re-running it
   // deliberately goes through Settings, which opens the view directly.
@@ -834,14 +904,18 @@ export default function App() {
     window.history.replaceState(null, "", "/app");
   }
   return user ? (
-    <EligibilityGate key={user.id} onLegal={openLegal} onSignOut={async () => { await api("/api/auth/sign-out", { method: "POST" }).catch(() => {}); window.history.replaceState(null, "", "/app"); setUser(null); }}>
+    <EligibilityGate key={user.id} onLegal={openLegal} onSignOut={async () => { await api("/api/auth/sign-out", { method: "POST" }).catch(() => {}); clearSearchAnswers(); claimExamDrafts(null); window.history.replaceState(null, "", "/app"); setUser(null); }}>
+    {/* The account's buddy for the whole signed-in app (buddy/BuddyContext.jsx): loaded once, shown where a surface asks for it. */}
+    <BuddyProvider userId={user.id}>
     <Workspace
       user={user}
       appearance={appearance}
       onSignOut={async () => {
         await api("/api/auth/sign-out", { method: "POST" });
+        clearSearchAnswers();
+        claimExamDrafts(null);
         // The next person on this device starts from the default accent, not this account's.
-        appearance.adoptAccent("ember");
+        appearance.adoptAccent(null);
         window.history.replaceState(null, "", "/app");
         setUser(null);
       }}
@@ -849,7 +923,9 @@ export default function App() {
         // The account is gone on the server; nothing of it should stay on
         // this device either. Appearance choices are not account data.
         clearAccountLocalData(user?.id);
-        appearance.adoptAccent("ember");
+        clearSearchAnswers();
+        claimExamDrafts(null);
+        appearance.adoptAccent(null);
         // On the web, the deletion page confirms it in words; the app shell
         // has no such page, so it returns to sign-in.
         if (!Capacitor.isNativePlatform()) { window.location.replace("/account-deletion?deleted=1"); return; }
@@ -859,6 +935,7 @@ export default function App() {
       onLegal={openLegal}
       onUserChange={async () => { const fresh = await api("/api/me", { cache: "no-store" }); if (fresh?.user) setUser(fresh.user); }}
     />
+    </BuddyProvider>
     </EligibilityGate>
   ) : (
     <Auth mode={mode} setMode={setMode} onUser={(session) => { window.history.replaceState({}, "", settingsRoute(window.location.pathname, window.location.search)?.redirect ?? (settingsRoute(window.location.pathname) ? `${window.location.pathname}${window.location.search}` : `${productPath(productModeFromPath(window.location.pathname))}${window.location.search}`)); setUser(session); }} onLegal={openLegal} theme={appearance.resolved} />
@@ -877,10 +954,24 @@ function clearAccountLocalData(userId) {
 
 /* -- Auth ----------------------------------------------------------------- */
 
+// The address typed on the signed-out entrance (ice-preview/src/home-copy.ts), handed over without putting it in the URL.
+const ENTRANCE_EMAIL_KEY = "vibhavgpt-entrance-email";
+const entranceEmail = () => { try { return sessionStorage.getItem(ENTRANCE_EMAIL_KEY) ?? ""; } catch { return ""; } };
+const DEMO_QUERY = "(min-width: 961px)";
+
 function Auth({ mode, setMode, onUser, onLegal, theme }) {
   const signUp = mode === "signup";
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(entranceEmail);
+  useEffect(() => { try { sessionStorage.removeItem(ENTRANCE_EMAIL_KEY); } catch { /* storage unavailable */ } }, []);
+  // The demo beside the card is only for wide screens, so a phone never downloads its pictures.
+  const [wide, setWide] = useState(() => window.matchMedia(DEMO_QUERY).matches);
+  useEffect(() => {
+    const media = window.matchMedia(DEMO_QUERY);
+    const update = () => setWide(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const [password, setPassword] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileError, setTurnstileError] = useState("");
@@ -1240,29 +1331,29 @@ function Auth({ mode, setMode, onUser, onLegal, theme }) {
 
   return (
     <div className="auth auth--signin">
-      <div className="auth__backdrop" aria-hidden="true">
-        <span className="auth__blob auth__blob--a" />
-        <span className="auth__blob auth__blob--b" />
-        <span className="auth__blob auth__blob--c" />
-        <span className="auth__dots" />
-      </div>
+      <header className="auth__logo"><Brand size="brand--lg" /></header>
       <main className="auth__main">
         <div className="auth__center">
+          <div className="auth__head">
+            <h1 className="auth__title" id="auth-title">
+              {codeStep
+                ? step === "verify-email" ? "Check your inbox." : step === "two-factor" ? "One more step." : "Your code is on the way."
+                : signUp ? "Create your account" : "Welcome back"}
+            </h1>
+            <p className="auth__subtitle">
+              {codeStep
+                ? step === "two-factor"
+                  ? "Confirm it's you with your authenticator, an email code, or a backup code."
+                  : `Enter the six-digit code we sent to ${email}.`
+                : signUp
+                  ? "One account for chat, study and image creation."
+                  : "Your chats, memory and files are where you left them."}
+            </p>
+          </div>
           <section className="auth__card" aria-labelledby="auth-title">
-            <header className="auth__logo"><Brand size="brand--lg" /></header>
             <div className="auth__step" key={codeStep ? step : mode}>
               {codeStep ? (
                 <>
-                  <div className="auth__head">
-                    <h1 className="auth__title" id="auth-title">
-                      {step === "verify-email" ? "Check your inbox." : step === "two-factor" ? "One more step." : "Your code is on the way."}
-                    </h1>
-                    <p className="auth__subtitle">
-                      {step === "two-factor"
-                        ? "Confirm it's you with your authenticator, an email code, or a backup code."
-                        : `Enter the six-digit code we sent to ${email}.`}
-                    </p>
-                  </div>
                   <form className="auth__form" onSubmit={verifyCode}>
                     {step === "two-factor" && factorOptions.length > 1 && (
                       <Field label="How would you like to verify?">
@@ -1315,14 +1406,6 @@ function Auth({ mode, setMode, onUser, onLegal, theme }) {
                 </>
               ) : (
                 <>
-                  <div className="auth__head">
-                    <h1 className="auth__title" id="auth-title">{signUp ? "Create your account" : "Welcome back"}</h1>
-                    <p className="auth__subtitle">
-                      {signUp
-                        ? "One account for chat, study and image creation."
-                        : "Your chats, memory and files are where you left them."}
-                    </p>
-                  </div>
                   {offeredSocial.length > 0 && (
                     <div className="auth__social">
                       {offeredSocial.map(({ id, label, Mark }) => (
@@ -1349,15 +1432,13 @@ function Auth({ mode, setMode, onUser, onLegal, theme }) {
                   <form className="auth__form" onSubmit={emailCode ? submitEmailCode : submit}>
                     {signUp && (
                       <Field label="Name" htmlFor="auth-name">
-                        <span className="input-affix input-affix--lead">
-                          <UserRound className="input-affix__icon" size={17} aria-hidden="true" />
+                        <span className="input-affix">
                           <input id="auth-name" className="input" required value={name} autoComplete="name" onChange={(event) => setName(event.target.value)} placeholder="Your name" />
                         </span>
                       </Field>
                     )}
                     <Field label="Email" htmlFor="auth-email">
-                      <span className="input-affix input-affix--lead">
-                        <Mail className="input-affix__icon" size={17} aria-hidden="true" />
+                      <span className="input-affix">
                         <input
                           id="auth-email"
                           className="input"
@@ -1366,7 +1447,7 @@ function Auth({ mode, setMode, onUser, onLegal, theme }) {
                           value={email}
                           autoComplete={signUp ? "email" : "username webauthn"}
                           onChange={(event) => setEmail(event.target.value)}
-                          placeholder="you@example.com"
+                          placeholder="Enter your email"
                         />
                       </span>
                     </Field>
@@ -1390,8 +1471,7 @@ function Auth({ mode, setMode, onUser, onLegal, theme }) {
                           </button>
                         ) : undefined}
                       >
-                        <span className="input-affix input-affix--lead">
-                          <Lock className="input-affix__icon" size={17} aria-hidden="true" />
+                        <span className="input-affix">
                           <input
                             id="auth-password"
                             className="input"
@@ -1469,11 +1549,13 @@ function Auth({ mode, setMode, onUser, onLegal, theme }) {
           </section>
           {!codeStep && (
             <p className="auth__switchline">
-              {signUp ? "Already have an account?" : "New to VibhavGPT?"}{" "}
+              {signUp ? "Already have an account?" : "New to VibhavOS?"}{" "}
               <button type="button" className="auth__switchlink" onClick={() => switchMode(signUp ? "signin" : "signup")}>{signUp ? "Sign in" : "Create account"}</button>
             </p>
           )}
+          {!Capacitor.isNativePlatform() && <a className="auth__apps" href="/apps">Get the apps</a>}
         </div>
+        {wide && <aside className="auth__demo"><Suspense fallback={null}><ProductDemo /></Suspense></aside>}
       </main>
 
       <Modal
@@ -1575,21 +1657,12 @@ function Auth({ mode, setMode, onUser, onLegal, theme }) {
   );
 }
 
-const GoogleMark = () => (
-  <svg width="17" height="17" viewBox="0 0 48 48" aria-hidden="true">
-    <path fill="#4285F4" d="M45.1 24.5c0-1.6-.1-3.2-.4-4.7H24v8.9h11.8a10 10 0 0 1-4.4 6.6v5.5h7.1c4.2-3.8 6.6-9.5 6.6-16.3z" />
-    <path fill="#34A853" d="M24 46c6 0 11-2 14.5-5.2l-7.1-5.5c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.8-12.2-9H4.5v5.7A22 22 0 0 0 24 46z" />
-    <path fill="#FBBC05" d="M11.8 28.4a13 13 0 0 1 0-8.4v-5.7H4.5a22 22 0 0 0 0 19.8l7.3-5.7z" />
-    <path fill="#EA4335" d="M24 9.9c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 3.4 30 1.5 24 1.5A22 22 0 0 0 4.5 14.3l7.3 5.7c1.7-5.2 6.5-9 12.2-9z" />
-  </svg>
-);
-
 /* -- Workspace ------------------------------------------------------------ */
 
 // The picker's lineup (model-marketplace.js): the house models first, then each provider's third-party models under the provider's
 // name. Each row is the maker's mark, the exact name, one line on what it is for, and a lock with "Upgrade" or a check; no badges.
 // Study is a product mode, not a row. The marks are local files (frontend/public/brand), never hotlinked.
-const HOUSE_GROUP = { id: "house", label: "VibhavGPT" };
+const HOUSE_GROUP = { id: "house", label: "VibhavOS" };
 const BRAND_MARKS = { vibhavgpt: BRAND_ICON, ...PROVIDER_MARK_FILES };
 // The makers' official marks are single-colour (black on transparent); data-mono lets the dark sky draw them in white.
 const MONO_MARKS = new Set(Object.keys(PROVIDER_MARK_FILES).filter((logo) => !COLOR_MARKS.includes(logo)));
@@ -1611,7 +1684,7 @@ const intelligenceBadge = (level) => ({ label: INTELLIGENCE_LABELS[level], tone:
 const MODELS = HOUSE_MODELS.map((entry) => ({
   value: entry.id,
   label: entry.name,
-  full: `VibhavGPT ${entry.name}`,
+  full: `VibhavOS ${entry.name}`,
   description: entry.description,
   badges: [intelligenceBadge(HOUSE_INTELLIGENCE[entry.id])],
   house: true,
@@ -1646,12 +1719,12 @@ function withSectionHeaders(entries) {
 // A reply saved under a retired third-party id keeps that model's own name (it is never relabelled as its replacement).
 const RETIRED_REPLY_LABELS = [
   ...Object.entries(RETIRED_THIRD_PARTY_NAMES).map(([value, name]) => ({ value, label: name, full: name })),
-  // Nova and Nebula replies keep "VibhavGPT Nova" / "VibhavGPT Nebula" (never relabelled as another tier).
-  ...Object.entries(RETIRED_HOUSE_NAMES).map(([value, name]) => ({ value, label: name, full: `VibhavGPT ${name}` })),
+  // Nova and Nebula replies keep "VibhavOS Nova" / "VibhavOS Nebula" (never relabelled as another tier).
+  ...Object.entries(RETIRED_HOUSE_NAMES).map(([value, name]) => ({ value, label: name, full: `VibhavOS ${name}` })),
 ];
 // Models that are not picker rows but write replies: Build's VibhavGPT Tecton. A reply is named by the model recorded with it
-// (metadata.model), never by the tab on screen; a reply with no recorded model keeps the plain "VibhavGPT".
-const BUILD_REPLY_LABELS = [{ value: "tecton", label: "Tecton", full: "VibhavGPT Tecton" }];
+// (metadata.model), never by the tab on screen; a reply with no recorded model keeps the plain "VibhavOS".
+const BUILD_REPLY_LABELS = [{ value: "tecton", label: "Tecton", full: "VibhavOS Tecton" }];
 const { modelLabel, modelSwitches } = createReplyLabels([...MODELS, ...THIRD_PARTY_OPTIONS, ...RETIRED_REPLY_LABELS, ...BUILD_REPLY_LABELS]);
 // The least plan each picker model needs: house models by plan (Zenith: Max), third-party models by their own floor (GLM and GPT-6
 // Luna: Plus; GPT-6.1 Terra: Pro; GPT-6.1 Sol and Astra: Max). The server enforces the same floors.
@@ -1680,20 +1753,27 @@ function ModelOrb({ model, size = "md" }) {
 // sheet so both describe a model the same way.
 function ModelRow({ entry, allowed, selected }) {
   const vision = VISION_MODELS.includes(entry.value);
+  const unavailableCopy = entry.unavailableCopy;
+  const unavailable = Boolean(unavailableCopy) || entry.available === false;
+  const locked = !allowed && !unavailable;
   const lockedDesc = entry.lockedCopy ?? HOUSE_PLAN_COPY[entry.value] ?? "Available with Plus, Pro, or Max.";
+  const rowDesc = unavailable
+    ? (unavailableCopy || "Currently unavailable.")
+    : (allowed ? (entry.description || "").replace(READS_IMAGES, "") : lockedDesc);
   return (
-    <span className="model-row" data-locked={!allowed || undefined}>
+    <span className="model-row" data-locked={(!allowed || unavailable) || undefined} data-unavailable={unavailable || undefined}>
       <BrandMark logo={entry.logo} />
       <span className="model-row__text">
         <span className="model-row__head">
           <span className="model-row__name">{entry.label}</span>
         </span>
-        <span className="model-row__desc">{allowed ? (entry.description || "").replace(READS_IMAGES, "") : lockedDesc}</span>
+        <span className="model-row__desc">{rowDesc}</span>
       </span>
       <span className="model-row__meta">
         {vision && <span className="model-row__vision" title="Reads images"><Eye size={14} strokeWidth={1.9} aria-hidden="true" /><span className="sr-only">Reads images</span></span>}
-        {!allowed && <span className="model-row__lock"><Lock size={12} strokeWidth={2.2} aria-hidden="true" />Upgrade</span>}
-        {selected && <Check className="model-row__check" size={16} strokeWidth={2.6} aria-hidden="true" />}
+        {unavailable && <span className="model-row__lock">Unavailable</span>}
+        {locked && <span className="model-row__lock"><Lock size={12} strokeWidth={2.2} aria-hidden="true" />Upgrade</span>}
+        {selected && !unavailable && <Check className="model-row__check" size={16} strokeWidth={2.6} aria-hidden="true" />}
       </span>
     </span>
   );
@@ -1715,19 +1795,68 @@ function writeThinkingLevels(levels) {
 /** The level a marketplace model uses now: the remembered one if it is still supported, otherwise its documented default. */
 const marketplaceLevelFor = (model, levels) => {
   if (!model || !marketplaceThinking(model)) return null;
-  // Nothing remembered for this model yet: the level remembered for the model it replaced, as the maker's migration guide maps it.
+  // Retired IDs are listed oldest first. Prefer the most recent predecessor
+  // with a recognised setting, and always keep a current choice.
   const inherited = levels?.[model] == null
-    ? Object.entries(RETIRED_THIRD_PARTY_IDS).filter(([, to]) => to === model).map(([from]) => inheritedThinkingLevel(from, levels?.[from])).find(Boolean)
+    ? Object.entries(RETIRED_THIRD_PARTY_IDS).reverse().filter(([, to]) => to === model).map(([from]) => inheritedThinkingLevel(from, levels?.[from])).find(Boolean)
     : null;
   return toUnified(levels?.[model] ?? inherited) ?? DEFAULT_UNIFIED_LEVEL;
 };
 
 function ModelPickerModal({ open, onClose, entries, selected, allowedFor, onSelect, onUpgrade, disabled }) {
   const listRef = useRef(null);
+  // "Why are some models not available?": one popup for every model not offered (focus in on open, Tab trapped, Escape closes only this
+  // popup, focus back to its trigger). The list comes from RETIRED_MODEL_ENTRIES (model-marketplace.js) and changes nothing the picker offers.
+  const [retiredOpen, setRetiredOpen] = useState(false);
+  const retiredTriggerRef = useRef(null);
+  const retiredDialogRef = useRef(null);
+  const retiredCloseRef = useRef(null);
+  const wasRetiredOpenRef = useRef(false);
+  const closeRetired = () => setRetiredOpen(false);
+  useBackDismiss(open && retiredOpen, closeRetired);
+  useEffect(() => {
+    if (!open && retiredOpen) setRetiredOpen(false);
+  }, [open, retiredOpen]);
+  useEffect(() => {
+    if (retiredOpen) {
+      wasRetiredOpenRef.current = true;
+      retiredCloseRef.current?.focus();
+      const onKey = (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          closeRetired();
+          return;
+        }
+        if (event.key === "Tab") {
+          const dialog = retiredDialogRef.current;
+          if (!dialog) return;
+          const focusables = [...dialog.querySelectorAll('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')];
+          if (!focusables.length) return;
+          const idx = focusables.indexOf(document.activeElement);
+          const next = event.shiftKey
+            ? (idx <= 0 ? focusables[focusables.length - 1] : focusables[idx - 1])
+            : (idx < 0 || idx >= focusables.length - 1 ? focusables[0] : focusables[idx + 1]);
+          next.focus();
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+      };
+      // Capture phase intercepts Escape and Tab before the outer Modal's bubble-phase listener.
+      document.addEventListener("keydown", onKey, true);
+      return () => document.removeEventListener("keydown", onKey, true);
+    }
+    if (wasRetiredOpenRef.current) {
+      wasRetiredOpenRef.current = false;
+      retiredTriggerRef.current?.focus();
+    }
+  }, [retiredOpen]);
+  const retiredModels = retiredModelsFor(entries.map((entry) => entry.value));
   const sections = PICKER_SECTIONS
     .map((section) => ({ ...section, rows: entries.filter((entry) => (entry.house ? "house" : entry.group?.id) === section.id) }))
     .filter((section) => section.rows.length > 0);
   const onKeyDown = (event) => {
+    if (retiredOpen) return;
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     const items = [...(listRef.current?.querySelectorAll("[data-model-option]") ?? [])];
     if (!items.length) return;
@@ -1736,7 +1865,6 @@ function ModelPickerModal({ open, onClose, entries, selected, allowedFor, onSele
     items[next].focus();
     event.preventDefault();
   };
-  const selectedEntry = entries.find((entry) => entry.value === selected) ?? null;
   return (
     <Modal open={open} onClose={onClose} title="Choose a model" size="lg">
       <div className="model-modal" onKeyDown={onKeyDown}>
@@ -1748,6 +1876,7 @@ function ModelPickerModal({ open, onClose, entries, selected, allowedFor, onSele
             <div role="radiogroup" aria-labelledby={`model-section-${section.id}`} className="model-modal__rows">
               {section.rows.map((entry) => {
                 const allowed = allowedFor(entry.value);
+                const unavailable = entry.available === false || Boolean(entry.unavailableCopy);
                 const isSelected = entry.value === selected;
                 return (
                   <button
@@ -1757,14 +1886,16 @@ function ModelPickerModal({ open, onClose, entries, selected, allowedFor, onSele
                     aria-checked={isSelected}
                     data-model-option={entry.value}
                     className="model-modal__option"
-                    aria-disabled={!allowed || disabled || undefined}
+                    aria-disabled={!allowed || unavailable || disabled || undefined}
                     tabIndex={isSelected || (!selected && entry === entries[0]) ? 0 : -1}
                     autoFocus={isSelected}
                     onClick={() => {
-                      if (disabled) return;
+                      if (disabled || unavailable) return;
                       if (!allowed) { onUpgrade(); return; }
+                      // A choice applies at once and closes the picker, for every model. A model the plan doesn't include opens the plans
+                      // instead (above); the thinking level is chosen in the composer.
                       onSelect(entry.value);
-                      if (entry.house) onClose();
+                      onClose();
                     }}
                   >
                     <ModelRow entry={entry} allowed={allowed} selected={isSelected} />
@@ -1774,12 +1905,51 @@ function ModelPickerModal({ open, onClose, entries, selected, allowedFor, onSele
             </div>
           </section>
         ))}
+        {retiredModels.length > 0 && (
+          <div className="model-modal__why-wrap model-modal__retired-wrap">
+            <button
+              ref={retiredTriggerRef}
+              type="button"
+              className="model-modal__why-trigger model-modal__retired-trigger"
+              data-retired-why-trigger="true"
+              aria-haspopup="dialog"
+              aria-expanded={retiredOpen}
+              onClick={() => setRetiredOpen(true)}
+            >
+              Why are some models not available?
+            </button>
+          </div>
+        )}
         </div>
-        {/* A thinking level is chosen in the composer, next to the model, for every model that has one (owner request, 2026-11-14). The
-            Done bar is the dialog's footer, outside the list: it stays put while the list scrolls. */}
-        {selectedEntry && !selectedEntry.house && (
-          <div className="model-modal__thinking" data-model={selectedEntry.value}>
-            <button type="button" className="btn btn--primary model-modal__done" onClick={onClose}>Done</button>
+        {retiredOpen && (
+          <div className="model-modal__why-backdrop" data-retired-backdrop="true" onClick={closeRetired}>
+            <div
+              ref={retiredDialogRef}
+              className="model-modal__why-popup model-modal__retired-popup"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="retired-info-title"
+              data-retired-dialog="true"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <h4 id="retired-info-title" className="model-modal__why-title">Why are some models not available?</h4>
+              <ul className="model-modal__retired-list">
+                {retiredModels.map((model) => (
+                  <li key={model.id} className="model-modal__retired-item" data-retired-model={model.id}>
+                    <BrandMark logo={model.logo} />
+                    <span className="model-modal__retired-text">
+                      <span className="model-modal__retired-name">{model.name}</span>
+                      <span className="model-modal__retired-reason">{model.reason}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="model-modal__why-actions">
+                <button ref={retiredCloseRef} type="button" className="model-modal__why-close" data-retired-close="true" onClick={closeRetired}>
+                  Close
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -1807,9 +1977,10 @@ const STUDY_STARTER_ICON = { "Explain a topic": BookOpen, Flashcards: Layers, "Q
 const GREETINGS = ["Good to see you", "Where should we start", "What's on your mind", "Ready when you are"];
 
 const RESPONSE_MODES = [
-  { value: "concise", label: "Concise", icon: <AlignLeft size={19} strokeWidth={1.9} /> },
-  { value: "detailed", label: "Detailed", icon: <FileText size={19} strokeWidth={1.9} /> },
-  { value: "friendly", label: "Learning", icon: <GraduationCap size={19} strokeWidth={1.9} /> },
+  { value: "balanced", label: "Balanced", description: "The usual mix of short and thorough", icon: <AlignCenter size={19} strokeWidth={1.9} /> },
+  { value: "concise", label: "Concise", description: "Short, direct answers", icon: <AlignLeft size={19} strokeWidth={1.9} /> },
+  { value: "detailed", label: "Detailed", description: "Thorough context and examples", icon: <AlignJustify size={19} strokeWidth={1.9} /> },
+  { value: "friendly", label: "Learning", description: "Step by step, beginner-friendly", icon: <GraduationCap size={19} strokeWidth={1.9} /> },
 ];
 
 const PRODUCT_TABS = [
@@ -1900,6 +2071,7 @@ async function persistOnboardingProfile(record) {
 }
 
 function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChange = async () => {} }) {
+  const { buddy, status: buddyStatus, saveBuddy, reload: reloadBuddy } = useBuddy();
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [productMode, setProductMode] = useState(() => productModeFromPath(window.location.pathname));
@@ -1931,11 +2103,17 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
   const [chatKey, setChatKey] = useState(0);
   // Study shows either its conversation ("chat") or VibhavGPT Writing Tools
   // ("writing"). The tools need no session, so they open straight away.
-  const [studyView, setStudyView] = useState("chat");
+  const readStudyView = () => productModeFromPath(window.location.pathname) === "study" && new URLSearchParams(window.location.search).has("library") ? window.location.search : "chat";
+  const [studyView, setStudyView] = useState(readStudyView);
+  const openStudyLibrary = (query = "") => {
+    const search = query ? `?library&${query}` : "?library";
+    if (window.location.search !== search) window.history.pushState(null, "", productPath("study") + search);
+    setStudyView(search);
+    setSidebarOpen(false);
+  };
   const studyViewRef = useRef("chat");
   studyViewRef.current = studyView;
   // Which tool the Writing Tools screen opens on.
-  const [writingToolsTab, setWritingToolsTab] = useState("detector");
   useEffect(() => { if (productMode !== "study") setStudyView("chat"); }, [productMode]);
   const [lastSelectedModel, setLastSelectedModel] = useState(null);
   // A saved model that has been replaced (thirdPartyReplacement): said in the chat, never moved silently.
@@ -1971,21 +2149,62 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
     api("/api/me/preferences", { method: "PATCH", body: JSON.stringify({ sidebarHidden: next }) }).catch(() => {});
   }, []);
   // Replies still running anywhere in the app (live-replies.js), for the "reply in progress" indicator.
+  const [replyStore] = useState(createLiveReplies);
+  const { subscribeLiveReplies, liveRepliesSnapshot, settledRepliesSnapshot, dismissSettledConversation, dismissSettledReply, trackLiveReply } = replyStore;
   const liveReplies = useSyncExternalStore(subscribeLiveReplies, liveRepliesSnapshot);
-  useEffect(() => {
-    let stopped = false;
-    const refresh = () => api("/api/chat/replies").then((result) => { if (!stopped) seedLiveReplies(result?.replies); }).catch(() => {});
-    refresh();
-    window.addEventListener("focus", refresh);
-    return () => { stopped = true; window.removeEventListener("focus", refresh); };
+  const settledReplies = useSyncExternalStore(subscribeLiveReplies, settledRepliesSnapshot);
+  // Replies a restart cut off in the last hour (src/chat/run-store.js), said once per reply on this device.
+  const [interruptedNotice, setInterruptedNotice] = useState(null);
+  const noteInterruptedReplies = useCallback((list) => {
+    if (!Array.isArray(list) || !list.length) return;
+    const seen = readInterruptedSeen();
+    const fresh = list.find((entry) => entry?.replyId && entry.conversationId && !seen.includes(entry.replyId));
+    if (fresh) setInterruptedNotice((current) => current ?? fresh);
   }, []);
-  // A reply this page is not reading (one started before a reload) finishes on the server; check now and then so the indicator goes.
+  const settleInterruptedNotice = (open) => {
+    const notice = interruptedNotice;
+    if (!notice) return;
+    writeInterruptedSeen([...readInterruptedSeen(), notice.replyId]);
+    setInterruptedNotice(null);
+    if (open) openConversation(notice.conversationId, notice.mode === "study" ? "study" : notice.mode === "build" ? "build" : "chat");
+  };
+  // The server's list, and how the replies this page was following ended.
+  const refreshReplies = useCallback(() => {
+    return replyStore.refresh(known => api(`/api/chat/replies${known.length ? `?known=${known.map(encodeURIComponent).join(",")}` : ""}`))
+      .then(noteInterruptedReplies).catch(() => {});
+  }, [replyStore, noteInterruptedReplies]);
+  useEffect(() => {
+    void refreshReplies();
+    window.addEventListener("focus", refreshReplies);
+    return () => window.removeEventListener("focus", refreshReplies);
+  }, [refreshReplies]);
+  // A reply this page is not reading (one started before a reload) finishes on the server; check now and then so the indicator says so.
+  // One it left behind is asked about once, for its chat's name.
   const hasUnreadReply = liveReplies.some((entry) => !entry.local);
+  const awayFromReply = liveReplies.some((entry) => entry.local && !entry.viewing && !entry.title);
+  useEffect(() => { if (awayFromReply) void refreshReplies(); }, [awayFromReply, refreshReplies]);
   useEffect(() => {
     if (!hasUnreadReply) return undefined;
-    const timer = setInterval(() => { api("/api/chat/replies").then((result) => seedLiveReplies(result?.replies)).catch(() => {}); }, 8000);
+    const timer = setInterval(refreshReplies, 8000);
     return () => clearInterval(timer);
-  }, [hasUnreadReply]);
+  }, [hasUnreadReply, refreshReplies]);
+  // The chat on screen shows its own reply: nothing more to say about it.
+  useEffect(() => { if (page === "chat") dismissSettledConversation(activeConversationId); }, [page, activeConversationId, settledReplies]);
+  const openReply = (entry) => {
+    dismissSettledReply(entry.replyId);
+    openConversation(entry.conversationId, ["study", "build"].includes(entry.mode) ? entry.mode : "chat");
+  };
+  // Stop from the indicator: the same explicit stop as the chat's own button. 404 means it had already ended.
+  const stopBackgroundReply = async (entry) => {
+    trackLiveReply(entry.replyId, { stopping: true });
+    try {
+      await api(`/api/chat/replies/${encodeURIComponent(entry.replyId)}/stop`, { method: "POST" });
+    } catch (error) {
+      if (error?.status !== 404) { if (liveRepliesSnapshot().some((item) => item.replyId === entry.replyId)) trackLiveReply(entry.replyId, { stopping: false }); return false; }
+    }
+    await refreshReplies();
+    return true;
+  };
   // An image being made (or finished) while another tab is open.
   const { job: imageJob } = useSyncExternalStore(imageJobs.subscribe, imageJobs.get);
   // Signing out ends this workspace; its image job must not carry over.
@@ -2003,6 +2222,7 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
   const [surveyToast, setSurveyToast] = useState("");
   const [memoryToast, setMemoryToast] = useState(null);
   const [pendingRecap, setPendingRecap] = useState(null);
+  const [extensionSection, setExtensionSection] = useState("connectors");
   const [pendingSkillAttach, setPendingSkillAttach] = useState(null);
   // The background follows the screen on show: Study's own on the Study chat, Chat's everywhere else.
   const themeSurface = surfaceForView({ page, productMode });
@@ -2120,13 +2340,20 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
     let cancelled = false;
     let timer;
     let attempts = 0;
+    // Back from PayPal's approval page (PayPal adds subscription_id): ask the server to read the subscription from PayPal now rather than
+    // wait for its webhook. Stripe returns carry no subscription_id and rely on the webhook as before.
+    const paypalSubscription = new URLSearchParams(window.location.search).get("subscription_id");
+    const confirmed = /^I-[A-Z0-9]{3,40}$/.test(paypalSubscription ?? "")
+      ? api("/api/billing/paypal/subscription/confirm", { method: "POST", body: JSON.stringify({ subscriptionId: paypalSubscription }) }).catch(() => null)
+      : Promise.resolve();
     const confirmUpgrade = async () => {
+      if (attempts === 0) await confirmed;
       const usage = await refreshUsageAccess();
       if (cancelled) return;
       if (usage && usage.tier !== "free") {
         setUpgradeConfirmation("confirmed");
         const query = new URLSearchParams(window.location.search);
-        query.delete("upgraded");
+        for (const key of ["upgraded", "subscription_id", "ba_token", "token"]) query.delete(key);
         window.history.replaceState(null, "", `${window.location.pathname}${query.size ? `?${query}` : ""}`);
         return;
       }
@@ -2187,6 +2414,7 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
     const workspacePath = /^\/app(?:\/(?:chat|study|image|build))?\/?$/.test(window.location.pathname);
     if ((next !== "chat" || !workspacePath) && window.location.pathname + window.location.search !== path) window.history.pushState(null, "", path);
     if (next === "settings") setSettingsSection(section);
+    if (next === "extensions") setExtensionSection(section === "skills" ? "skills" : "connectors");
     setPage(next);
     setSidebarOpen(false);
   };
@@ -2231,11 +2459,10 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
   const writingToolsOpen = page === "chat" && productMode === "study" && studyView === "writing";
   // The composer's + menu asks for a tool by name; the chip and the sidebar
   // pass a click event, which opens the Detector.
-  const openWritingTools = (tab) => {
+  const openWritingTools = () => {
     const first = studyViewRef.current !== "writing";
     // The tools live on the Study home, under the chips: from a conversation, start a fresh Study home first.
     if (activeConversationId) newChat();
-    setWritingToolsTab(tab === "humanizer" ? "humanizer" : "detector");
     setStudyView("writing");
     setSidebarOpen(false);
     go("chat");
@@ -2326,6 +2553,7 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
     const restoreRoute = () => {
       // Back from the Writing tools entry only closes the panel: nothing else is rebuilt, so a half-typed message stays.
       if (studyViewRef.current === "writing" && !window.history.state?.writingTools) { setStudyView("chat"); return; }
+      setStudyView(readStudyView());
       if (window.location.pathname === ONBOARDING_PATH) { setSurveyOpen(true); return; }
       setSurveyOpen(false);
       const route = settingsRoute(window.location.pathname, window.location.search);
@@ -2390,7 +2618,7 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
   // Finishing and skipping save to the account before the survey closes. A
   // failed save still lets the user in: this browser's copy remembers, and the
   // effect above retries on the next load.
-  const finishSurvey = useCallback(async (record) => {
+  const finishSurvey = useCallback(async (record, chosenBuddy) => {
     if (surveySaving.current) return;
     surveySaving.current = true;
     try {
@@ -2411,7 +2639,21 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
       setOnboarding(writeOnboarding(user.id, { ...saved, preferred_name: "" }));
       setSurveyToast(error.message);
     });
-  }, [appearance, leaveSurvey, user.id]);
+    // What the buddy step changed (only the fields the person touched), saved to the account the same best-effort way: it already shows
+    // here. Nothing changed means nothing is sent, so an account's existing buddy is never overwritten by the step's starting values.
+    if (chosenBuddy && Object.keys(chosenBuddy).length) {
+      void saveBuddy(chosenBuddy).catch((error) => {
+        // A refused name (Batch 4, #21): keep the rest of what was chosen, under the default name, and say why.
+        const { name: _name, ...rest } = chosenBuddy;
+        if (error?.code === "buddy_name_not_allowed") {
+          setSurveyToast(`${error.message} You can rename it in Settings › Appearance.`);
+          if (Object.keys(rest).length) void saveBuddy(rest).catch(() => null);
+          return;
+        }
+        setSurveyToast("Your buddy couldn't be saved. You can set it up in Settings › Appearance.");
+      });
+    }
+  }, [appearance, leaveSurvey, saveBuddy, user.id]);
 
   // Skipping records on the account that the survey has been seen, so no
   // device shows it again, but saves no answers or settings: a skip is not an answer.
@@ -2545,6 +2787,9 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
         // Settings never flips Daybreak back to night by default.
         initial={{ ...onboarding, sky: appearance.resolved, preferred_name: names.surveyName }}
         tier={tierKey}
+        initialBuddy={buddy}
+        buddyStatus={buddyStatus}
+        onRetryBuddy={reloadBuddy}
         onFinish={finishSurvey}
         onSkip={skipSurvey}
         onPreviewTheme={(theme) => appearance.setAccentId(accentForTheme(theme))}
@@ -2553,7 +2798,7 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
     );
   }
 
-  const renderChat = (studyProps = {}) => <Chat key={chatKey} user={user} userName={firstName} tier={tier} creditBalance={creditBalance} initialConversationId={activeConversationId} initialModel={lastSelectedModel} modelReplacement={modelReplacement} onDismissModelReplacement={() => setModelReplacement(null)} onModelChange={setLastSelectedModel} onUsageChanged={refreshUsageAccess} onOpenSettings={() => go("settings")} onOpenExtensions={() => go("extensions")} onOpenBilling={() => go("billing")} go={go} onConversationSaved={saveSession} onBackgroundTask={setBackgroundTask} autoPrompt={pendingRecap} onAutoPromptSent={() => setPendingRecap(null)} pendingSkillAttach={pendingSkillAttach} onPendingSkillAttachConsumed={() => setPendingSkillAttach(null)} group={pendingGroup} onCloseWritingTools={closeWritingTools} toolsPanel={writingToolsOpen ? <div className="writing-tools-inline"><StudyWritingTools key={writingToolsTab} api={api} initialTab={writingToolsTab} onBack={closeWritingTools} /></div> : null} {...studyProps} tabsBelow={pendingGroup?.mode === "study" || productMode === "build" ? null : studyTabs} initialDraft={draftRef.current} onDraftChange={(text) => { draftRef.current = text; }} initialTemporary={startTemporary} onStartTemporaryChat={startTemporaryChat} onExitTemporaryChat={newChat} onOpenInMode={(id, mode) => openConversation(id, mode)} />;
+  const renderChat = (studyProps = {}) => <Chat key={chatKey} replyStore={replyStore} refreshReplies={refreshReplies} user={user} userName={firstName} tier={tier} creditBalance={creditBalance} initialConversationId={activeConversationId} initialModel={lastSelectedModel} modelReplacement={modelReplacement} onDismissModelReplacement={() => setModelReplacement(null)} onModelChange={setLastSelectedModel} onUsageChanged={refreshUsageAccess} onOpenSettings={() => go("settings")} onOpenExtensions={section => go("extensions", section)} onOpenBilling={() => go("billing")} go={go} onConversationSaved={saveSession} onBackgroundTask={setBackgroundTask} autoPrompt={pendingRecap} onAutoPromptSent={() => setPendingRecap(null)} pendingSkillAttach={pendingSkillAttach} onPendingSkillAttachConsumed={() => setPendingSkillAttach(null)} group={pendingGroup} onOpenLibrary={openStudyLibrary} onCloseWritingTools={closeWritingTools} toolsPanel={writingToolsOpen ? <div className="writing-tools-inline"><StudyWritingTools onBack={closeWritingTools} /></div> : null} {...studyProps} tabsBelow={pendingGroup?.mode === "study" || productMode === "build" ? null : studyTabs} initialDraft={draftRef.current} onDraftChange={(text) => { draftRef.current = text; }} initialTemporary={startTemporary} onStartTemporaryChat={startTemporaryChat} onExitTemporaryChat={newChat} onNewChat={newChat} onOpenInMode={(id, mode) => openConversation(id, mode)} />;
 
   return (
     <div className="workspace" ref={workspaceRef} data-collapsed={rail} data-page={page} data-topography={chatTopographyOn ? "on" : undefined} data-build-threads={page === "chat" && productMode === "build" ? "on" : undefined}>
@@ -2569,7 +2814,7 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
         setSidebarOpen={setSidebarOpen}
         setCollapsed={setCollapsed}
         // The wordmark goes home: a bare / is the public homepage.
-        brand={<a className="brand sidebar__brand" href="/" aria-label="VibhavGPT home"><img src={BRAND_ICON} alt="" /><span>VibhavGPT</span></a>}
+        brand={<a className="brand sidebar__brand" href="/" aria-label="VibhavOS home"><img src={BRAND_ICON} alt="" /><span>VibhavOS</span></a>}
         tierKey={tier === null ? "checking" : tierKey}
         tierLabel={tier === null ? "Checking" : TIER_LABEL[tierKey]}
         page={page}
@@ -2583,6 +2828,7 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
         historyRevision={historyRevision}
         onSignOut={onSignOut}
         hiddenItems={sidebarHidden}
+        imageJob={imageJob}
       />
 
       {/* Always mounted so it can fade out as well as in, and so a swipe can
@@ -2616,38 +2862,29 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
         {modeError && <Banner tone="error">{modeError}</Banner>}
         {upgradeConfirmation === "confirming" && <Banner tone="info" title="Confirming your plan…" help="Your payment went through checkout. We're waiting for the payment provider to confirm the new plan; this page checks every few seconds and updates by itself. If it isn't confirmed within about 20 seconds, you'll see what to do next." />}
         {upgradeConfirmation === "confirmed" && <Banner tone="success" title="Your new plan is ready to use." />}
-        {upgradeConfirmation === "delayed" && <Banner tone="warning" title="Payment still confirming" live="status">Your payment is still being confirmed. Refresh this page in a minute. If your plan has not changed, email support@vibhavgpt.com.</Banner>}
+        {upgradeConfirmation === "delayed" && <Banner tone="warning" title="Payment still confirming" live="status">Your payment is still being confirmed. Refresh this page in a minute. If your plan has not changed, contact <a href="mailto:support@vibhavgpt.com">VibhavOS Support</a>.</Banner>}
         {directUpdate && (
           <Banner
             tone="info"
-            title={`VibhavGPT ${directUpdate.versionName} is available.`}
+            title={`VibhavOS ${directUpdate.versionName} is available.`}
             className="direct-update"
             onDismiss={() => setDirectUpdate(null)}
             dismissLabel="Dismiss update notice"
-            help="A newer version of the VibhavGPT Android app is available to download. Your chats, projects and memory are saved to your account, so updating doesn't lose them."
+            help="A newer version of the VibhavOS Android app is available to download. Your chats, projects and memory are saved to your account, so updating doesn't lose them."
             action={<a className="btn btn--secondary" href={directUpdate.downloadPage || "/android"} target="_blank" rel="noreferrer">View update</a>}
           >
             {directUpdate.releaseNotes || null}
           </Banner>
         )}
         <DesktopUpdateBanner />
-        {(() => {
-          // A reply in progress somewhere other than the chat on screen: say so, and open the chat it belongs to.
-          const live = backgroundReply(liveReplies, { page, activeConversationId });
-          const task = live ?? (backgroundTask && page !== "chat" ? backgroundTask : null);
-          if (!task) return null;
-          return (
-            <div className="background-task" role="status" data-reply={live?.replyId || undefined}>
-              <strong>{live ? (live.label || "Writing a reply") : task.label}</strong>
-              <span>{live ? (live.detail || "A reply is in progress in another chat.") : task.detail}</span>
-              {live?.conversationId && (
-                <button type="button" className="background-task__open" onClick={() => openConversation(live.conversationId, ["study", "build"].includes(live.mode) ? live.mode : "chat")}>
-                  Open chat
-                </button>
-              )}
-            </div>
-          );
-        })()}
+        <BackgroundReplies
+          running={backgroundReplies(liveReplies, { page, activeConversationId })}
+          settled={settledReplies}
+          starting={backgroundTask && page !== "chat" ? backgroundTask : null}
+          onOpen={openReply}
+          onStop={stopBackgroundReply}
+          onDismiss={(entry) => dismissSettledReply(entry.replyId)}
+        />
         <header className="topbar-mobile">
           <IconButton label="Open navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><MenuIcon size={21} strokeWidth={1.9} /></IconButton>
           {page === "chat" ? modeTabs : <h1 className="topbar-mobile__title">{mobileTitle}</h1>}
@@ -2659,10 +2896,13 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
 
         <div className="screen" key={screenKey} data-direction={lastScreen.current.direction}>
         {page === "chat" && !profileModelReady ? (
-          <main className="page page--centered"><TypingDots label="Opening your workspace" /></main>
+          <main className="page page--centered"><WorkspaceLoading /></main>
         ) : page === "chat" ? (
           productMode === "image" ? <ImageWorkspace api={api} />
-          : renderChat({ mode: productMode, onOpenWritingTools: productMode === "study" ? openWritingTools : undefined })
+          : productMode === "study" && studyView.startsWith("?") ? (
+            <StudyLibrary view={studyView} onNavigate={openStudyLibrary} onOpenConversation={openConversation}
+              onStartSession={(prompt) => { newChat(); draftRef.current = prompt; }} />
+          ) : renderChat({ mode: productMode, onOpenWritingTools: productMode === "study" ? openWritingTools : undefined })
         ) : page === "library" ? (
           <Library api={api} onOpenConversation={openConversation} />
         ) : page === "memory" ? (
@@ -2673,6 +2913,7 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
           <UsageDashboard userId={user?.id} onOpenSettings={() => go("settings")} onOpenPlans={() => go("billing")} onLegal={onLegal} />
         ) : page === "extensions" ? (
           <Extensions
+            initialTab={extensionSection}
             api={api}
             user={user}
             tier={tier}
@@ -2701,15 +2942,35 @@ function Workspace({ user, appearance, onSignOut, onDeleted, onLegal, onUserChan
             onRerunOnboarding={rerunSurvey}
             onUserChange={onUserChange}
             sidebarHidden={sidebarHidden}
+            onOpenPage={(page) => go(page)}
             onSidebarHiddenChange={setSidebarHidden}
           />
         )}
         </div>
       </div>
 
+      {/* Buddy Phase 2: the buddy in the corner of every workspace page and its companion chat, a temporary chat on the same
+          authenticated stream as every chat (buddy/BuddyCompanion.jsx, src/chat/companion.js). */}
+      <BuddyCompanion
+        stream={streamChat}
+        page={page}
+        onUsageChanged={refreshUsageAccess}
+        onOpenConversation={(id) => openConversation(id, "chat")}
+        onOpenSettings={() => go("settings", "appearance")}
+      />
       <KeyboardShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <ChatSearch open={searchOpen} api={api} scope={productMode === "build" ? "build" : "chat"} onClose={() => setSearchOpen(false)} onOpenResult={(id, mode) => { setSearchOpen(false); openConversation(id, mode); }} />
 
+      {interruptedNotice && (
+        <div className="memory-toast interrupted-toast" role="status" aria-live="polite">
+          <button type="button" className="memory-toast__body" onClick={() => settleInterruptedNotice(true)}>
+            <span className="memory-toast__head"><RotateCw size={16} strokeWidth={2} aria-hidden="true" /> A reply was interrupted</span>
+            <span className="interrupted-toast__text">VibhavOS restarted while writing it. What it had written is saved, and you can retry it from the conversation.</span>
+            <span className="memory-toast__cta">Open the conversation <ChevronRight size={15} strokeWidth={2.2} aria-hidden="true" /></span>
+          </button>
+          <IconButton className="memory-toast__close" label="Dismiss" onClick={() => settleInterruptedNotice(false)}><X size={16} strokeWidth={2} /></IconButton>
+        </div>
+      )}
       {memoryToast?.length > 0 && (
         <MemoryUpdatedToast facts={memoryToast} onOpen={() => openMemoryRecap(memoryToast)} onDismiss={() => setMemoryToast(null)} />
       )}
@@ -2834,7 +3095,7 @@ function AssistantBody({ text, animate, onTick, streaming = false, onAsk = null,
             return <ResourceLink href={href}>{children}</ResourceLink>;
           },
           code: CodeBlock,
-          img: ({ src, alt }) => <PrivateImage src={src} alt={alt} />,
+          img: ({ src, alt }) => <ReplyImage src={src} alt={alt} />,
           pre: CodeBlock,
           // Wide tables scroll inside the column instead of widening the page.
           table: ({ children }) => <div className="table-scroll"><table>{children}</table></div>,
@@ -2875,18 +3136,41 @@ function CopyButton({ text }) {
   );
 }
 
+// "Version 2 · Edited": a picture made from an earlier one in this chat (src/chat/router.js generateImageFollowUp). The first picture of a
+// line has no label.
+const IMAGE_OPERATION_LABEL = { edit: "Edited", variation: "Variation", combine: "Combined", restore: "Earlier version restored" };
+function imageVersionLabel(attachment) {
+  if (attachment?.kind !== "generated-image" || !attachment.parentAttachmentId) return null;
+  const version = attachment.generationMeta?.version;
+  const operation = IMAGE_OPERATION_LABEL[attachment.generationMeta?.operation];
+  if (!Number.isInteger(version) || !operation) return null;
+  return attachment.generationMeta.operation === "restore" ? operation : `Version ${version} · ${operation}`;
+}
+
 // A saved message as the chat shows it, from any page of history.
-function historyMessage(message) {
+function historyMessage(message, conversationId) {
   return {
     id: message.id ?? null,
     role: message.role,
     content: message.content,
     attachment: message.attachment ?? null,
+    files: message.files ?? null,
     imagePrompt: message.imagePrompt ?? null,
     sources: message.sources ?? [],
     activitySummary: message.activitySummary ?? [],
+    pendingAction: message.pendingAction ?? null,
     thoughtSeconds: message.thoughtSeconds ?? null,
     model: message.model ?? null,
+    // Set by the server only for a turn sent with Ask VibhavGPT's quote; a blockquote the person typed has no mark.
+    ...(message.role === "user" && message.quoted === true ? { quoted: true } : {}),
+    // Saved after a restart cut the reply off (src/chat/run-store.js): shown with what was written, and Retry.
+    ...(message.role === "assistant" && message.interrupted === true ? { interrupted: true } : {}),
+    // An unstored web-searched answer: this tab's copy for this conversation if it has one; otherwise the reply shows a quiet note instead.
+    ...(message.role === "assistant" && message.transientSearch === true ? {
+      transientSearch: true,
+      content: message.content || searchAnswer(message.id, conversationId) || "",
+      sources: message.sources?.length ? message.sources : searchSources(message.id, conversationId),
+    } : {}),
     createdAt: message.createdAt,
     fresh: false,
   };
@@ -2896,7 +3180,7 @@ function historyMessage(message) {
 // a server that sends neither field has no earlier pages to offer.
 const olderCursorFrom = (result) => (result?.hasMore === true && typeof result.nextCursor === "string" ? result.nextCursor : null);
 
-function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free", creditBalance = 0, initialConversationId = null, initialModel = null, modelReplacement = null, onDismissModelReplacement, onModelChange, onUsageChanged, onOpenSettings, onOpenExtensions, onOpenBilling, go: goProp, onConversationSaved, onBackgroundTask, mode = "chat", autoPrompt = null, onAutoPromptSent, pendingSkillAttach = null, onPendingSkillAttachConsumed = null, group = null, onOpenWritingTools, onCloseWritingTools, toolsPanel = null, tabsBelow = null, initialTemporary = false, onStartTemporaryChat, onExitTemporaryChat, onOpenInMode }) {
+function Chat({ replyStore, refreshReplies, initialDraft = "", onDraftChange, user, userName, tier = "free", creditBalance = 0, initialConversationId = null, initialModel = null, modelReplacement = null, onDismissModelReplacement, onModelChange, onUsageChanged, onOpenSettings, onOpenExtensions, onOpenBilling, go: goProp, onConversationSaved, onBackgroundTask, mode = "chat", autoPrompt = null, onAutoPromptSent, pendingSkillAttach = null, onPendingSkillAttachConsumed = null, group = null, onOpenLibrary, onOpenWritingTools, onCloseWritingTools, toolsPanel = null, tabsBelow = null, initialTemporary = false, onStartTemporaryChat, onExitTemporaryChat, onNewChat, onOpenInMode }) {
   const go = goProp || onOpenBilling || (() => {});
   // null: no model chosen yet (a retired tier was selected before); the person is asked to choose one, and nothing is sent until they do.
   const [model, setModel] = useState(retiredFrom(initialModel) ? null : initialModel || "lumen");
@@ -2912,6 +3196,8 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
   const userPickedModelRef = useRef(false);
   // The third-party models the server lists now (GET /api/models/catalog, Slice 7). Until it answers, the picker shows the house models.
   const [listedThirdParty, setListedThirdParty] = useState([]);
+  // House models whose backend strict-ZDR route is unconfigured/unverified (server reports `available: false` + safe copy).
+  const [unavailableHouseModels, setUnavailableHouseModels] = useState({});
   const studyMode = mode === "study";
   // Build: VibhavGPT Tecton, always, and only on Pro and up (the server refuses it below Pro before any inference or charge).
   const buildMode = mode === "build";
@@ -2932,7 +3218,10 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
   // "Use memory" switch, so this component neither sends nor reads a per-conversation memory choice. The server still accepts and
   // applies one (the stored per-conversation value is kept), so a chat where someone once chose Off stays Off.
   // The draft and the mentions inside it, together: every change to the text moves, keeps or drops the mentions with it.
-  const { draft, mentions, setDraft, insertMention, deleteMention, read: readDraft } = useMentionedDraft(initialDraft);
+  const { draft, mentions, setDraft, insertMention, deleteMention, read: readDraft, restore: restoreDraft } = useMentionedDraft(initialDraft);
+  // A passage picked from this conversation with "Ask VibhavGPT" (components/AskFromSelection.jsx), waiting above the message box. It goes
+  // with the next message as its own field; the server writes it as a quote and treats it as data.
+  const [quote, setQuote] = useState("");
   useEffect(() => { onDraftChange?.(draft); }, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
   // Counts sends; the composer's data-send-pulse flips with it so its pop
   // (desktop.css, Windows app only) restarts on every send.
@@ -2949,14 +3238,21 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
   const olderInFlightRef = useRef(false);
   const prependAnchorRef = useRef(null);
   const skipBottomScrollRef = useRef(false);
+  // Whether the reader is following the conversation (chat-follow.js), and where the last scroll event left them.
+  const followingRef = useRef(true);
+  const lastScrollTopRef = useRef(0);
   // Messages added on this screen get a stable key until they have an id.
   const clientKeyRef = useRef(0);
   const nextClientKey = () => `local-${(clientKeyRef.current += 1)}`;
   const activeRequestRef = useRef(null);
   // Set when the person cancels a reply that is still waiting for a free slot (nothing of it was saved, reserved or sent yet).
   const cancelledWaitRef = useRef(false);
+  const { liveReplyForConversation, trackLiveReply, untrackLiveReply, beginLocalSend, endLocalSend } = replyStore;
+  const pendingSendRef = useRef(null);
   // The running reply on screen (live-replies.js): its id once the server names it, whether Stop was pressed, and an attached view's reader.
   const replyIdRef = useRef(null);
+  // Leaving this chat (for another chat or page) hands its running reply to the "reply in progress" indicator, which can open it again.
+  useEffect(() => () => { if (replyIdRef.current) trackLiveReply(replyIdRef.current, { viewing: false }); endLocalSend(pendingSendRef.current); }, [trackLiveReply, endLocalSend]);
   const stopRequestedRef = useRef(false);
   // The Stop response button's state: "stopping" while the server is asked, "failed" if it refused (the reply is still running).
   const [stopState, setStopState] = useState("idle");
@@ -2967,6 +3263,8 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
   const [error, setError] = useState("");
   // Warning for a busy or rate-limited moment (nothing went wrong with the message); error for everything else.
   const [errorTone, setErrorTone] = useState("error");
+  // Set when the server keeps this conversation on Vulcan (vesper_history_locked): shown as its own notice, not as a failed reply.
+  const [vulcanLocked, setVulcanLocked] = useState(false);
   const [attachments, setAttachments] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [uploadLimits, setUploadLimits] = useState(null);
@@ -2974,6 +3272,19 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
   // The reply as it streams in, shown until the saved reply replaces it.
   const [streamText, setStreamText] = useState("");
   const [livePhase, setLivePhase] = useState({ phase: "thinking", startedAt: 0 });
+  // A reply's activity once some of its text is on screen (2026-11-21). A model often writes a sentence ("I'll check your Drive first")
+  // and then calls a tool; until the next pass starts, the page used to show only that sentence, with nothing moving. These say whether
+  // the turn has moved on since its last text (a tool, a search, the next pass), which steps it has finished, and when it began, so the
+  // live pill can show under the text. lastTextAtRef is when text last arrived: a stream quiet for 1.5 s shows the pill too.
+  const [turnActivity, setTurnActivity] = useState({ afterText: false, steps: [], startedAt: 0 });
+  const lastTextAtRef = useRef(0);
+  const [quietAfterText, setQuietAfterText] = useState(false);
+  const hasStreamText = Boolean(streamText);
+  useEffect(() => {
+    if (!busy || !hasStreamText) { setQuietAfterText(false); return undefined; }
+    const timer = setInterval(() => setQuietAfterText(Date.now() - lastTextAtRef.current > 1_500), 500);
+    return () => clearInterval(timer);
+  }, [busy, hasStreamText]);
   // The model's thinking for the reply in progress: shown live, never saved.
   const [liveReasoning, setLiveReasoning] = useState("");
   const [liveThought, setLiveThought] = useState(null);
@@ -2983,6 +3294,26 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
   // opened from it. Only one is open at a time.
   const [sheet, setSheet] = useState(null);
   const closeSheet = useCallback(() => setSheet(null), []);
+  // Back from a step of the phone add sheet (Skills, Connectors, Response
+  // style, Thinking level): reopen the add sheet with focus on the row the
+  // step came from.
+  const sheetBackFromRef = useRef(null);
+  const backToAddSheet = useCallback(() => setSheet((current) => {
+    sheetBackFromRef.current = current;
+    return "add";
+  }), []);
+  useEffect(() => {
+    if (sheet !== "add" || !sheetBackFromRef.current) return undefined;
+    const step = sheetBackFromRef.current;
+    sheetBackFromRef.current = null;
+    let second;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        document.querySelector(`.ui-sheet__panel [data-sheet-step="${step}"]`)?.focus({ preventScroll: true });
+      });
+    });
+    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
+  }, [sheet]);
   const [scrolled, setScrolled] = useState(false);
   const [failed, setFailed] = useState(null);
   // The chat's refusal when the paid allowance cannot fund a request. It only offers
@@ -3031,10 +3362,102 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
   // Text already in the field when dictation started; what's heard is
   // appended to it, so speaking never erases what was typed.
   const dictationBaseRef = useRef("");
+  const dictationAttempt = useRef(0);
+  const inputOrigin = useRef("unknown");
+  const baseOrigin = useRef("unknown");
+  const keyboardInsert = useRef(null);
+  function applyTranscript(spoken) {
+    inputOrigin.current = spoken.trim()
+      ? nextInput(baseOrigin.current, "dictated", Boolean(dictationBaseRef.current.trim()))
+      : baseOrigin.current;
+    setDraft(joinDictation(dictationBaseRef.current, spoken));
+  }
+  // The banner's title when an error is not a failed reply (a refused file, a send held for uploads); applies only to that message.
+  const [errorTitle, setErrorTitle] = useState({ for: "", title: "" });
+  // Batch 3B #30: the chosen language, a failure shown in the dictation bar (with Try again where retrying can help), the
+  // cloud-dictation question, and the server's cloud switch (asked when the mic is first pressed).
+  const [dictationLanguage, setDictationLanguage] = useState(readDictationLanguage);
+  const [dictationIssue, setDictationIssue] = useState(null);
+  const [dictationConsentAsk, setDictationConsentAsk] = useState(false);
+  const [cloudDictation, setCloudDictation] = useState(null);
+  const [cloudConsent, setCloudConsent] = useState(readCloudConsent);
+  const dictationFailed = (engine) => (message, code) => {
+    if (code === "consent") setCloudConsent(readCloudConsent());
+    const text = message ?? describeDictationError(code);
+    if (text) setDictationIssue({ message: text, retry: retryableDictationError(code), engine });
+  };
   const dictation = useDictation({
-    onTranscript: (spoken) => setDraft(joinDictation(dictationBaseRef.current, spoken)),
-    onError: (message) => setError(message),
+    onTranscript: applyTranscript,
+    onError: dictationFailed("device"),
+    language: dictationLanguage,
   });
+  const cloudDictate = useCloudDictation({
+    onTranscript: (spoken) => setDraft((current) => joinDictation(current, spoken)),
+    onError: dictationFailed("cloud"),
+    language: dictationLanguage,
+    maxSeconds: cloudDictation?.maxSeconds ?? 60,
+  });
+  // Where the browser has no built-in recognizer, the mic can still be offered if the server has cloud dictation on.
+  useEffect(() => {
+    if (!dictation.supported && cloudRecordingSupported()) void fetchCloudDictationConfig().then(setCloudDictation);
+  }, [dictation.supported]);
+  const dictationPhase = dictation.listening ? "listening" : cloudDictate.state;
+  const dictationActive = dictationPhase === "listening" || dictationPhase === "recording";
+  const cancelCloud = cloudDictate.cancel;
+  useEffect(() => watchCloudConsent((answer) => {
+    setCloudConsent(answer);
+    setDictationConsentAsk(false);
+    if (answer === "granted") return;
+    // Also invalidate an outstanding config lookup and any retryable clip.
+    dictationAttempt.current++;
+    cancelCloud();
+    setDictationIssue((issue) => issue?.engine === "cloud" ? null : issue);
+  }), [cancelCloud]);
+  const cloudReady = Boolean(cloudDictation?.cloud) && cloudRecordingSupported();
+  async function startDictation({ retrying = false } = {}) {
+    setError("");
+    setDictationIssue(null);
+    if (retrying && cloudDictate.canRetry) { cloudDictate.retry(); return; }
+    const attempt = ++dictationAttempt.current;
+    const config = cloudDictation ?? await fetchCloudDictationConfig();
+    if (!mountedRef.current || attempt !== dictationAttempt.current) return;
+    baseOrigin.current = inputOrigin.current;
+    dictationBaseRef.current = readDraft().text;
+    if (!cloudDictation) setCloudDictation(config);
+    const cloudPossible = config.cloud && cloudRecordingSupported();
+    if (cloudPossible && cloudConsent === "granted") { void cloudDictate.start(); return; }
+    if (cloudPossible && !cloudConsent) { setDictationConsentAsk(true); return; }
+    if (dictation.supported) dictation.start();
+    else setDictationIssue({ message: "Dictation isn't available in this browser. Type your message, or try another browser.", retry: false });
+  }
+  function answerDictationConsent(answer) {
+    baseOrigin.current = inputOrigin.current;
+    dictationBaseRef.current = readDraft().text;
+    writeCloudConsent(answer);
+    setCloudConsent(answer);
+    setDictationConsentAsk(false);
+    if (answer === "granted") void cloudDictate.start();
+    else if (dictation.supported) dictation.start();
+    else setDictationIssue({ message: "Without cloud dictation, this browser can't turn speech into text. Type your message instead.", retry: false });
+  }
+  function cancelDictation() {
+    dictationAttempt.current++;
+    dictation.cancel();
+    cloudDictate.cancel();
+    // Only built-in recognition writes interim text. Cloud cancellation must
+    // preserve edits made while waiting for permission or transcription.
+    if (dictation.listening) {
+      inputOrigin.current = baseOrigin.current;
+      setDraft(dictationBaseRef.current);
+    }
+    setDictationIssue(null);
+    setDictationConsentAsk(false);
+  }
+  function finishDictation() {
+    if (dictation.listening) dictation.stop();
+    cloudDictate.stop();
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
   const [quickPreferences, setQuickPreferences] = useState({ responseStyle: "balanced", customInstructions: "", thinkingEffort: "low" });
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [modelSaving, setModelSaving] = useState(false);
@@ -3058,20 +3481,41 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
         if (cancelled) return;
         const listed = new Set((catalog?.lineup?.providers ?? []).flatMap((provider) => (provider.models ?? []).map((entry) => entry.id)));
         setListedThirdParty(THIRD_PARTY_OPTIONS.filter((entry) => listed.has(entry.value)).map((entry) => entry.value));
+        const nextUnavailable = {};
+        for (const entry of catalog?.lineup?.house ?? []) {
+          if (entry?.id && entry.available === false) {
+            nextUnavailable[entry.id] = entry.unavailableCopy || "Currently unavailable.";
+          }
+        }
+        setUnavailableHouseModels(nextUnavailable);
       })
-      .catch(() => { if (!cancelled) setListedThirdParty([]); });
+      .catch(() => {
+        if (!cancelled) {
+          setListedThirdParty([]);
+          setUnavailableHouseModels({});
+        }
+      });
     return () => { cancelled = true; };
   }, [user?.id]);
 
   // The picker: house models first, then each provider's listed models under its name (GPT-6's header from two models up).
-  const pickerModels = useMemo(() => withSectionHeaders([...MODELS, ...THIRD_PARTY_OPTIONS.filter((entry) => listedThirdParty.includes(entry.value))]), [listedThirdParty]);
+  const pickerModels = useMemo(() => withSectionHeaders([
+    ...MODELS.map((entry) => ({
+      ...entry,
+      available: unavailableHouseModels[entry.value] == null,
+      unavailableCopy: unavailableHouseModels[entry.value],
+    })),
+    ...THIRD_PARTY_OPTIONS.filter((entry) => listedThirdParty.includes(entry.value)),
+  ]), [listedThirdParty, unavailableHouseModels]);
   const modelOptions = useMemo(() => pickerModels.map((entry) => {
     const allowed = modelAllowedForTier(entry.value, tier, creditBalance);
+    const unavailableCopy = entry.unavailableCopy;
+    const available = !unavailableCopy;
     return {
       ...entry,
       icon: <Sparkles size={14} strokeWidth={1.9} />,
-      disabled: !allowed,
-      description: allowed ? entry.description : (entry.lockedCopy ?? HOUSE_PLAN_COPY[entry.value] ?? "Available with Plus, Pro, or Max."),
+      disabled: !allowed || !available,
+      description: unavailableCopy || (allowed ? entry.description : (entry.lockedCopy ?? HOUSE_PLAN_COPY[entry.value] ?? "Available with Plus, Pro, or Max.")),
     };
   }), [pickerModels, tier, creditBalance]);
   const initialThread = useRef(initialConversationId);
@@ -3109,27 +3553,37 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
             onModelChange?.(conversationModel);
           }
         }
-        setMessages((result.history ?? []).map(historyMessage));
+        setMessages((result.history ?? []).map((message) => historyMessage(message, result.conversation.id)));
+        followFromHere();
         setOlderCursor(olderCursorFrom(result));
         // A reply still being written for this conversation (started before a reload, or in this chat before leaving it): follow it.
         const loadedId = result.conversation.id;
         const known = liveReplyForConversation(loadedId);
-        const findRunning = known ? Promise.resolve(known) : api("/api/chat/replies").then((list) => { seedLiveReplies(list?.replies); return liveReplyForConversation(loadedId); }).catch(() => null);
+        const findRunning = known ? Promise.resolve(known) : refreshReplies().then(() => liveReplyForConversation(loadedId));
         void findRunning.then((running) => { if (!cancelled && running?.replyId) void attachToRunningReply(running.replyId, result.conversation.model ?? conversationModel, running.startedAt); });
       })
       .catch((err) => { if (!cancelled) setError(err.message); })
       .finally(() => { if (!cancelled) setLoadingConversation(false); });
     return () => { cancelled = true; };
   }, [onModelChange]);
-  const stickToBottom = useCallback(() => {
+  // Following the conversation (chat-follow.js): the reader's own scrolling decides whether new content is kept in view.
+  const pinToEnd = useCallback(() => {
     const node = scrollRef.current;
-    if (!node) return;
-    // Only follow the reveal while the reader is already at the end.
-    if (node.scrollHeight - node.scrollTop - node.clientHeight < 220) {
-      node.scrollTop = node.scrollHeight;
-    }
+    if (node) node.scrollTop = node.scrollHeight;
   }, []);
+  const stickToBottom = useCallback(() => { if (followingRef.current) pinToEnd(); }, [pinToEnd]);
+  const followFromHere = useCallback(() => { followingRef.current = true; requestAnimationFrame(pinToEnd); }, [pinToEnd]);
   useEffect(() => { if (streamText) stickToBottom(); }, [streamText, stickToBottom]);
+  // Anything that changes the thread's height (streamed text, a project card, an image loading, the keyboard resizing the view) keeps the
+  // end in view while following, and moves nothing otherwise.
+  useEffect(() => {
+    const node = scrollRef.current;
+    if (!node || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(() => stickToBottom());
+    observer.observe(node);
+    for (const child of node.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [stickToBottom, loadingConversation, messages.length === 0]);
 
   // After an earlier page goes in above, keep the message the reader was on
   // exactly where it was, before the browser paints.
@@ -3148,8 +3602,8 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
       skipBottomScrollRef.current = false;
       return;
     }
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages.length, busy]);
+    stickToBottom();
+  }, [messages.length, busy, stickToBottom]);
 
   // The server's limits for this account; read again when the plan changes, so the guidance follows an upgrade or a downgrade.
   useEffect(() => {
@@ -3214,31 +3668,55 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
   // The first model in the picker that reads images and that this plan includes (and is listed now), to offer when an image needs one.
   const imageModelForPlan = pickerModels.find((entry) => VISION_MODELS.includes(entry.value) && modelAllowedForTier(entry.value, tier, creditBalance)) ?? null;
 
+  // Attachments (Batch 3B, #34): up to 10 per message, any mix of supported images and documents. Each one uploads as soon as it is
+  // added, with the browser's real progress, and can be cancelled, retried or removed on its own. Files that can't be added are named
+  // with their reason; the rest are still added. The server checks the same rules again (src/uploads/service.js).
+  const attachmentKeyRef = useRef(0);
+  const updateAttachment = (key, change) => setAttachments((list) => list.map((item) => (item.key === key ? { ...item, ...change(item) } : item)));
+  function startAttachmentUpload(key, file) {
+    const controller = new AbortController();
+    updateAttachment(key, () => ({ status: "uploading", progress: 0, error: "", controller }));
+    uploadAttachment(file, {
+      signal: controller.signal,
+      onProgress: (progress) => updateAttachment(key, (item) => (item.status === "uploading" ? { progress } : {})),
+    }).then((record) => {
+      updateAttachment(key, () => ({ status: "ready", progress: 1, id: record.id, controller: null }));
+    }).catch((err) => {
+      if (err?.name === "AbortError") return; // Cancelled: the row is already gone.
+      // A file refused for storage or the plan's size limit can't succeed by trying again: it gets no Retry, and the access notice at the
+      // top (raised by the refusal itself) says why, once.
+      const final = ["storage-limit", "upload-plan-limit"].includes(err?.code);
+      updateAttachment(key, () => ({ status: "error", controller: null, final, error: err?.message || "This file didn't upload." }));
+    });
+  }
   function addAttachmentFiles(files) {
-    const chosen = Array.from(files ?? []).map((file) => ({
-      file,
-      previewUrl: file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
-    }));
-    if (!chosen.length) return;
-    const next = [...attachments, ...chosen];
-    if (next.length > 3) {
-      setError("You can attach up to 3 files to one message.");
-      return;
-    }
-    if (uploadLimits) {
-      const total = next.reduce((sum, attachment) => sum + attachment.file.size, 0);
-      const tooLarge = perFileProblem(uploadLimits, next.map((attachment) => attachment.file));
-      if (tooLarge) {
-        setError(tooLarge);
-        return;
-      }
-      if (total > uploadLimits.messageBytes) {
-        setError(`Attachments for one message are limited to ${Math.round(uploadLimits.messageBytes / 1024 / 1024)} MB on your plan.`);
-        return;
-      }
-    }
-    setError("");
-    setAttachments(next);
+    const incoming = Array.from(files ?? []);
+    if (!incoming.length) return;
+    const { accepted, rejected } = planAttachmentAdd(attachments, incoming, uploadLimits);
+    const rejection = rejectionMessage(rejected);
+    setError(rejection);
+    // Titled for what happened: a refused file is not a failed reply.
+    if (rejection) setErrorTitle({ for: rejection, title: rejected.length === 1 ? "A file wasn't added" : "Some files weren't added" });
+    if (!accepted.length) return;
+    const added = accepted.map((file) => {
+      attachmentKeyRef.current += 1;
+      return {
+        key: `a${attachmentKeyRef.current}`,
+        file,
+        previewUrl: file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
+        status: "uploading",
+        progress: 0,
+        id: null,
+        error: "",
+        controller: null,
+      };
+    });
+    setAttachments((list) => [...list, ...added]);
+    for (const item of added) startAttachmentUpload(item.key, item.file);
+  }
+  function retryAttachment(key) {
+    const item = attachments.find((entry) => entry.key === key);
+    if (item?.status === "error") startAttachmentUpload(key, item.file);
   }
 
   function chooseAttachments(event) {
@@ -3249,12 +3727,14 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
   const selectedConnectorIdSet = useMemo(() => new Set(selectedConnectors.map((entry) => entry.id)), [selectedConnectors]);
   const selectedSkillIdSet = useMemo(() => new Set(selectedSkills.map((entry) => entry.id)), [selectedSkills]);
 
+  const pickerKind = mentionTrigger?.kind;
   const mentionPickerItems = useMemo(() => {
     if (!mentionTrigger) return [];
     if (mentionTrigger.kind === "connector") {
-      return filterConnectorsForPicker(connectorsCatalog, mentionTrigger.query, selectedConnectorIdSet);
+      // "@" offers connectors and, below them, the person's enabled skills.
+      return filterMentionItemsForPicker(connectorsCatalog, skillsCatalog, mentionTrigger.query, selectedConnectorIdSet, selectedSkillIdSet);
     }
-    return filterSkillsForPicker(skillsCatalog, mentionTrigger.query, selectedSkillIdSet);
+    return filterSkillsForPicker(skillsCatalog, mentionTrigger.query, selectedSkillIdSet).map((item) => ({ ...item, _kind: "skill" }));
   }, [mentionTrigger, connectorsCatalog, skillsCatalog, selectedConnectorIdSet, selectedSkillIdSet]);
 
   useEffect(() => {
@@ -3262,28 +3742,25 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
   }, [mentionTrigger?.kind, mentionTrigger?.query]);
 
   useEffect(() => {
-    if (!mentionTrigger) return undefined;
+    if (!pickerKind) return undefined;
+    // Only reopening or switching pickers starts a new load. Typing and the first
+    // catalog to resolve must not cancel the other catalog's response.
     let cancelled = false;
-    const loadCatalog = async () => {
-      setMentionsLoading(true);
-      try {
-        if (mentionTrigger.kind === "connector" && connectorsCatalog.length === 0) {
-          const res = await api("/api/connectors");
-          if (!cancelled) setConnectorsCatalog(res.connectors || []);
-        }
-        if (mentionTrigger.kind === "skill" && skillsCatalog.length === 0) {
-          const res = await api("/api/skills");
-          if (!cancelled) setSkillsCatalog(res.skills || []);
-        }
-      } catch {
-        /* empty picker is acceptable */
-      } finally {
-        if (!cancelled) setMentionsLoading(false);
-      }
-    };
-    void loadCatalog();
+    const requests = [];
+    if (pickerKind === "connector") {
+      requests.push(api("/api/connectors").then((res) => {
+        if (!cancelled) setConnectorsCatalog(res.connectors || []);
+      }));
+    }
+    requests.push(api("/api/skills").then((res) => {
+      if (!cancelled) setSkillsCatalog(res.skills || []);
+    }));
+    setMentionsLoading(true);
+    void Promise.allSettled(requests).then(() => {
+      if (!cancelled) setMentionsLoading(false);
+    });
     return () => { cancelled = true; };
-  }, [mentionTrigger, connectorsCatalog.length, skillsCatalog.length]);
+  }, [pickerKind]);
 
   const closeMentionPicker = useCallback(() => {
     setMentionTrigger(null);
@@ -3312,7 +3789,7 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
     if (!mentionTrigger || !mentionPickerItems.length) return false;
     const item = mentionPickerItems[Math.min(mentionHighlight, mentionPickerItems.length - 1)];
     if (!item) return false;
-    if (mentionTrigger.kind === "connector") {
+    if (item._kind === "connector") {
       if (item.status !== "connected") {
         removeMentionTriggerText(mentionTrigger);
         closeMentionPicker();
@@ -3332,13 +3809,68 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
     return true;
   }, [mentionTrigger, mentionPickerItems, mentionHighlight, onOpenExtensions, closeMentionPicker, removeMentionTriggerText, mentionConnectorInline]);
 
+  // The + menu's skills and connectors: read once, when the menu or sheet first opens, into the same lists the @ and / pickers use.
+  // A list that can't be read is left out of the menu rather than shown empty.
+  const [addCatalogs, setAddCatalogs] = useState({ state: "idle", skills: false, connectors: false });
+  // Which list the + menu shows: the top level, or one set opened in the same panel. Changing it moves focus to its first row.
+  const [addView, setAddView] = useState("root");
+  const addViewMounted = useRef(false);
+  // The step a set was opened from, so Back puts focus on it again.
+  const addViewFromRef = useRef(null);
+  useEffect(() => {
+    if (!addViewMounted.current) { addViewMounted.current = true; return undefined; }
+    const back = addView === "root" && addViewFromRef.current ? `.composer-add-menu [data-view="${addViewFromRef.current}"]` : null;
+    const frame = requestAnimationFrame(() => ((back && document.querySelector(back)) || document.querySelector(".composer-add-menu [role^='menuitem']:not([disabled])"))?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [addView]);
+  const loadAddCatalogs = useCallback(() => {
+    if (addCatalogs.state !== "idle") return;
+    setAddCatalogs((current) => ({ ...current, state: "loading" }));
+    void Promise.allSettled([api("/api/skills"), api("/api/connectors")]).then(([skillsResult, connectorsResult]) => {
+      if (!mountedRef.current) return;
+      if (skillsResult.status === "fulfilled") setSkillsCatalog(skillsResult.value?.skills ?? []);
+      if (connectorsResult.status === "fulfilled") setConnectorsCatalog(connectorsResult.value?.connectors ?? []);
+      setAddCatalogs({ state: "ready", skills: skillsResult.status === "fulfilled", connectors: connectorsResult.status === "fulfilled" });
+    });
+  }, [addCatalogs.state]);
+  // Only connectors that work now: connected, switched on, and offered.
+  const usableConnectors = useMemo(() => connectorsCatalog
+    .filter((entry) => entry.status === "connected" && entry.enabled !== false && entry.catalogVisible !== false)
+    .sort((a, b) => connectorDisplayName(a).localeCompare(connectorDisplayName(b))), [connectorsCatalog]);
+  const sortedSkills = useMemo(() => skillsCatalog.filter(skill => skill.enabled !== false).sort((a, b) => a.name.localeCompare(b.name)), [skillsCatalog]);
+  const toggleSkill = useCallback((skill) => {
+    setSelectedSkills((prev) => (prev.some((entry) => entry.id === skill.id) ? prev.filter((entry) => entry.id !== skill.id) : [...prev, { id: skill.id, name: skill.name }]));
+  }, []);
+  // A connector chosen from the menu goes into the message as an @mention at the caret, the same as typing @ and choosing it.
+  const mentionConnectorAtCaret = useCallback((connector) => {
+    const input = inputRef.current;
+    const text = readDraft().text;
+    const at = input && typeof input.selectionStart === "number" ? input.selectionStart : text.length;
+    pendingCaretRef.current = insertMention({ kind: "connector", query: "", replaceStart: at, replaceEnd: at }, { id: connector.id, label: connectorDisplayName(connector) });
+    input?.focus();
+  }, [insertMention, readDraft]);
+  // A response style shapes Chat and Build replies. Study always answers in its
+  // own (Learning) style, and the choice can't be saved before preferences
+  // load, so the style row is left out in those cases rather than shown dead.
+  const responseStyleSupported = mode !== "study" && preferencesLoaded;
+  const responseModeLabel = RESPONSE_MODES.find((entry) => entry.value === quickPreferences.responseStyle)?.label ?? "Balanced";
+
   function handleComposerChange(event) {
     const { value, selectionStart } = event.target;
+    const native = event.nativeEvent;
+    const typed = native.inputType === "insertText" && native.data === keyboardInsert.current && Boolean(native.data);
+    keyboardInsert.current = null;
+    if (!value.trim()) inputOrigin.current = "unknown";
+    else if (!native.inputType?.startsWith("delete")) {
+      inputOrigin.current = nextInput(inputOrigin.current, typed ? "typed" : "unknown", Boolean(draft.trim()));
+    } else if (inputOrigin.current === "mixed") inputOrigin.current = "unknown";
     setDraft(value);
     if (!imeComposingRef.current) syncMentionTrigger(value, selectionStart);
   }
 
   function handleComposerKeyDown(event) {
+    keyboardInsert.current = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.isComposing ? event.key : null;
+    setTimeout(() => { keyboardInsert.current = null; }, 0);
     if (mentionTrigger) {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -3391,13 +3923,14 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
     addAttachmentFiles(files);
   }
 
-  function removeAttachment(index) {
-    setAttachments((files) =>
-      files.filter((attachment, fileIndex) => {
-        if (fileIndex === index) URL.revokeObjectURL(attachment.previewUrl);
-        return fileIndex !== index;
-      }),
-    );
+  // Removing a file cancels its upload if it is still going, and deletes the stored copy if it finished (it was never sent).
+  function removeAttachment(key) {
+    const item = attachments.find((entry) => entry.key === key);
+    if (!item) return;
+    item.controller?.abort();
+    if (item.id) api(`/api/uploads/${encodeURIComponent(item.id)}`, { method: "DELETE" }).catch(() => null);
+    if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    setAttachments((list) => list.filter((entry) => entry.key !== key));
   }
 
   // One earlier page above what is shown. One request at a time, never while
@@ -3414,7 +3947,7 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
       const node = scrollRef.current;
       // Measured as the page goes in, so scrolling during the request is kept too.
       prependAnchorRef.current = node ? { beforeHeight: node.scrollHeight, beforeTop: node.scrollTop } : null;
-      setMessages((current) => mergeOlderPage(current, (result.history ?? []).map(historyMessage)));
+      setMessages((current) => mergeOlderPage(current, (result.history ?? []).map((message) => historyMessage(message, requestedFor))));
       const next = olderCursorFrom(result);
       setOlderCursor(next);
       if (!next) setReachedStart(true);
@@ -3434,16 +3967,22 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
   async function changeModel(nextModel) {
     nextModel = canonicalModelKey(nextModel);
     if (modelSaving || busyRef.current || nextModel === model) return;
+    if (unavailableHouseModels[nextModel]) {
+      setError(unavailableHouseModels[nextModel]);
+      return;
+    }
     if (!modelAllowedForTier(nextModel, tier, creditBalance)) {
       go("billing");
       return;
     }
+    const previousModel = model;
     userPickedModelRef.current = true;
     setRetiredSelection(null);
     setModelSaving(true);
     setModel(nextModel);
     onModelChange?.(nextModel);
     setError("");
+    setVulcanLocked(false);
     // Use the same full preference upsert as Settings. Preserve an explicit
     // fixed default; when Settings is in Last-used mode, preferredModel is
     // null and the remembered model is what the next session restores.
@@ -3464,7 +4003,16 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
         method: "PATCH",
         body: JSON.stringify(payload),
       });
-    } catch {
+    } catch (error) {
+      // A conversation that has used Vulcan stays on Vulcan (the server refuses the switch): put the picker back, say why, and skip the
+      // default-model messages below, since nothing was changed.
+      if (error?.code === "vesper_history_locked") {
+        setModel(previousModel);
+        onModelChange?.(previousModel);
+        userPickedModelRef.current = false;
+        setVulcanLocked(true);
+        return;
+      }
       const name = [...MODELS, ...THIRD_PARTY_OPTIONS].find((entry) => entry.value === nextModel)?.label ?? nextModel;
       setError(conversationSaved
         ? `This conversation is using ${name}. We couldn't update your default model, but the conversation is saved.`
@@ -3540,15 +4088,21 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
 
   // A chat opened (or reloaded) while its reply is still running follows that reply instead of looking finished. Nothing is sent again.
   // The run keeps the time it started on the server, so its timer carries on from there instead of starting again at 0.
-  async function attachToRunningReply(id, model, startedAt = null) {
+  // turn: what was sent, when this page sent it and then lost the stream, so a failure can still be retried whole.
+  // shown: the reply text already on screen before following, kept if the replay never gets that far.
+  async function attachToRunningReply(id, model, startedAt = null, attempt = 0, turn = null, shown = "") {
+    const rememberSearchAnswer = searchAnswerWriter();
     if (busyRef.current) return;
+    let followAgain = false;
     const runStartedAt = Number.isFinite(Date.parse(startedAt ?? "")) ? Math.min(Date.parse(startedAt), Date.now()) : Date.now();
     busyRef.current = true;
     const controller = new AbortController();
     attachRef.current = controller;
     replyIdRef.current = id;
     stopRequestedRef.current = false;
-    trackLiveReply(id, { local: true });
+    trackLiveReply(id, { local: true, viewing: true });
+    let ended = false;
+    let outcome = null;
     setStreamingModel(model ?? sentModel);
     setBusy(true);
     setStreamText("");
@@ -3557,43 +4111,80 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
     setLivePhase({ phase: "thinking", startedAt: runStartedAt });
     const thoughtGuard = createReplyStreamGuard();
     let visible = "";
+    // The last text shown before a reset that did not withdraw it, kept in case nothing replaces it.
+    let previous = shown;
     let reasoningSoFar = "";
+    let lastStatus = null;
+    setTurnActivity({ afterText: false, steps: [], startedAt: runStartedAt });
+    lastTextAtRef.current = 0;
     try {
       const reply = await attachReplyStream(id, {
         signal: controller.signal,
         // Replayed and new status events keep the run's own start time: reopening never resets the timer.
-        onStatus: (phase, details) => { if (mountedRef.current) setLivePhase({ phase, attempt: details?.attempt, maxAttempts: details?.maxAttempts, service: details?.service, tier: details?.tier, startedAt: runStartedAt }); },
+        onStatus: (phase, details) => {
+          if (!mountedRef.current) return;
+          setLivePhase(previous => nextLivePhase(previous, { phase, attempt: details?.attempt, maxAttempts: details?.maxAttempts, service: details?.service, tier: details?.tier, topic: details?.topic, label: details?.label, startedAt: runStartedAt }));
+          const step = completedStep(lastStatus, { phase, ...details });
+          lastStatus = { phase, ...details };
+          setTurnActivity((current) => ({ ...current, afterText: current.afterText || visible.length > 0, steps: step ? [...current.steps, step] : current.steps }));
+        },
         onDelta: (delta) => {
           if (!mountedRef.current) return;
           if (typeof delta.reasoning === "string") { reasoningSoFar += delta.reasoning; setLiveReasoning(reasoningSoFar); return; }
           if (delta.reasoningReset) { reasoningSoFar = ""; setLiveReasoning(""); return; }
-          if (delta.reset) { visible = ""; thoughtGuard.reset(); setStreamText(""); return; }
+          if (delta.reset) { previous = delta.withdraw ? "" : (visible || previous); visible = ""; thoughtGuard.reset(); setStreamText(""); return; }
           if (typeof delta.text !== "string") return;
           const guarded = thoughtGuard.push(delta.text);
-          if (guarded.discardEarlier) { visible = ""; setStreamText(""); }
+          if (guarded.discardEarlier) { visible = ""; previous = ""; setStreamText(""); }
           if (!guarded.text) return;
           visible += guarded.text;
           setStreamText(visible);
+          lastTextAtRef.current = Date.now();
+          setTurnActivity((current) => (current.afterText ? { ...current, afterText: false } : current));
         },
       });
+      ended = true;
+      if (reply) {
+        outcome = "ready";
+        rememberSearchAnswer(reply);
+      }
       if (!mountedRef.current) return;
       if (reply) {
         if (reply.artifact) setBuildRefresh((value) => value + 1);
         // The saved reply, once: a reply already in the loaded history is not added again.
         setMessages((current) => (reply.messageId && current.some((message) => message.id === reply.messageId)) ? current : [
           ...current,
-          { id: reply.messageId ?? null, clientKey: nextClientKey(), role: "assistant", content: reply.reply, sources: reply.sources ?? [], activitySummary: reply.activitySummary ?? [], attachment: reply.attachment ?? null, imagePrompt: reply.imagePrompt ?? null, model: reply.modelKey ?? null, fresh: !visible, pendingAction: reply.pendingAction ?? null, reasoning: reasoningSoFar.trim() ? reasoningSoFar : undefined, thoughtSeconds: reply.thoughtSeconds ?? null, contextReduced: reply.contextReduced === true },
+          { id: reply.messageId ?? null, clientKey: nextClientKey(), role: "assistant", content: reply.reply, sources: reply.sources ?? [], activitySummary: reply.activitySummary ?? [], skills: reply.skills ?? null, attachment: reply.attachment ?? null, files: reply.files ?? null, imagePrompt: reply.imagePrompt ?? null, model: reply.modelKey ?? null, fresh: !visible, pendingAction: reply.pendingAction ?? null, reasoning: reasoningSoFar.trim() ? reasoningSoFar : undefined, thoughtSeconds: reply.thoughtSeconds ?? null, contextReduced: reply.contextReduced === true, ...(reply.transientSearch ? { transientSearch: true } : {}) },
         ]);
       } else {
         await reloadSavedHistory();
       }
     } catch (err) {
+      // A reply that ended (an error included) is done; one this page stopped reading (it left) may still be running on the server.
+      ended = err?.name !== "AbortError" || stopRequestedRef.current;
+      outcome = stopRequestedRef.current ? "stopped" : "failed";
+      // Lost its stream after the person left: the server knows how it ends.
+      if (err?.code === "stream_lost" && !mountedRef.current && !stopRequestedRef.current) ended = false;
       if (!mountedRef.current) return;
       if (stopRequestedRef.current) {
-        const partial = interruptedStreamMessage(visible, model ?? sentModel, { stopped: true });
+        const partial = interruptedStreamMessage(visible || previous, model ?? sentModel, { stopped: true });
         if (partial) setMessages((current) => [...current, { ...partial, clientKey: nextClientKey() }]);
+      } else if (err?.code === "stream_lost" && attempt < 3) {
+        // Lost again (the tab went back to the background, or the network blinked): follow it again once the page is in view.
+        followAgain = true;
       } else if (err?.name !== "AbortError") {
-        setError(err?.message || "The reply couldn't be followed. Reload the chat to see what was saved.");
+        const partial = interruptedStreamMessage(visible || previous, model ?? sentModel);
+        const partialKey = partial ? nextClientKey() : null;
+        if (partial) setMessages((current) => [...current, { ...partial, clientKey: partialKey }]);
+        const message = partial && !err?.replyEnded
+          ? "The connection was lost before the reply finished. Retry picks the same reply up again; nothing is sent twice."
+          : err?.message || "The reply couldn't be followed. Reload the chat to see what was saved.";
+        setError(message);
+        setErrorTone(["high_demand", "upstream_busy", "capacity_user_waiting"].includes(err?.code) ? "warning" : "error");
+        setErrorTitle(partial ? { for: message, title: "Response interrupted" } : { for: "", title: "" });
+        // Retry only where there is something to show for the reply, or this page sent it. A reply that may still be running is followed
+        // again, never sent again.
+        if (partial || turn) setFailed(err?.replyEnded ? turn ?? { followed: true } : { reconnect: { id, model, startedAt: new Date(runStartedAt).toISOString(), turn, shown: visible || previous, partialKey } });
       }
     } finally {
       stopRequestedRef.current = false;
@@ -3601,7 +4192,14 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
       setStopState("idle");
       if (attachRef.current === controller) attachRef.current = null;
       if (replyIdRef.current === id) replyIdRef.current = null;
+      // Finished or failed: gone from the indicator. Still running elsewhere: the server's list decides when it goes.
+      if (ended && !followAgain) untrackLiveReply(id, outcome);
+      else trackLiveReply(id, { local: false, viewing: false });
       if (mountedRef.current) { setBusy(false); setStreamText(""); setLiveReasoning(""); setLiveThought(null); }
+    }
+    if (followAgain && mountedRef.current) {
+      await pageInView();
+      if (mountedRef.current) void attachToRunningReply(id, model, new Date(runStartedAt).toISOString(), attempt + 1, turn, visible || previous);
     }
   }
 
@@ -3610,13 +4208,27 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
     if (!id) return;
     try {
       const result = await api(`/api/chat/conversations/${encodeURIComponent(id)}`);
-      if (mountedRef.current) { setMessages((result.history ?? []).map(historyMessage)); setOlderCursor(olderCursorFrom(result)); }
+      if (mountedRef.current) { setMessages((result.history ?? []).map((message) => historyMessage(message, id))); setOlderCursor(olderCursorFrom(result)); }
     } catch { /* the chat keeps what it shows */ }
   }
 
   // Delivery is separate from send so a failed attempt can be replayed without
   // appending the user's message to the thread a second time.
+  // Capture only per-message choices. Conversation identity and the preceding
+  // reply's context must still be resolved when the queue reaches this turn.
+  function turnSettings() {
+    return {
+      model: sentModel,
+      responseStyle: quickPreferences.responseStyle,
+      thinkingEffort: quickPreferences.thinkingEffort,
+      thinkingLevel: marketplaceLevel,
+    };
+  }
+
   async function deliver(content, selectedAttachments, turnMentions = {}) {
+    const rememberSearchAnswer = searchAnswerWriter();
+    const settings = turnMentions.settings ?? turnSettings();
+    const turnModel = settings.model;
     const turnConnectors = turnMentions.selectedConnectors ?? selectedConnectors;
     const turnSkills = turnMentions.selectedSkills ?? selectedSkills;
     if (busyRef.current) return;
@@ -3628,7 +4240,14 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
     streamStartedRef.current = false;
     replyIdRef.current = null;
     let replyId = null;
-    setStreamingModel(sentModel);
+    // A Build change still running for this project (build_in_progress): followed once this send has finished tidying up.
+    let followRunningId = null;
+    // Set only when that reply is this send's own, so following it can still offer a whole Retry and keeps what was shown.
+    let followTurn = null;
+    let followShown = "";
+    // How the reply ended, for the indicator when this chat is no longer on screen: ready, failed, stopped, or lost (its stream dropped).
+    let outcome = null;
+    setStreamingModel(turnModel);
     setBusy(true);
     setError("");
     setAllowanceBlock(null);
@@ -3646,12 +4265,16 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
     setLivePhase({ phase: currentPhase, startedAt: thinkingStartedAt });
     setLiveReasoning("");
     setLiveThought(null);
+    setTurnActivity({ afterText: false, steps: [], startedAt: Date.now() });
+    lastTextAtRef.current = 0;
+    let lastStatus = null;
+    // What Retry needs to send this turn again.
+    const retryTurn = () => ({ content, settings, attachments: selectedAttachments, inputMethod: turnMentions.inputMethod, selectedConnectors: turnConnectors, selectedSkills: turnSkills, quote: turnMentions.quote ?? "" });
     try {
-      if (selectedAttachments.length) {
-        const formData = new FormData();
-        selectedAttachments.forEach((attachment) => formData.append("files", attachment.file));
-        const result = await api("/api/uploads", { method: "POST", body: formData, signal: controller.signal });
-        uploaded = result.attachments;
+      // Files upload when they are added; one without an id (a message sent again after its files were cleared) uploads now.
+      for (const attachment of selectedAttachments) {
+        if (!attachment.id) attachment.id = (await uploadAttachment(attachment.file, { signal: controller.signal })).id;
+        uploaded.push({ id: attachment.id });
       }
       // The server searches the web on its own when a question needs it and
       // reports "searching" as it does (see the status handler below).
@@ -3662,38 +4285,55 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
       setLivePhase({ phase: currentPhase, startedAt: thinkingStartedAt });
       let streamedAny = false;
       streamStartedRef.current = true;
+      if (mountedRef.current) pendingSendRef.current = beginLocalSend(conversationId ?? null);
       const reply = await streamChat(
         {
           message: content,
-          model: sentModel,
+          ...(turnMentions.quote ? { quote: turnMentions.quote } : {}),
+          // The unstored web-searched answers still on screen, for the follow-up's context only (the server never saves them).
+          ...(() => {
+            const sessionAnswers = messages.filter((item) => item.transientSearch && item.id && searchAnswer(item.id, conversationId)).slice(-3)
+              .map((item) => ({ messageId: item.id, content: searchAnswer(item.id, conversationId),
+                sources: searchSources(item.id, conversationId).map(({ n, title, url, domain }) => ({ n, title, url, domain })) }));
+            return sessionAnswers.length ? { sessionAnswers } : {};
+          })(),
+          model: turnModel,
           conversationId,
           mode,
           ...(group && !conversationId ? { groupId: group.id } : {}),
           ...(temporaryChat && !conversationId && !studyMode ? { temporary: true } : {}),
           ...(recapRef.current ? { memoryRecap: recapRef.current } : {}),
+          inputMethod: turnMentions.inputMethod || "unknown",
           attachmentIds: uploaded.map((file) => file.id),
           // Send the currently selected mode with this turn as well as saving
           // it in Settings. This avoids a PATCH/send race when someone changes
           // the mode and immediately sends their next message.
-          responseStyle: mode === "study" ? "friendly" : quickPreferences.responseStyle,
-          thinkingEffort: quickPreferences.thinkingEffort,
+          responseStyle: mode === "study" ? "friendly" : settings.responseStyle,
+          thinkingEffort: settings.thinkingEffort,
           // A marketplace model's thinking level, as chosen when this message was sent (a later change applies to the next message).
-          ...(marketplaceLevel && !studyMode ? { thinkingLevel: marketplaceLevel } : {}),
+          ...(settings.thinkingLevel && !studyMode ? { thinkingLevel: settings.thinkingLevel } : {}),
           ...(turnConnectors.length ? { selectedConnectors: turnConnectors.map((entry) => entry.id) } : {}),
           ...(turnSkills.length ? { selectedSkillIds: turnSkills.map((entry) => entry.id) } : {}),
         },
         (phase, details) => {
           if (mountedRef.current && details?.sources) setLiveSources(details.sources);
-          const next = phase === "searching" ? "Searching the web" : phase === "calculating" ? "Calculating" : phase === "writing" ? "Writing" : phase === "queued" ? "Waiting for a free slot" : "Thinking";
+          const documentPhase = phase === "writing" || String(phase).startsWith("doc_");
+          const next = phase === "searching" ? "Searching the web" : phase === "calculating" ? "Calculating" : documentPhase ? "Writing" : phase === "queued" ? "Waiting for a free slot" : "Thinking";
           if (mountedRef.current) setActivity(next);
           if (phase !== currentPhase) {
             currentPhase = phase;
             // The counter shows thinking time, or, while every slot is taken, how long the reply has been waiting.
             if (phase === "thinking" || phase === "queued") thinkingStartedAt = Date.now();
           }
-          if (mountedRef.current) setLivePhase({ phase, attempt: details?.attempt, maxAttempts: details?.maxAttempts, service: details?.service, tier: details?.tier, startedAt: thinkingStartedAt });
-          if (replyId) trackLiveReply(replyId, { label: next === "Thinking" ? "Writing a reply" : next });
-          onBackgroundTask?.({ label: next === "Writing" ? "Writing your document" : next, detail: phase === "searching" ? "Checking web sources for up-to-date information." : phase === "calculating" ? "Running the calculation in an isolated sandbox." : phase === "writing" ? "Writing your document. Longer documents take up to a minute." : phase === "queued" ? "Every slot is in use right now. Your reply starts as soon as one is free." : "Preparing a reply in the background." });
+          if (mountedRef.current) setLivePhase(previous => nextLivePhase(previous, { phase, attempt: details?.attempt, maxAttempts: details?.maxAttempts, service: details?.service, tier: details?.tier, topic: details?.topic, label: details?.label, sections: details?.sections, figures: details?.figures, file: details?.file, startedAt: thinkingStartedAt }));
+          // A status after some text means the turn has moved on (a tool, a search, the next pass): the pill shows under the text.
+          const step = completedStep(lastStatus, { phase, ...details });
+          lastStatus = { phase, ...details };
+          if (mountedRef.current) setTurnActivity((current) => ({ ...current, afterText: current.afterText || visibleStream.length > 0, steps: step ? [...current.steps, step] : current.steps }));
+          // A document's own stage (planning, sections and figures finished, formatting, checking) is what the background notice shows.
+          const documentStage = documentPhase ? liveStatusLabel({ phase, sections: details?.sections, figures: details?.figures, file: details?.file }).replace(/\.\.\.$/, "") : null;
+          if (replyId) trackLiveReply(replyId, { label: documentStage || (next === "Thinking" ? "Writing a reply" : next) });
+          onBackgroundTask?.({ label: documentStage || next, detail: phase === "searching" ? "Checking web sources for up-to-date information." : phase === "calculating" ? "Running the calculation in an isolated sandbox." : documentPhase ? "Your document keeps being made if you leave this page. Illustrated documents can take a few minutes." : phase === "queued" ? "Every slot is in use right now. Your reply starts as soon as one is free." : "Preparing a reply in the background." });
         },
         {
           signal: controller.signal,
@@ -3701,7 +4341,8 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
             if (!data?.replyId) return;
             replyId = data.replyId;
             if (mountedRef.current) replyIdRef.current = replyId;
-            trackLiveReply(replyId, { conversationId: conversationId ?? null, mode, local: true });
+            trackLiveReply(replyId, { conversationId: conversationId ?? null, mode, local: true, viewing: mountedRef.current, temporary: temporaryChat });
+            endLocalSend(pendingSendRef.current);
             // Stop was pressed before the server named the reply: stop it now.
             if (stopRequestedRef.current) void requestStop(replyId);
           },
@@ -3723,14 +4364,14 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
               if (currentPhase !== "thinking") {
                 currentPhase = "thinking";
                 thinkingStartedAt = Date.now();
-                setLivePhase({ phase: currentPhase, startedAt: thinkingStartedAt });
+                setLivePhase(previous => nextLivePhase(previous, { phase: currentPhase, startedAt: thinkingStartedAt }));
               }
               return;
             }
             if (delta.reasoningReset) { reasoningSoFar = ""; setLiveReasoning(""); return; }
             // A withdrawn stream was the model's reasoning: keep no copy of it,
             // so a failed reply can never show it as a partial answer.
-            if (delta.reset) { previousStream = delta.withdraw ? "" : (visibleStream || previousStream); visibleStream = ""; thoughtGuard.reset(); setStreamText(""); return; }
+            if (delta.reset) { previousStream = delta.withdraw ? "" : (visibleStream || previousStream); visibleStream = ""; thoughtGuard.reset(); setStreamText(""); setTurnActivity((current) => ({ ...current, afterText: false })); return; }
             if (typeof delta.text !== "string") return;
             const guarded = thoughtGuard.push(delta.text);
             // A closing reasoning tag with no opening one: what was shown before it was reasoning. Clear it, and keep no copy.
@@ -3740,20 +4381,24 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
             streamedAny = true;
             visibleStream += guarded.text;
             setStreamText((current) => current + guarded.text);
+            lastTextAtRef.current = Date.now();
+            setTurnActivity((current) => (current.afterText ? { ...current, afterText: false } : current));
           },
         },
       );
+      outcome = "ready";
       if (mountedRef.current) setActivity("Almost done");
       onBackgroundTask?.({ label: "Almost done", detail: "Saving the completed response to this conversation." });
       await new Promise((resolve) => setTimeout(resolve, 240));
       setConversationId(reply.conversationId);
+      rememberSearchAnswer(reply);
       if (reply.artifact) setBuildRefresh((value) => value + 1);
       if (typeof reply.temporary === "boolean") setTemporaryChat(reply.temporary);
       onConversationSaved?.(reply.conversationId, !mountedRef.current);
       if (mountedRef.current) setMessages((current) => [
         ...current,
         // A reply already read as it streamed isn't typed out a second time.
-        { id: reply.messageId ?? null, clientKey: nextClientKey(), role: "assistant", content: reply.reply, sources: reply.sources ?? [], activitySummary: reply.activitySummary ?? [], attachment: reply.attachment ?? null, imagePrompt: reply.imagePrompt ?? null, model: reply.modelKey ?? null, fresh: !streamedAny,
+        { id: reply.messageId ?? null, clientKey: nextClientKey(), role: "assistant", content: reply.reply, sources: reply.sources ?? [], activitySummary: reply.activitySummary ?? [], skills: reply.skills ?? null, attachment: reply.attachment ?? null, files: reply.files ?? null, imagePrompt: reply.imagePrompt ?? null, model: reply.modelKey ?? null, fresh: !streamedAny,
           pendingAction: reply.pendingAction ?? null,
           // Thinking text exists only when a route is verified to show a summary
           // (none is today); otherwise it is empty and the pill has no drawer.
@@ -3764,12 +4409,14 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
           // time means no pill.
           thoughtSeconds: reply.thoughtSeconds ?? null,
           // Older messages were summarized (or long references shortened) to fit this reply: say so under it.
-          contextReduced: reply.contextReduced === true },
+          contextReduced: reply.contextReduced === true,
+          ...(reply.transientSearch ? { transientSearch: true } : {}) },
       ]);
       if (mountedRef.current) { setStreamText(""); setLiveReasoning(""); setLiveThought(null); }
       selectedAttachments.forEach((attachment) => URL.revokeObjectURL(attachment.previewUrl));
       if (mountedRef.current) setFailed(null);
     } catch (err) {
+      if (!outcome) outcome = stopRequestedRef.current || cancelledWaitRef.current ? "stopped" : err?.code === "stream_lost" ? (mountedRef.current ? null : "lost") : "failed";
       // The files could not be stored (storage full, or a file over the plan's per-file size): nothing reached the model, so the message
       // and its files go back to the composer, the one storage notice says why, and there is no Retry (retrying cannot fix it).
       const uploadBlocked = !uploaded.length && ["storage-limit", "upload-plan-limit"].includes(err?.code);
@@ -3777,16 +4424,39 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
         if (mountedRef.current) {
           if (turnMentions.userKey) setMessages((current) => current.filter((message) => message.clientKey !== turnMentions.userKey));
           setDraft((current) => current || content);
+          if (turnMentions.quote) setQuote((current) => current || turnMentions.quote);
           if (selectedAttachments?.length) setAttachments(selectedAttachments);
           setFailed(null);
           // The notice at the top (access status, with the server's own sentence) says it once: no second banner here.
           setError("");
         }
+      } else if ((err?.code === "build_in_progress" || err?.code === "turn_in_progress") && err.replyId) {
+        // A Build change for this project is still running (sent before a lost connection, or from another tab): nothing new was sent or
+        // charged. The message just added is dropped and the page follows the running reply, whose result is the one that counts.
+        if (mountedRef.current) {
+          if (turnMentions.userKey) setMessages((current) => current.filter((message) => message.clientKey !== turnMentions.userKey));
+          // What they had just written goes back in the composer, to send once the running change is done.
+          setDraft((current) => current || content);
+          setFailed(null);
+          setError("");
+          followRunningId = err.replyId;
+        }
+      } else if (err?.code === "stream_lost" && replyId && !stopRequestedRef.current) {
+        // The reply runs on the server whatever happens to this page (X-Reply-Detach). Losing its stream (the tab went to the background, the
+        // phone slept, the network blinked) is not a failure: the page follows the same reply again, replayed from its start, so nothing is
+        // sent or charged twice and no error is shown.
+        if (mountedRef.current) {
+          setFailed(null);
+          setError("");
+          followRunningId = replyId;
+          followTurn = retryTurn();
+          followShown = visibleStream || previousStream;
+        }
       } else if (stopRequestedRef.current && !cancelledWaitRef.current) {
         // Stopped on purpose: what was written so far stays on screen, with no error.
         stopRequestedRef.current = false;
         if (mountedRef.current) {
-          const partial = interruptedStreamMessage(visibleStream || previousStream, streamingModel ?? sentModel, { stopped: true });
+          const partial = interruptedStreamMessage(visibleStream || previousStream, turnModel, { stopped: true });
           if (partial) setMessages((current) => [...current, { ...partial, clientKey: nextClientKey() }]);
           setFailed(null);
           setError("");
@@ -3796,32 +4466,45 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
         cancelledWaitRef.current = false;
         if (mountedRef.current) {
           setDraft((current) => current || content);
+          if (turnMentions.quote) setQuote((current) => current || turnMentions.quote);
           if (selectedAttachments?.length) setAttachments(selectedAttachments);
           setFailed(null);
           setError("");
         }
       } else if (mountedRef.current) {
-        const partial = interruptedStreamMessage(visibleStream || previousStream, streamingModel ?? sentModel);
+        const partial = interruptedStreamMessage(visibleStream || previousStream, turnModel);
         if (partial) setMessages((current) => [...current, { ...partial, clientKey: nextClientKey() }]);
         const block = err.code === "allowance_exceeded" ? allowanceViewFromChatError(err) : null;
         setAllowanceBlock(block);
         const isPlanRestriction = err.access?.reason === "plan" || err.code === "free_restricted_to_green_dot" || err.code === "plan-required";
-        setError(err.access?.reason === "quota" || err.access?.reason === "rate" || isPlanRestriction || block ? "" : err.message);
+        // The server kept this conversation on Vulcan: nothing was sent, so the message goes back in the box and the notice says why.
+        const isVulcanLock = err.code === "vesper_history_locked";
+        if (isVulcanLock) setVulcanLocked(true);
+        // With part of the reply on screen, the notice says it was interrupted rather than that there was no reply.
+        const message = partial && err.code === "stream_lost" ? "The connection was lost before the reply finished. Retry for a complete response." : err.message;
+        setError(err.access?.reason === "quota" || err.access?.reason === "rate" || isPlanRestriction || isVulcanLock || block ? "" : message);
+        setErrorTitle(partial ? { for: message, title: "Response interrupted" } : { for: "", title: "" });
         setErrorTone(["high_demand", "upstream_busy", "capacity_user_waiting"].includes(err.code) ? "warning" : "error");
-        if (isPlanRestriction) {
+        if (isPlanRestriction || isVulcanLock) {
           setDraft(content);
+          if (turnMentions.quote) setQuote(turnMentions.quote);
           if (selectedAttachments?.length) setAttachments(selectedAttachments);
           setFailed(null);
         } else {
-          setFailed({ content, attachments: selectedAttachments, selectedConnectors: turnConnectors, selectedSkills: turnSkills });
+          setFailed(retryTurn());
         }
       }
-      await Promise.all(uploaded.map((file) => api(`/api/uploads/${file.id}`, { method: "DELETE" }).catch(() => null)));
+      // Stored files are kept: Retry, and a message put back in the composer, send the same ones. Files never sent are removed after a
+      // day by the server (cleanupUnattachedUploads).
     } finally {
       busyRef.current = false;
       setStopState("idle");
+      if (mountedRef.current) setTurnActivity({ afterText: false, steps: [], startedAt: 0 });
+      endLocalSend(pendingSendRef.current);
       if (activeRequestRef.current === controller) activeRequestRef.current = null;
-      if (replyId) untrackLiveReply(replyId);
+      // Left the chat and then lost the stream: the reply may still be running, so the server says how it ends (refreshReplies).
+      if (replyId && outcome === "lost") trackLiveReply(replyId, { local: false, viewing: false });
+      else if (replyId) untrackLiveReply(replyId, outcome);
       if (replyIdRef.current === replyId) replyIdRef.current = null;
       streamStartedRef.current = false;
       // Refresh after both a successful reservation and an automatic refund so
@@ -3837,6 +4520,7 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
         setLiveThought(null);
       }
       onBackgroundTask?.(null);
+      if (followRunningId && mountedRef.current) void attachToRunningReply(followRunningId, turnModel, null, 0, followTurn, followShown);
     }
   }
 
@@ -3849,17 +4533,45 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
     autoPromptSent.current = true;
     recapRef.current = autoPrompt.memoryRecap ?? null;
     setMessages((current) => [...current, { clientKey: nextClientKey(), role: "user", content: autoPrompt.text }]);
+    followingRef.current = true;
     void deliver(autoPrompt.text, []).finally(() => { recapRef.current = null; });
     onAutoPromptSent?.();
   // Runs once per opened recap; deliver reads current state through refs.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoPrompt]);
 
+  // A reply followed from a reopened chat has only its message on screen to send again; one with files is left to the person, so a Retry
+  // never sends it without them.
+  const lastAsked = failed?.followed ? [...messages].reverse().find((entry) => entry.role === "user") : null;
+  const canRetry = failed?.followed ? Boolean(lastAsked?.content) && !lastAsked.attachments?.length && !lastAsked.attachment && !lastAsked.files?.length : Boolean(failed);
+
+  function retryFailed() {
+    if (!failed) return;
+    if (failed.reconnect) {
+      if (busyRef.current) return;
+      const { id, model: replyModel, startedAt, turn, shown, partialKey } = failed.reconnect;
+      setFailed(null);
+      setError("");
+      // The replay starts from the beginning, so the partial copy makes way for it.
+      if (partialKey) setMessages((current) => current.filter((message) => message.clientKey !== partialKey));
+      return attachToRunningReply(id, replyModel, startedAt, 0, turn, shown);
+    }
+    if (failed.followed) { setError(""); return retryInterrupted(messages.length); }
+    // Keep the failed turn's preferences, unless the user has switched models.
+    // A deliberate model switch must still respect the current model's settings.
+    const settings = failed.settings.model === sentModel ? failed.settings : turnSettings();
+    return deliver(failed.content, failed.attachments, { ...failed, settings });
+  }
+
   async function send(event) {
     event.preventDefault();
+    if (dictationPhase !== "idle") return;
+    dictationAttempt.current++;
+    setDictationConsentAsk(false);
     closeMentionPicker();
     const content = draft.trim();
-    if (!content && attachments.length === 0) {
+    // A quote needs a question to go with it; nothing is sent until there is one.
+    if ((!content && attachments.length === 0) || (quote && !content)) {
       inputRef.current?.focus();
       return;
     }
@@ -3867,28 +4579,70 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
       setError("Choose a model to send this message.");
       return;
     }
+    if (!buildMode && !studyMode && unavailableHouseModels[sentModel]) {
+      setError(unavailableHouseModels[sentModel]);
+      return;
+    }
     // Build below Pro: nothing is sent (the server would refuse it too, before any inference or charge).
     if (buildLocked) {
-      setError("Build with VibhavGPT Tecton is available on Pro or Max.");
+      setError("Build with VibhavOS Tecton is available on Pro or Max.");
       return;
     }
     if (visionModelRequired) {
       setError("Choose a model that supports images to ask about an image.");
       return;
     }
-    // A reply is still coming in: the Send button is Stop response until it ends, and the draft stays in the box, untouched (owner
-    // request, 2026-11-15). Nothing is sent or queued behind the person's back.
-    if (busyRef.current || busy) return;
+    // Every file must have finished uploading; one that failed is retried or removed first, so nothing goes without it unsaid.
+    if (anyUploading(attachments)) {
+      setError("Your files are still uploading. Send when they finish, or remove them.");
+      setErrorTitle({ for: "Your files are still uploading. Send when they finish, or remove them.", title: "Not sent yet" });
+      return;
+    }
+    if (attachments.some((item) => item.status === "error")) {
+      // Storage or plan refusals are already explained by the one notice at the top; anything else is said here.
+      setError(attachments.every((item) => item.status !== "error" || item.final) ? "" : "A file didn't upload. Retry it or remove it, then send.");
+      setErrorTitle({ for: "A file didn't upload. Retry it or remove it, then send.", title: "Not sent yet" });
+      return;
+    }
     const selectedAttachments = attachments;
     const turnConnectors = selectedConnectors;
     const turnSkills = selectedSkills;
+    const turnQuote = quote;
+    const inputMethod = inputOrigin.current;
+    inputOrigin.current = "unknown";
+    // A reply is still coming in: this message joins the queue, with its files, connectors, Skills and quote, and goes out by itself
+    // once the replies before it finish (restored at the owner's request, 2026-12-15). The running reply is untouched; Stop stays beside.
+    if (busyRef.current || busy || queue.length) {
+      const id = ++queueId.current;
+      const settings = turnSettings();
+      setQueue((current) => [...current, {
+        id, settings, inputMethod,
+        draftSnapshot: { text: draft, mentions },
+        content,
+        attachments: selectedAttachments,
+        selectedConnectors: turnConnectors,
+        selectedSkills: turnSkills,
+        quote: turnQuote,
+      }]);
+      setDraft("");
+      setAttachments([]);
+      setSelectedSkills([]);
+      setQuote("");
+      closeMentionPicker();
+      setSendPulse((count) => count + 1);
+      requestAnimationFrame(() => stickToBottom());
+      return;
+    }
     if (dictation.listening) dictation.stop();
+    cloudDictate.cancel();
+    setDictationIssue(null);
     setSendPulse((count) => count + 1);
     setDraft("");
+    setQuote("");
     setAttachments([]);
     setSelectedSkills([]);
     closeMentionPicker();
-    await startTurn(content, selectedAttachments, { selectedConnectors: turnConnectors, selectedSkills: turnSkills });
+    await startTurn(content, selectedAttachments, { inputMethod, selectedConnectors: turnConnectors, selectedSkills: turnSkills, quote: turnQuote });
   }
 
   // A follow-up sent from a widget in a reply (a quiz's "Ask VibhavGPT to
@@ -3896,9 +4650,10 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
   // The widget's own state is untouched, since the reply it lives in stays.
   const askFromWidget = (content) => {
     setSendPulse((count) => count + 1);
-    if (busyRef.current || busy) {
-      queueId.current += 1;
-      setQueue((current) => [...current, { id: queueId.current, content, attachments: [] }]);
+    if (busyRef.current || busy || queue.length) {
+      const id = ++queueId.current;
+      const settings = turnSettings();
+      setQueue((current) => [...current, { id, settings, content, attachments: [] }]);
       requestAnimationFrame(() => stickToBottom());
       return;
     }
@@ -3912,8 +4667,19 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
     api(`/api/chat/conversations/${conversationId}/messages/${messageId}/study-results`, { method: "POST", body: JSON.stringify(result) }).catch(() => {});
   };
 
+  // Retry on a reply a restart cut off: the message it answered is sent again, as a new turn, only when the person asks. The cut-off
+  // reply stays in the conversation above it.
+  function retryInterrupted(index) {
+    if (busyRef.current || busy) return;
+    const asked = messages.slice(0, index).reverse().find((entry) => entry.role === "user");
+    if (!asked?.content) return;
+    void startTurn(asked.content, []);
+  }
+
   function startTurn(content, selectedAttachments, turnMentions = {}) {
     setFailed(null);
+    // Sending is a choice to follow what comes next.
+    followFromHere();
     const userKey = nextClientKey();
     setMessages((current) => [
       ...current,
@@ -3921,13 +4687,39 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
         clientKey: userKey,
         role: "user",
         content: content || "Attached file(s)",
+        ...(turnMentions.quote ? { content: composeQuotedMessage(turnMentions.quote, content), quoted: true } : {}),
         attachments: selectedAttachments.map((attachment) => ({
           name: attachment.file.name,
-          image: attachment.file.type.startsWith("image/"),
+          image: isImageAttachment(attachment),
         })),
       },
     ]);
     return deliver(content, selectedAttachments, { ...turnMentions, userKey });
+  }
+
+  // Edit a queued message: it leaves the queue and goes back into the composer with its files, Skills and quote. Only when the composer
+  // is empty, so nothing already typed is overwritten.
+  function editQueued(id) {
+    if (dictationPhase !== "idle") {
+      setError("Finish or cancel dictation before editing a queued message.");
+      setErrorTone("warning");
+      return;
+    }
+    if (draft.trim() || attachments.length || selectedSkills.length || quote) {
+      setError("Send or clear what's in the message box first, then edit the queued message.");
+      setErrorTone("warning");
+      return;
+    }
+    const item = queue.find((entry) => entry.id === id);
+    if (!item) return;
+    setQueue((current) => current.filter((entry) => entry.id !== id));
+    inputOrigin.current = item.inputMethod ?? "unknown";
+    if (item.draftSnapshot) restoreDraft(item.draftSnapshot);
+    else setDraft(item.content);
+    setAttachments(item.attachments);
+    setSelectedSkills(item.selectedSkills ?? []);
+    if (item.quote) setQuote(item.quote);
+    requestAnimationFrame(() => inputRef.current?.focus());
   }
 
   function removeQueued(id) {
@@ -3946,8 +4738,11 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
     const [next, ...rest] = queue;
     setQueue(rest);
     void startTurn(next.content, next.attachments, {
+      settings: next.settings,
+      inputMethod: next.inputMethod,
       selectedConnectors: next.selectedConnectors ?? [],
       selectedSkills: next.selectedSkills ?? [],
+      ...(next.quote ? { quote: next.quote } : {}),
     });
   // startTurn reads current state; the queue moves only on these changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -4019,6 +4814,7 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
         {STUDY_STARTERS.map((label) => <button type="button" className="btn btn--secondary" key={label} onClick={() => { setDraft(label); inputRef.current?.focus(); }}>{(() => { const Icon = STUDY_STARTER_ICON[label] ?? Sparkles; return <Icon size={16} strokeWidth={1.7} aria-hidden="true" />; })()}{label}</button>)}
         {onOpenWritingTools && <button type="button" className="btn btn--secondary study-starters__tool" aria-expanded={Boolean(toolsPanel)} onClick={() => (toolsPanel ? onCloseWritingTools?.() : onOpenWritingTools("detector"))}><PenLine size={16} strokeWidth={1.7} aria-hidden="true" />Writing tools</button>}
       </div>
+      {!toolsPanel && <StudyHome onOpenLibrary={onOpenLibrary} onOpenSession={(id) => onOpenInMode(id, "study")} />}
       {toolsPanel}
     </>
   ) : null;
@@ -4027,13 +4823,20 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
   // layouts cannot drift apart in behaviour, only in arrangement.
   const mentionChips = (
     <ComposerMentionChips
+      connectors={selectedConnectors}
+      onRemoveConnector={(id) => {
+        for (const mention of [...mentions].reverse()) {
+          if (mention.id === id) deleteMention(mention.end, "backward");
+        }
+        inputRef.current?.focus();
+      }}
       skills={selectedSkills}
       onRemoveSkill={(id) => setSelectedSkills((current) => current.filter((entry) => entry.id !== id))}
     />
   );
   const composerInput = (
     <div className="composer__input-wrap">
-      {mentionChips}
+      {narrow && mentionChips}
       {mentionTrigger && (
         <ComposerMentionsPopover
           kind={mentionTrigger.kind}
@@ -4068,6 +4871,9 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
       <textarea
         ref={inputRef}
         className="composer__input"
+        aria-autocomplete={mentionTrigger ? "list" : undefined}
+        aria-controls={mentionTrigger && !mentionsLoading && mentionPickerItems.length ? "composer-choices" : undefined}
+        aria-activedescendant={mentionTrigger && !mentionsLoading && mentionPickerItems.length ? "composer-choice-" + Math.min(mentionHighlight, mentionPickerItems.length - 1) : undefined}
         aria-describedby={selectedConnectors.length > 0 ? "composer-mention-note" : undefined}
         value={draft}
         onChange={handleComposerChange}
@@ -4084,35 +4890,80 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
         onKeyDown={handleComposerKeyDown}
         onClick={(event) => syncMentionTrigger(event.currentTarget.value, event.currentTarget.selectionStart)}
         onKeyUp={(event) => syncMentionTrigger(event.currentTarget.value, event.currentTarget.selectionStart)}
-        placeholder="Ask VibhavGPT"
-        aria-label={studyMode ? "Message VibhavGPT" : buildMode ? "Message VibhavGPT Tecton" : `Message ${modelInfo.full}`}
+        placeholder="Ask VibhavOS"
+        aria-label={studyMode ? "Message VibhavOS" : buildMode ? "Message VibhavOS Tecton" : `Message ${modelInfo.full}`}
         rows="1"
       />
     </div>
   );
+  // "Ask VibhavGPT" from selected text: the quote goes above the message box, the draft is kept as it is, and the caret goes to its end
+  // so the question can be typed straight away. Nothing is sent until the person sends it.
+  // The focus happens inside the press itself, so a phone opens its keyboard (iOS only does that for focus within the gesture).
+  const askAboutSelection = (text) => {
+    setQuote(text);
+    const input = inputRef.current;
+    if (!input) return;
+    input.focus();
+    const end = input.value.length;
+    input.setSelectionRange(end, end);
+  };
+  const quoteAbove = <ComposerQuote quote={quote} onRemove={() => { setQuote(""); inputRef.current?.focus(); }} />;
   const attachmentTray = attachments.length > 0 && (
-    <div className="tray" aria-label="Files attached to your next message">
-      {attachments.map((attachment, index) => (
-        <span className="tray__item" key={`${attachment.file.name}-${attachment.file.lastModified}`}>
-          {attachment.previewUrl ? (
-            <img src={attachment.previewUrl} alt="" />
-          ) : (
-            <FileText size={13} />
-          )}
-          {attachment.file.name}
-          <button type="button" onClick={() => removeAttachment(index)} aria-label={`Remove ${attachment.file.name}`}>
-            <X size={12} strokeWidth={2.4} />
-          </button>
-        </span>
-      ))}
-      {uploadLimits && <small>{attachmentLabel}</small>}
+    <div className="tray" role="group" aria-label={`Files attached to your next message, ${attachments.length} of ${MAX_ATTACHMENTS}`}>
+      {attachments.map((attachment) => {
+        const name = attachment.file.name;
+        const percent = Math.round((attachment.progress ?? 0) * 100);
+        return (
+          <span className="tray__item" key={attachment.key} data-status={attachment.status} title={attachment.status === "error" ? `${name}: ${attachment.error}` : name}>
+            {attachment.previewUrl ? <img src={attachment.previewUrl} alt="" /> : <FileText size={13} aria-hidden="true" />}
+            <span className="tray__name">{name}</span>
+            {attachment.status === "uploading" && (
+              <span className="tray__progress" role="progressbar" aria-label={`Uploading ${name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+                <span style={{ width: `${percent}%` }} />
+              </span>
+            )}
+            {attachment.status === "error" && !attachment.final && (
+              <button type="button" className="tray__retry" onClick={() => retryAttachment(attachment.key)} aria-label={`Retry uploading ${name}`}>
+                <RotateCw size={12} strokeWidth={2.4} aria-hidden="true" />
+              </button>
+            )}
+            <button type="button" onClick={() => removeAttachment(attachment.key)} aria-label={attachment.status === "uploading" ? `Cancel uploading ${name}` : `Remove ${name}`}>
+              <X size={12} strokeWidth={2.4} aria-hidden="true" />
+            </button>
+          </span>
+        );
+      })}
+      <small aria-live="polite">
+        {attachments.filter((item) => item.status === "error").length
+          ? `${attachments.filter((item) => item.status === "error").length} didn't upload · ${attachments.find((item) => item.status === "error").error}`
+          : anyUploading(attachments)
+            ? `Uploading ${attachments.filter((item) => item.status === "uploading").length} of ${attachments.length} now, before you send…`
+            : `${attachments.length} of ${MAX_ATTACHMENTS} uploaded${uploadLimits ? ` · ${attachmentLabel}` : ""}`}
+      </small>
     </div>
   );
+  // One step into the + menu: a row that shows its current value and opens its list in the same panel (never a second floating panel).
+  const addMenuStep = (view, icon, label, value) => (
+    <button key={view} type="button" role="menuitem" className="ui-menu__item composer-add-menu__step" data-view={view} data-rich={value ? "" : undefined} aria-label={value ? `${label}: ${value}` : label} onClick={() => { addViewFromRef.current = view; setAddView(view); }}>
+      <span className="ui-menu__icon" aria-hidden="true">{icon}</span>
+      <span className="ui-menu__text"><span className="ui-menu__name">{label}</span>{value && <small className="ui-menu__description">{value}</small>}</span>
+      <ChevronRight className="composer-add-menu__chevron" size={16} strokeWidth={2} aria-hidden="true" />
+    </button>
+  );
+  const addMenuBack = (label) => (
+    <button type="button" role="menuitem" className="ui-menu__item composer-add-menu__back" aria-label={`Back from ${label}`} onClick={() => setAddView("root")}>
+      <span className="ui-menu__icon" aria-hidden="true"><ArrowLeft size={16} /></span>
+      <span className="ui-menu__text"><span className="ui-menu__name">{label}</span></span>
+    </button>
+  );
+  const showSkills = !buildMode && addCatalogs.skills;
+  const showConnectors = !buildMode && addCatalogs.connectors;
   const addMenu = (
     <Menu
       label="Add to message"
       placement="top"
       className="composer__add"
+      panelClassName="composer-add-menu"
       trigger={({ ref, open, toggle }) => (
         <button
           ref={ref}
@@ -4121,32 +4972,62 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
           aria-label="Add to message"
           aria-haspopup="menu"
           aria-expanded={open}
-          onClick={toggle}
+          onPointerEnter={loadAddCatalogs}
+          onFocus={loadAddCatalogs}
+          onClick={() => { loadAddCatalogs(); if (!open) { addViewFromRef.current = null; setAddView("root"); } toggle(); }}
         >
           <Plus size={19} strokeWidth={2} />
         </button>
       )}
     >
-      {/* Grouped (Slice 6): what to attach, a divider, (Study) the writing tools, a divider, how the reply is written as one named group,
-          a divider, and Custom (which opens Settings). Same rows, same actions. */}
-      <MenuItem icon={<ImageIcon size={16} />} description="Images from your device" onSelect={() => imageInputRef.current?.click()}>Photos</MenuItem>
-      <MenuItem icon={<FileText size={16} />} description="PDF, Word, text, CSV or JSON" onSelect={() => fileInputRef.current?.click()}>Files</MenuItem>
-      {onOpenWritingTools && <>
-        <MenuSeparator />
-        <MenuGroup label="Writing tools">
-          <MenuItem icon={<ScanSearch size={16} />} description="Check text for AI writing patterns" onSelect={() => onOpenWritingTools("detector")}>AI Detector</MenuItem>
-          <MenuItem icon={<Wand2 size={16} />} description="Rewrite robotic text into natural human prose" onSelect={() => onOpenWritingTools("humanizer")}>AI Humanizer</MenuItem>
-        </MenuGroup>
+      {/* Compact (Batch 3): what to attach at the top, and each larger set (writing tools, skills, connectors, response style) one step
+          in, opened in this same panel with a Back row: never a second floating panel. Only what works is offered: skills and connectors
+          appear once their lists are read, and only connected, switched-on connectors are listed. */}
+      {addView === "root" && <>
+        <MenuItem icon={<ImageIcon size={16} />} description="Images from your device. Uploaded as soon as you choose them." onSelect={() => imageInputRef.current?.click()}>Photos</MenuItem>
+        <MenuItem icon={<Paperclip size={16} />} description="PDF, Word, text, CSV or JSON. Uploaded as soon as you choose them." onSelect={() => fileInputRef.current?.click()}>Files</MenuItem>
+        {(onOpenWritingTools || showSkills || showConnectors || responseStyleSupported) && <MenuSeparator />}
+        {studyMode && <MenuItem icon={<BookOpen size={16} />} onSelect={() => onOpenLibrary()}>Study library</MenuItem>}
+        {onOpenWritingTools && addMenuStep("tools", <PenLine size={16} />, "Writing tools", null)}
+        {showSkills && addMenuStep("skills", <Puzzle size={16} />, "Skills", selectedSkills.length ? `${selectedSkills.length} selected` : null)}
+        {showConnectors && addMenuStep("connectors", <Plug size={16} />, "Connectors", usableConnectors.length ? `${usableConnectors.length} connected` : null)}
+        {responseStyleSupported && addMenuStep("style", <AlignLeft size={16} />, "Response style", responseModeLabel)}
       </>}
-      {mode !== "study" && <>
+      {addView === "tools" && onOpenWritingTools && <>
+        {addMenuBack("Writing tools")}
         <MenuSeparator />
-        <MenuGroup label="Response mode">
-          <MenuItem icon={<AlignLeft size={16} />} description="Short, direct answers" selected={quickPreferences.responseStyle === "concise"} onSelect={() => changeResponseStyle("concise")} disabled={busy || !preferencesLoaded}>Concise</MenuItem>
-          <MenuItem icon={<AlignJustify size={16} />} description="Thorough context and examples" selected={quickPreferences.responseStyle === "detailed"} onSelect={() => changeResponseStyle("detailed")} disabled={busy || !preferencesLoaded}>Detailed</MenuItem>
-          <MenuItem icon={<GraduationCap size={16} />} description="Step by step, beginner-friendly" selected={quickPreferences.responseStyle === "friendly"} onSelect={() => changeResponseStyle("friendly")} disabled={busy || !preferencesLoaded}>Learning</MenuItem>
+        <MenuItem icon={<ScanSearch size={16} />} description="Check text for AI writing patterns" onSelect={() => onOpenWritingTools("detector")}>AI Detector</MenuItem>
+      </>}
+      {addView === "skills" && showSkills && <>
+        {addMenuBack("Skills")}
+        <MenuSeparator />
+        <div className="composer-add-menu__list">
+          {sortedSkills.length > 0 ? sortedSkills.map((skill) => (
+            <MenuItem key={skill.id} checked={selectedSkillIdSet.has(skill.id)} description={skill.description || undefined} onSelect={() => toggleSkill(skill)}>{skill.name}</MenuItem>
+          )) : <MenuItem disabled description="Add one from Extensions">No enabled skills</MenuItem>}
+        </div>
+        {onOpenExtensions && <><MenuSeparator /><MenuItem icon={<SettingsIcon size={16} />} onSelect={() => onOpenExtensions("skills")}>Manage skills</MenuItem></>}
+      </>}
+      {addView === "connectors" && showConnectors && <>
+        {addMenuBack("Connectors")}
+        <MenuSeparator />
+        <div className="composer-add-menu__list">
+          {usableConnectors.length > 0 ? usableConnectors.map((connector) => (
+            <MenuItem key={connector.id} icon={<ServiceLogo serviceId={connector.id} size={16} />} onSelect={() => mentionConnectorAtCaret(connector)}>{connectorDisplayName(connector)}</MenuItem>
+          )) : <MenuItem disabled description="Connect one in Extensions">No apps connected</MenuItem>}
+        </div>
+        {onOpenExtensions && <><MenuSeparator /><MenuItem icon={<SettingsIcon size={16} />} onSelect={onOpenExtensions}>Manage connectors</MenuItem></>}
+      </>}
+      {addView === "style" && responseStyleSupported && <>
+        {addMenuBack("Response style")}
+        <MenuSeparator />
+        <MenuGroup label="Response style">
+          {RESPONSE_MODES.map((entry) => (
+            <MenuItem key={entry.value} icon={entry.icon} description={entry.description} selected={quickPreferences.responseStyle === entry.value} onSelect={() => changeResponseStyle(entry.value)} disabled={busy || !preferencesLoaded}>{entry.label}</MenuItem>
+          ))}
         </MenuGroup>
         <MenuSeparator />
-        <MenuItem icon={<SettingsIcon size={16} />} description="Your own instructions in Settings" trailing={<span className="ui-menu__aside">Settings</span>} onSelect={onOpenSettings}>Custom</MenuItem>
+        <MenuItem icon={<SettingsIcon size={16} />} description="Your own instructions" trailing={<span className="ui-menu__aside">Settings</span>} onSelect={onOpenSettings}>Custom</MenuItem>
       </>}
     </Menu>
   );
@@ -4157,7 +5038,7 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
       aria-label="Add to message"
       aria-haspopup="dialog"
       aria-expanded={sheet === "add"}
-      onClick={() => setSheet("add")}
+      onClick={() => { loadAddCatalogs(); setSheet("add"); }}
     >
       <Plus size={19} strokeWidth={2} />
     </button>
@@ -4178,35 +5059,50 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
       type="file"
       style={{ display: "none" }}
       multiple
-      accept=".pdf,.docx,.txt,.md,.csv,.json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,text/csv,application/json"
+      accept={ATTACHMENT_ACCEPT}
       onChange={chooseAttachments}
     />
   );
   const fileInputs = <>{imageInput}{fileInput}</>;
-  const micButton = dictation.supported && (
+  const micButton = (dictation.supported || cloudReady) && (
     <button
       type="button"
       className="composer__mic"
-      aria-label={dictation.listening ? "Stop dictation" : "Dictate a message"}
+      aria-label={dictationActive ? "Stop dictation" : "Dictate a message"}
       title={dictation.listening ? "Stop dictation" : "Dictate"}
-      aria-pressed={dictation.listening}
+      aria-pressed={dictationActive}
+      data-phase={dictationPhase}
+      disabled={dictationPhase === "transcribing" || dictationPhase === "requesting" || dictationConsentAsk}
       onClick={() => {
-        if (dictation.listening) {
-          dictation.stop();
-          inputRef.current?.focus();
-          return;
-        }
-        setError("");
-        dictationBaseRef.current = draft;
-        dictation.start();
+        if (dictationActive) { finishDictation(); return; }
+        void startDictation();
       }}
     >
       <Mic size={18} strokeWidth={2} />
     </button>
   );
+  const dictationBar = (dictationPhase !== "idle" || dictationIssue || dictationConsentAsk) && (
+    <DictationBar
+      phase={dictationPhase}
+      sound={dictation.sound}
+      language={dictationLanguage}
+      onLanguage={(id) => { setDictationLanguage(id); writeDictationLanguage(id); }}
+      onDone={finishDictation}
+      onCancel={cancelDictation}
+      onRetry={() => void startDictation({ retrying: dictationIssue?.engine === "cloud" })}
+      onDismiss={cancelDictation}
+      issue={dictationIssue}
+      consent={dictationConsentAsk}
+      onConsent={answerDictationConsent}
+      cloudOn={cloudReady && cloudConsent === "granted"}
+      cloudOff={cloudReady && cloudConsent === "declined"}
+      onCloudChange={(answer) => { cancelDictation(); writeCloudConsent(answer); setCloudConsent(answer); }}
+      maxSeconds={cloudDictation?.maxSeconds ?? 60}
+    />
+  );
   // While this conversation's reply runs, Send is Stop response, in the same place: it stops that exact reply on the server (requestStop),
   // or, while it is still waiting for a free slot, cancels the wait. It is never shown for another conversation's reply.
-  const sendButton = busy ? (
+  const stopButton = (
     <button
       type="button"
       className="composer__send composer__send--stop"
@@ -4219,8 +5115,20 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
     >
       <Square size={14} strokeWidth={0} fill="currentColor" aria-hidden="true" />
     </button>
+  );
+  // While a reply runs, Stop response stays in place and a typed message gets "Add to queue" beside it (Enter queues it too).
+  const canSend = Boolean(draft.trim() || attachments.length) && !(quote && !draft.trim());
+  const sendButton = busy || queue.length > 0 ? (
+    <>
+      {canSend && (
+        <button className="composer__send composer__send--queue" aria-label="Add to queue" title="Add to queue">
+          <ArrowUp size={18} strokeWidth={2.4} />
+        </button>
+      )}
+      {busy && stopButton}
+    </>
   ) : (
-    <button className="composer__send" aria-label="Send message" title="Send message" disabled={!draft.trim() && !attachments.length}>
+    <button className="composer__send" aria-label="Send message" title="Send message" disabled={!canSend}>
       <ArrowUp size={18} strokeWidth={2.4} />
     </button>
   );
@@ -4231,19 +5139,27 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
         className="chat__scroll"
         data-empty={empty || undefined}
         ref={scrollRef}
-        onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 6)}
+        onScroll={(event) => {
+          const node = event.currentTarget;
+          setScrolled(node.scrollTop > 6);
+          followingRef.current = nextFollowing({ following: followingRef.current, previousTop: lastScrollTopRef.current, scrollTop: node.scrollTop, scrollHeight: node.scrollHeight, clientHeight: node.clientHeight });
+          lastScrollTopRef.current = node.scrollTop;
+        }}
       >
         {loadingConversation ? (
-          <div className="chat__loading"><TypingDots label="Loading conversation" /></div>
+          <ConversationSkeleton />
         ) : empty ? (
           <div className="opening">
+            {/* The account's buddy, above the greeting in Chat, Study and Build (buddy/BuddyContext.jsx). Nothing when it is off or tucked
+                away. Pressing it opens the companion chat (buddy/BuddyCompanion.jsx). */}
+            <BuddySlot surface="home" alive opensCompanion />
             {buildMode ? (
               <>
                 <h1 className="opening__title"><RevealWords text="What are we building?" /></h1>
-                <p className="opening__lede">Build is VibhavGPT's coding model for prototypes, powered by VibhavGPT Tecton. Describe the app, page or tool, and get working code.</p>
+                <p className="opening__lede">Build is VibhavOS's coding model for prototypes, powered by VibhavOS Tecton. Describe the app, page or tool, and get working code.</p>
                 {buildLocked && (
                   <div className="build-gate" role="note" data-locked="true">
-                    <p><strong>Build is included with Pro and Max.</strong> Upgrade to prototype with VibhavGPT Tecton.</p>
+                    <p><strong>Build is included with Pro and Max.</strong> Upgrade to prototype with VibhavOS Tecton.</p>
                     <button type="button" className="btn btn--primary" onClick={() => goProp?.("billing")}>See plans</button>
                   </div>
                 )}
@@ -4279,7 +5195,11 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
               )}
               {message.role === "user" ? (
                 <article className="turn turn--user">
-                  <div className="bubble bubble--user">{message.content}</div>
+                  <div className="bubble bubble--user" data-quotable="">{(() => {
+                    // Only a turn sent with an attached quote shows the quote card; a blockquote the person typed stays plain text.
+                    const { quote: quoted, text } = message.quoted ? splitQuotedMessage(message.content) : {};
+                    return quoted ? <QuotedMessage quote={quoted} text={text} /> : message.content;
+                  })()}</div>
                   {message.attachments?.length > 0 && (
                     <ul className="attached">
                       {message.attachments.map((attachment) => (
@@ -4294,10 +5214,12 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
                 <article className="turn">
                   <div className="turn__byline">
                     <ReplyMark model={studyMode ? null : message.model} />
-                    {studyMode ? "VibhavGPT" : modelLabel(message.model)}
+                    {studyMode ? "VibhavOS" : modelLabel(message.model)}
                   </div>
                   <div className="bubble bubble--assistant bubble--wide">
                     <ReasoningTrace text={message.reasoning ?? ""} seconds={message.thoughtSeconds ?? null} />
+                    <StudyPlaceContext.Provider value={studyMode && !temporaryChat ? { conversationId, openLibrary: onOpenLibrary } : null}>
+                    <div data-quotable="">
                     <AssistantBody
                       text={message.content}
                       sources={message.sources ?? []}
@@ -4306,21 +5228,51 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
                       onAsk={askFromWidget}
                       onStudyResult={message.id && conversationId ? (result) => recordStudyResult(message.id, result) : null}
                     />
+                    </div>
+                    </StudyPlaceContext.Provider>
+                    {studyMode && !temporaryChat && message.id && !message.incomplete && index === messages.length - 1 && (
+                      <StudyFeedback key={message.id} onSuggest={(prompt) => { if (!readDraft().text.trim()) { setDraft(prompt); inputRef.current?.focus(); } }} />
+                    )}
+                    {message.transientSearch && !message.content && <p className="search-answer-note">This answer came from a live web search and is kept only until this tab is closed. Ask again to see a current answer.</p>}
                     {message.incomplete && <p className="response-interrupted" role="status">{message.stopped ? "You stopped this response. This partial answer is not saved." : "Response interrupted. This partial answer is not saved; retry for a complete response."}</p>}
+                    {message.interrupted && !message.incomplete && (
+                      <div className="response-interrupted response-interrupted--saved" role="status">
+                        <span>VibhavOS restarted while writing this reply. What it had written is saved here; nothing was sent again.</span>
+                        {index === messages.length - 1 && (
+                          <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => retryInterrupted(index)}>
+                            <RotateCw size={14} strokeWidth={2} /> Retry
+                          </button>
+                        )}
+                      </div>
+                    )}
                     {message.pendingAction && (
                       <ActionApprovalCard
                         pendingAction={message.pendingAction}
                         onResolved={() => onUsageChanged?.()}
                       />
                     )}
+                    {message.activitySummary?.some(step => typeof step === "string" && step.startsWith("Read from ")) && (
+                      <div className="skills-used">{message.activitySummary.filter(step => typeof step === "string" && step.startsWith("Read from ")).map(step =>
+                        <span key={step} className="skills-used__chip">{step}</span>)}</div>
+                    )}
+                    <SkillsUsed steps={message.activitySummary ?? []} skills={message.skills ?? null} />
                     <SourcesDisclosure sources={message.sources ?? []} steps={message.activitySummary ?? []} />
                     {message.contextReduced && (
                       <p className="turn__context-note" role="note">This conversation is long, so earlier messages were summarized to fit. Your instructions and latest message were sent in full; restate any earlier requirement that matters.</p>
                     )}
-                    {message.attachment && (
+                    {message.files?.length > 1 ? (
+                      <div className="generated-attachments">
+                        {message.files.map((file) => (
+                          <PrivateFileLink key={file.id} className="generated-attachment" href={file.downloadUrl} name={file.name}>
+                            <FileText size={22} />
+                            <span><strong>{file.name}</strong><small>Download file</small></span>
+                          </PrivateFileLink>
+                        ))}
+                      </div>
+                    ) : message.attachment && (
                       <PrivateFileLink className="generated-attachment" href={message.attachment.downloadUrl} name={message.attachment.name}>
                         {message.attachment.kind === "generated-image" ? <PrivateImage lazy loading="lazy" src={message.attachment.previewUrl ?? message.attachment.downloadUrl} alt={message.attachment.name} /> : <FileText size={22} />}
-                        <span><strong>{message.attachment.name}</strong><small>Download file</small></span>
+                        <span><strong>{message.attachment.name}</strong><small>{imageVersionLabel(message.attachment) ? `${imageVersionLabel(message.attachment)} · Download file` : "Download file"}</small></span>
                       </PrivateFileLink>
                     )}
                     {message.attachment?.kind === "generated-image" && Boolean(message.imagePrompt) && (
@@ -4338,13 +5290,24 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
               <article className="turn">
                 <div className="turn__byline">
                   <ReplyMark model={studyMode ? null : streamingModel ?? sentModel} />
-                  {studyMode ? "VibhavGPT" : modelLabel(streamingModel ?? sentModel)}
+                  {studyMode ? "VibhavOS" : modelLabel(streamingModel ?? sentModel)}
                 </div>
                 <div className={`bubble bubble--assistant${streamText ? " bubble--wide" : ""}`}>
                   {liveReasoning && streamText && <ReasoningTrace text={liveReasoning} seconds={liveThought} />}
                   {streamText
                     ? <AssistantBody text={buildMode ? visibleBuildStream(streamText) : streamText} animate={false} streaming sources={liveSources} />
-                    : <ThinkingTool state="thinking" label={<LiveStatusLabel {...livePhase} />} sources={liveSources} />}
+                    : <ThinkingTool state="thinking" label={<LiveStatusLabel {...livePhase} />} sources={liveSources} steps={turnActivity.steps} />}
+                  {/* Text is on screen but the turn has moved on (a tool, a search, the next pass) or gone quiet: keep showing what it is
+                      doing, under the text, with how long the turn has run and what it has finished. */}
+                  {streamText && (turnActivity.afterText || quietAfterText) && (
+                    <ThinkingTool
+                      className="thinking-tool--after-text"
+                      state="thinking"
+                      label={<><LiveStatusLabel {...livePhase} />{!isCountingPhase(livePhase) && <TurnElapsed startedAt={turnActivity.startedAt} />}</>}
+                      sources={liveSources}
+                      steps={turnActivity.steps}
+                    />
+                  )}
                   {stopState === "stopping" && <p className="chat__stopping" role="status">Stopping…</p>}
                   {liveReasoning && !streamText && <ReasoningTrace text={liveReasoning} live />}
                 </div>
@@ -4369,6 +5332,9 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
                         </ul>
                       )}
                     </div>
+                    <IconButton className="chat-queue__edit" label={`Edit queued message: ${(item.content || "attached files").slice(0, 60)}`} onClick={() => editQueued(item.id)}>
+                      <PenLine size={15} strokeWidth={2.2} />
+                    </IconButton>
                     <IconButton className="chat-queue__remove" label={`Remove queued message: ${(item.content || "attached files").slice(0, 60)}`} onClick={() => removeQueued(item.id)}>
                       <X size={15} strokeWidth={2.2} />
                     </IconButton>
@@ -4391,26 +5357,43 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
             <div className="allowance-exhausted__actions">
               <button type="button" className="btn btn--ghost" onClick={() => { setAllowanceBlock(null); setFailed(null); }}>Dismiss</button>
               {failed && (
-                <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => deliver(failed.content, failed.attachments, { selectedConnectors: failed.selectedConnectors ?? [], selectedSkills: failed.selectedSkills ?? [] })}>
+                <button type="button" className="btn btn--secondary" disabled={busy} onClick={retryFailed}>
                   <RotateCw size={14} strokeWidth={2} /> Send again with {MODELS.find((entry) => entry.value === model)?.label ?? "the selected model"}
                 </button>
               )}
             </div>
           </AllowanceExhaustedNotice>
         )}
-        {error && (
+        {(error || (failed && queue.length > 0 && !busy && !allowanceBlock)) && (
           <Banner
             tone={errorTone}
-            title={errorTone === "warning" ? "High demand" : "Couldn't reply"}
+            title={errorTitle.for === error ? errorTitle.title : errorTone === "warning" ? "High demand" : "Couldn't reply"}
             className="chat-banner"
             onDismiss={() => { setError(""); setFailed(null); }}
-            action={failed && (
-              <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => deliver(failed.content, failed.attachments, { selectedConnectors: failed.selectedConnectors ?? [], selectedSkills: failed.selectedSkills ?? [] })}>
+            action={canRetry && (
+              <button type="button" className="btn btn--secondary" disabled={busy} onClick={retryFailed}>
                 <RotateCw size={14} strokeWidth={2} /> Retry
               </button>
             )}
           >
-            {error}
+            {error || "Your last message didn’t get a reply. Retry it or dismiss this notice."}
+          </Banner>
+        )}
+        {vulcanLocked && (
+          <Banner
+            tone="info"
+            title="This conversation stays on Vulcan."
+            className="chat-banner"
+            onDismiss={() => setVulcanLocked(false)}
+            dismissLabel="Dismiss Vulcan notice"
+            action={(
+              <span className="chat-banner__actions">
+                {model !== "vesper" && modelAllowedForTier("vesper", tier, creditBalance) && <button type="button" className="btn btn--secondary" disabled={busy || modelSaving} onClick={() => changeModel("vesper")}>Use Vulcan</button>}
+                {onNewChat && <button type="button" className="btn btn--primary" onClick={() => onNewChat()}>New chat</button>}
+              </span>
+            )}
+          >
+            It has used Vulcan, our strictest privacy tier, so its history isn't passed to another model. Start a new chat to use a different one.
           </Banner>
         )}
         {(() => {
@@ -4423,15 +5406,22 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
           );
         })()}
         {retiredSelection && !model && (
-          <Banner tone="info" title={`VibhavGPT ${RETIRED_HOUSE_NAMES[retiredSelection] ?? "That model"} has been retired.`} help="This model is no longer offered, so nothing is sent until you choose another. Your conversation and the replies it already wrote are kept, with their original names.">Choose an available model to continue. Your conversation is kept.</Banner>
+          <Banner tone="info" title={`VibhavOS ${RETIRED_HOUSE_NAMES[retiredSelection] ?? "That model"} has been retired.`} help="This model is no longer offered, so nothing is sent until you choose another. Your conversation and the replies it already wrote are kept, with their original names.">Choose an available model to continue. Your conversation is kept.</Banner>
         )}
         {visionModelRequired && (
           <Banner tone="info" title="Choose a model that supports images." help="The selected model reads text only, so it can't see the image you attached. Switch to a model that reads images, or remove the image to send just your text." action={imageModelForPlan ? <button type="button" className="btn btn--primary" onClick={() => changeModel(imageModelForPlan.value)}>Switch to {imageModelForPlan.label}</button> : null} />
         )}
 
-        {narrow ? (
+        {dictationActive ? (
+          <section className="composer voice-session" aria-label="Dictation">
+            <div className="voice-session__transcript" dir="auto">{draft}</div>
+            {dictationBar}
+          </section>
+        ) : narrow ? (
           <>
-            <form className="composer" data-layout="pill" data-send-pulse={sendPulse ? (sendPulse % 2 ? "odd" : "even") : undefined} onSubmit={send}>
+            <form className="composer" data-layout="pill" data-quoting={quote ? "" : undefined} data-send-pulse={sendPulse ? (sendPulse % 2 ? "odd" : "even") : undefined} onSubmit={send}>
+              {quoteAbove}
+              {dictationBar}
               {attachmentTray}
               <div className="composer__row">
                 {addSheetButton}
@@ -4443,12 +5433,15 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
             </form>
           </>
         ) : (
-          <form className="composer" data-send-pulse={sendPulse ? (sendPulse % 2 ? "odd" : "even") : undefined} onSubmit={send}>
+          <form className="composer" data-quoting={quote ? "" : undefined} data-send-pulse={sendPulse ? (sendPulse % 2 ? "odd" : "even") : undefined} onSubmit={send}>
+            {quoteAbove}
+            {dictationBar}
             {composerInput}
             {attachmentTray}
             <div className="composer__bar">
               <div className="composer__left">
                 {addMenu}
+                {mentionChips}
                 {imageInput}
               </div>
               {fileInput}
@@ -4511,16 +5504,14 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
               <span>Files</span>
             </button>
           </div>
+          {studyMode && <button type="button" className="add-sheet__row" onClick={() => { closeSheet(); onOpenLibrary(); }}>
+            <BookOpen size={19} strokeWidth={1.9} /><span className="add-sheet__copy">Study library</span>
+          </button>}
           {onOpenWritingTools && <><p className="add-sheet__label">Writing tools</p>
           <div className="add-sheet__list">
             <button type="button" className="add-sheet__row" onClick={() => { closeSheet(); onOpenWritingTools("detector"); }}>
               <ScanSearch size={19} strokeWidth={1.9} />
               <span className="add-sheet__copy">AI Detector<small>Check text for AI writing patterns</small></span>
-              <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
-            </button>
-            <button type="button" className="add-sheet__row" onClick={() => { closeSheet(); onOpenWritingTools("humanizer"); }}>
-              <Wand2 size={19} strokeWidth={1.9} />
-              <span className="add-sheet__copy">AI Humanizer<small>Rewrite robotic text into natural human prose</small></span>
               <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
             </button>
           </div></>}
@@ -4531,34 +5522,40 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
               <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
             </button>
             {levelOptions && (
-              <button type="button" className="add-sheet__row" disabled={busy} onClick={() => setSheet("level")}>
+              <button type="button" className="add-sheet__row" disabled={busy} data-sheet-step="level" onClick={() => setSheet("level")}>
                 <Brain size={19} strokeWidth={1.9} />
                 <span className="add-sheet__copy">Thinking level<small>{unifiedLabel(marketplaceLevel)}</small></span>
                 <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
               </button>
             )}
             {effortApplies && (
-              <button type="button" className="add-sheet__row" disabled={busy || !preferencesLoaded} onClick={() => setSheet("effort")}>
+              <button type="button" className="add-sheet__row" disabled={busy || !preferencesLoaded} data-sheet-step="effort" onClick={() => setSheet("effort")}>
                 <Brain size={19} strokeWidth={1.9} />
                 <span className="add-sheet__copy">Thinking level<small>{unifiedLabel(houseLevel)}</small></span>
                 <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
               </button>
             )}
-          </div>
-          <p className="add-sheet__label">Response mode</p>
-          <div className="add-sheet__list" role="radiogroup" aria-label="Response mode">
-            {RESPONSE_MODES.map((mode) => (
-              <button key={mode.value} type="button" role="radio" aria-checked={quickPreferences.responseStyle === mode.value} className="add-sheet__row" disabled={busy || !preferencesLoaded} onClick={() => void changeResponseStyle(mode.value)}>
-                {mode.icon}
-                <span className="add-sheet__copy">{mode.label}</span>
-                {quickPreferences.responseStyle === mode.value && <Check size={18} strokeWidth={2.6} aria-hidden="true" />}
+            {!buildMode && addCatalogs.skills && (
+              <button type="button" className="add-sheet__row" data-sheet-step="skills" onClick={() => setSheet("skills")}>
+                <Puzzle size={19} strokeWidth={1.9} />
+                <span className="add-sheet__copy">Skills<small>{selectedSkills.length ? `${selectedSkills.length} on for this message` : "None selected"}</small></span>
+                <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
               </button>
-            ))}
-            <button type="button" className="add-sheet__row" onClick={() => { closeSheet(); onOpenSettings(); }}>
-              <SettingsIcon size={19} strokeWidth={1.9} />
-              <span className="add-sheet__copy">Custom</span>
-              <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
-            </button>
+            )}
+            {!buildMode && addCatalogs.connectors && (
+              <button type="button" className="add-sheet__row" data-sheet-step="connectors" onClick={() => setSheet("connectors")}>
+                <Plug size={19} strokeWidth={1.9} />
+                <span className="add-sheet__copy">Connectors<small>{usableConnectors.length ? `${usableConnectors.length} connected` : "None connected"}</small></span>
+                <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
+              </button>
+            )}
+            {responseStyleSupported && (
+              <button type="button" className="add-sheet__row" data-sheet-step="style" onClick={() => setSheet("style")}>
+                <AlignLeft size={19} strokeWidth={1.9} />
+                <span className="add-sheet__copy">Response style<small>{responseModeLabel}</small></span>
+                <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
+              </button>
+            )}
           </div>
           </>}
         </div>
@@ -4573,7 +5570,69 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
         onUpgrade={() => { setPickerOpen(false); go("billing"); }}
         disabled={busy || modelSaving}
       />
-      <BottomSheet open={narrow && sheet === "level" && Boolean(levelOptions)} onClose={closeSheet} title="Thinking level">
+      <BottomSheet open={narrow && sheet === "skills"} onClose={closeSheet} onBack={backToAddSheet} backLabel="Back to Add to message" title="Skills">
+        <div className="add-sheet">
+          <div className="add-sheet__list">
+            {sortedSkills.length > 0 ? sortedSkills.map((skill) => {
+              const on = selectedSkillIdSet.has(skill.id);
+              return (
+                <button key={skill.id} type="button" role="switch" aria-checked={on} className="add-sheet__row" onClick={() => toggleSkill(skill)}>
+                  <Puzzle size={19} strokeWidth={1.9} />
+                  <span className="add-sheet__copy">{skill.name}{skill.description && <small>{skill.description}</small>}</span>
+                  <SwitchTrack on={on} className="ui-menu__switch" />
+                </button>
+              );
+            }) : <p className="add-sheet__empty">No enabled skills.</p>}
+            {onOpenExtensions && (
+              <button type="button" className="add-sheet__row" onClick={() => { closeSheet(); onOpenExtensions("skills"); }}>
+                <SettingsIcon size={19} strokeWidth={1.9} />
+                <span className="add-sheet__copy">Manage skills</span>
+                <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+      </BottomSheet>
+      <BottomSheet open={narrow && sheet === "connectors"} onClose={closeSheet} onBack={backToAddSheet} backLabel="Back to Add to message" title="Connectors">
+        <div className="add-sheet">
+          <div className="add-sheet__list">
+            {usableConnectors.length > 0 ? usableConnectors.map((connector) => (
+              <button key={connector.id} type="button" className="add-sheet__row" onClick={() => { closeSheet(); mentionConnectorAtCaret(connector); }}>
+                <ServiceLogo serviceId={connector.id} size={19} />
+                <span className="add-sheet__copy">{connectorDisplayName(connector)}<small>Mention it in your message</small></span>
+              </button>
+            )) : <p className="add-sheet__empty">No apps connected.</p>}
+            {onOpenExtensions && (
+              <button type="button" className="add-sheet__row" onClick={() => { closeSheet(); onOpenExtensions(); }}>
+                <SettingsIcon size={19} strokeWidth={1.9} />
+                <span className="add-sheet__copy">Manage connectors</span>
+                <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+      </BottomSheet>
+      <BottomSheet open={narrow && sheet === "style" && responseStyleSupported} onClose={closeSheet} onBack={backToAddSheet} backLabel="Back to Add to message" title="Response style">
+        <div className="add-sheet">
+          <div className="add-sheet__list" role="radiogroup" aria-label="Response style">
+            {RESPONSE_MODES.map((entry) => (
+              <button key={entry.value} type="button" role="radio" aria-checked={quickPreferences.responseStyle === entry.value} className="add-sheet__row" disabled={busy || !preferencesLoaded} onClick={() => { void changeResponseStyle(entry.value); closeSheet(); }}>
+                {entry.icon}
+                <span className="add-sheet__copy">{entry.label}<small>{entry.description}</small></span>
+                {quickPreferences.responseStyle === entry.value && <Check size={18} strokeWidth={2.6} aria-hidden="true" />}
+              </button>
+            ))}
+          </div>
+          <div className="add-sheet__list">
+            <button type="button" className="add-sheet__row" onClick={() => { closeSheet(); onOpenSettings(); }}>
+              <SettingsIcon size={19} strokeWidth={1.9} />
+              <span className="add-sheet__copy">Custom instructions<small>Your own instructions in Settings</small></span>
+              <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
+      <BottomSheet open={narrow && sheet === "level" && Boolean(levelOptions)} onClose={closeSheet} onBack={backToAddSheet} backLabel="Back to Add to message" title="Thinking level">
         <div className="model-sheet" role="radiogroup" aria-label="Thinking level for your next response">
           {(levelOptions ?? []).map((option) => (
             <button key={option.value} type="button" role="radio" aria-checked={marketplaceLevel === option.value} className="model-sheet__option" disabled={busy} onClick={() => { changeThinkingLevel(model, option.value); closeSheet(); }}>
@@ -4584,7 +5643,7 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
           ))}
         </div>
       </BottomSheet>
-      <BottomSheet open={narrow && sheet === "effort"} onClose={closeSheet} title="Thinking level">
+      <BottomSheet open={narrow && sheet === "effort"} onClose={closeSheet} onBack={backToAddSheet} backLabel="Back to Add to message" title="Thinking level">
         <div className="model-sheet" role="radiogroup" aria-label="Thinking level for your next response">
           {THINKING_OPTIONS.map((option) => {
             const selected = houseLevel === option.value;
@@ -4622,6 +5681,7 @@ function Chat({ initialDraft = "", onDraftChange, user, userName, tier = "free",
           <button type="button" className="btn btn--primary" onClick={() => { setLeaveTemporaryOpen(false); onExitTemporaryChat?.(); }}>Start a normal chat</button>
         </div>
       </Modal>
+      <AskFromSelection containerRef={scrollRef} onAsk={askAboutSelection} disabled={studyMode || buildMode} />
     </section>
   );
 }
@@ -4689,15 +5749,223 @@ function MediaSettingsCard() {
   }
   return (
     <div className="settings-stack">
-      <SettingsGroup title="Image watermark" description="A small black-and-white VibhavGPT mark in the bottom-right corner of images made for you, on screen and in downloads.">
-        <SettingsRow label="Add the VibhavGPT mark" description={state.locked ? "Images on the Free plan always carry the mark. Paid plans can turn it off." : "Off unless you turn it on. Applies to all your images, including ones already made, whenever they're opened or downloaded."}>
-          <Segmented
-            label="Watermark"
-            value={state.enabled ? "on" : "off"}
-            onChange={(value) => void choose(value)}
-            disabled={state.loading || saving || state.locked}
-            options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]}
-          />
+      <SettingsGroup title="Image watermark" description="A small black-and-white VibhavOS mark in the bottom-right corner of images made for you, on screen and in downloads.">
+        <SettingsRow label="Add the VibhavOS mark" description={state.locked ? "Images on the Free plan always carry the mark. Paid plans can turn it off." : "Off unless you turn it on. Applies to all your images, including ones already made, whenever they're opened or downloaded."}>
+          <Switch ariaLabel="Add the VibhavOS mark" checked={Boolean(state.enabled)} disabled={state.loading || saving || state.locked}
+            onChange={(event) => void choose(event.target.checked ? "on" : "off")} />
+        </SettingsRow>
+        {error && <p className="note note--error" role="alert">{error}</p>}
+      </SettingsGroup>
+    </div>
+  );
+}
+
+// The VibhavGPT Buddy (buddy/): show or hide it, and its name, shape and colour, saved to the account (account_preferences.buddy).
+// Show/Hide saves at once, so turning it off is one click; the look is edited on top of the saved record with a live preview, and only
+// the fields that were changed are sent, so a save never writes back values the person did not touch.
+//
+// One compact status in the footer, as in the rest of Settings, says where things stand: "Buddy enabled" or "Buddy disabled", and after
+// it whether the look has unsaved changes, is saving or was saved. A failure takes its place, in words, until the next try of the same
+// kind. Show/Hide and the look are saved separately (and may overlap), so each keeps its own error: a later save never hides an earlier
+// failure.
+function BuddySettingsCard() {
+  const { buddy, status, nameWithheld, saveBuddy, reload } = useBuddy();
+  const [edits, setEdits] = useState({});
+  const [nameError, setNameError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [toggling, setToggling] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [toggleError, setToggleError] = useState("");
+  const [lookError, setLookError] = useState("");
+  const draft = normalizeBuddy({ ...buddy, ...edits });
+  const pending = buddyChanges(buddy, draft);
+  const dirty = Object.keys(pending).length > 0;
+  // Batch 4 (#21): a name with a link or email address can't be saved; the server's refusal (word list) shows under the name too.
+  const nameBlocked = "name" in pending && Boolean(buddyNameIssue(draft.name));
+
+  async function onChange(next) {
+    if (next.enabled !== buddy.enabled) {
+      setToggleError("");
+      setToggling(true);
+      setSaved(false);
+      try {
+        await saveBuddy({ enabled: next.enabled });
+        if (!dirty) setSaved(true);
+      } catch (error) {
+        setToggleError(`${next.enabled ? "Your buddy couldn't be shown" : "Your buddy couldn't be hidden"}: ${error.message || "try again."}`);
+      } finally {
+        setToggling(false);
+      }
+      return;
+    }
+    setLookError("");
+    setSaved(false);
+    const { enabled: _enabled, ...look } = buddyChanges(buddy, next);
+    if (look.name !== edits.name) setNameError("");
+    setEdits(look);
+  }
+
+  async function save() {
+    setSaving(true);
+    setLookError("");
+    setSaved(false);
+    try {
+      await saveBuddy(pending);
+      setEdits({});
+      setNameError("");
+      setSaved(true);
+    } catch (error) {
+      if (error?.code === "buddy_name_not_allowed") setNameError(error.message);
+      setLookError(error.message || "Your buddy couldn't be saved. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const errors = [toggleError, lookError].filter(Boolean);
+  const progress = saving || toggling ? "Saving…" : dirty ? "Unsaved changes" : saved ? "Saved" : "";
+  return (
+    <SettingsGroup
+      title="Buddy"
+      description="A small companion across your workspace, with its own chat. Saved to your account, so it follows you to every device."
+      id="buddy-settings"
+      footer={(
+        <>
+          <div className="buddy-status">
+            {errors.length > 0 ? errors.map((text) => (
+              <p key={text} className="buddy-status__error" role="alert"><X size={14} strokeWidth={2.4} aria-hidden="true" />{text}</p>
+            )) : (
+              <p className="buddy-status__state" role="status" data-enabled={status === "loading" ? undefined : String(buddy.enabled)}>
+                {status === "loading" ? "Getting your buddy…" : (
+                  <>
+                    <span className="buddy-status__dot" aria-hidden="true" />
+                    {buddy.enabled ? "Buddy enabled" : "Buddy disabled"}
+                    {progress && (
+                      <span className="buddy-status__progress" data-progress={saving || toggling ? "saving" : dirty ? "unsaved" : "saved"}>
+                        <span aria-hidden="true"> · </span>
+                        {progress === "Saved" && <Check size={14} strokeWidth={2.4} aria-hidden="true" />}
+                        {progress}
+                      </span>
+                    )}
+                  </>
+                )}
+              </p>
+            )}
+          </div>
+          <div className="buddy-settings__actions">
+            <button type="button" className="btn btn--secondary" disabled={!dirty || saving} onClick={() => { setEdits({}); setLookError(""); setNameError(""); }}>Discard changes</button>
+            <button type="button" className="btn btn--primary" disabled={!dirty || saving || nameBlocked || status === "loading"} onClick={() => void save()}>{saving ? "Saving…" : "Save buddy"}</button>
+          </div>
+        </>
+      )}
+    >
+      {status === "error" && (
+        <p className="note" role="status">
+          Your saved buddy couldn't be loaded, so this shows the last copy on this device. Changes you save here still apply only to what you change.{" "}
+          <button type="button" className="btn btn--quiet" onClick={reload}>Try again</button>
+        </p>
+      )}
+      {nameWithheld && !("name" in pending) && (
+        <p className="note" role="status" data-buddy-name-withheld="">
+          Your buddy's saved name can't be used any more, so it's going by {buddy.name} for now. Give it a new name below; its look and your other settings are unchanged.
+        </p>
+      )}
+      <SettingsRow stacked>
+        <BuddyCustomizer value={draft} onChange={(next) => void onChange(next)} disabled={status === "loading" || saving} toggleLabel="Show your buddy" nameError={nameError} />
+      </SettingsRow>
+    </SettingsGroup>
+  );
+}
+
+// NSFW replies (2026-11-24, src/chat/output-safety.js; shown as "NSFW" since 2026-11-26, stored as matureContent). Off by default. The server reads it from the account, never from the page:
+// changing it here only saves it. It never lifts the rules that always apply.
+function ContentSettingsCard() {
+  const [state, setState] = useState({ loading: true, enabled: false });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const read = (preferences) => ({ loading: false, enabled: preferences?.matureContent?.enabled === true });
+  useEffect(() => {
+    let cancelled = false;
+    api("/api/me/preferences", { cache: "no-store" })
+      .then(({ preferences }) => { if (!cancelled) setState(read(preferences)); })
+      .catch(() => { if (!cancelled) { setState((current) => ({ ...current, loading: false })); setError("Your content setting could not be loaded."); } });
+    return () => { cancelled = true; };
+  }, []);
+  async function choose(value) {
+    const enabled = value === "on";
+    if (enabled === state.enabled) return;
+    const previous = state.enabled;
+    setSaving(true); setError("");
+    setState((current) => ({ ...current, enabled }));
+    try {
+      const { preferences } = await api("/api/me/preferences", { method: "PATCH", body: JSON.stringify({ matureContent: enabled }) });
+      setState(read(preferences));
+    } catch (err) {
+      setState((current) => ({ ...current, enabled: previous }));
+      setError(err.message || "That setting couldn't be saved. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <div className="settings-stack">
+      <SettingsGroup title="Content in replies" description="Replies are checked before you see them. Detection is careful but not perfect.">
+        <SettingsRow
+          label="NSFW"
+          description={state.enabled
+            ? "On: replies may include profanity and descriptive violence. Explicit sexual content, hateful or abusive content, slurs, and anything involving minors stay blocked."
+            : "Off: profanity is masked, and explicit sexual content and graphic violence are not shown. Hateful or abusive content and slurs are always blocked."}
+        >
+          <Switch ariaLabel="NSFW content in replies" checked={Boolean(state.enabled)} disabled={state.loading || saving}
+            onChange={(event) => void choose(event.target.checked ? "on" : "off")} />
+        </SettingsRow>
+        {error && <p className="note note--error" role="alert">{error}</p>}
+      </SettingsGroup>
+    </div>
+  );
+}
+
+// Use this conversation for images (2026-11-29, src/generation/image-handoff.js): on by default. Off, an image asked for in Chat or Study is
+// made from the request alone. The server reads it from the account, never from the page.
+function ImageContextSettingsCard() {
+  const [imageContext, setImageContext] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [savingImageContext, setSavingImageContext] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    api("/api/me/preferences", { cache: "no-store" })
+      .then(({ preferences }) => { if (!cancelled) { setImageContext(preferences?.imageContext?.enabled !== false); setLoading(false); } })
+      .catch(() => { if (!cancelled) { setLoading(false); setError("This setting could not be loaded."); } });
+    return () => { cancelled = true; };
+  }, []);
+  async function chooseImageContext(value) {
+    const enabled = value === "on";
+    if (enabled === imageContext) return;
+    const previous = imageContext;
+    setSavingImageContext(true); setError("");
+    setImageContext(enabled);
+    try {
+      const { preferences } = await api("/api/me/preferences", { method: "PATCH", body: JSON.stringify({ imageContext: enabled }) });
+      setImageContext(preferences?.imageContext?.enabled !== false);
+    } catch (err) {
+      setImageContext(previous);
+      setError(err.message || "That setting couldn't be saved. Try again.");
+    } finally {
+      setSavingImageContext(false);
+    }
+  }
+  return (
+    <div className="settings-stack">
+      <SettingsGroup title="Images in Chat and Study" description="When you ask for an image that refers to the conversation, a few recent messages can help describe it. Email addresses, phone numbers, card numbers and keys are always left out.">
+        <SettingsRow
+          label="Use this conversation for images"
+          description={imageContext
+            ? "On: an image request like \"draw that analogy\" uses the last few messages. Under each image, \"Prompt used\" shows what was sent."
+            : "Off: images are made from your request alone, and nothing else from the conversation is sent."}
+        >
+          <Switch ariaLabel="Use this conversation for images" checked={Boolean(imageContext)} disabled={loading || savingImageContext}
+            onChange={(event) => void chooseImageContext(event.target.checked ? "on" : "off")} />
         </SettingsRow>
         {error && <p className="note note--error" role="alert">{error}</p>}
       </SettingsGroup>
@@ -4736,15 +6004,14 @@ function MemorySettingsCard() {
     }
   }
   const countLabel = state.loading ? "Checking saved memory…" : state.count === 0 ? "No saved memories" : `${state.count} saved ${state.count === 1 ? "memory" : "memories"}`;
-  const onOff = [{ value: "on", label: "On" }, { value: "off", label: "Off" }];
   return (
     <div className="settings-stack">
       <SettingsGroup title="How memory works" description="Using memories and saving new ones are separate. Turning either off deletes nothing: your saved memories stay until you delete or clear them. A project's memories are used only in that project's chats, and temporary chats never use or save memory.">
         <SettingsRow label="Use memory when answering" description="Include your saved memories in your chats. Off: none are read or sent with your messages.">
-          <Segmented label="Use memory when answering" value={state.use ? "on" : "off"} onChange={(value) => void toggle("use", value)} options={onOff} />
+          <Switch ariaLabel="Use memory when answering" checked={Boolean(state.use)} onChange={(event) => void toggle("use", event.target.checked ? "on" : "off")} />
         </SettingsRow>
-        <SettingsRow label="Save new memories" description="Let VibhavGPT save lasting details you share, and things you ask it to remember. Off: nothing new is saved.">
-          <Segmented label="Save new memories" value={state.save ? "on" : "off"} onChange={(value) => void toggle("save", value)} options={onOff} />
+        <SettingsRow label="Save new memories" description="Let VibhavOS save lasting details you share, and things you ask it to remember. Off: nothing new is saved.">
+          <Switch ariaLabel="Save new memories" checked={Boolean(state.save)} onChange={(event) => void toggle("save", event.target.checked ? "on" : "off")} />
         </SettingsRow>
         <SettingsRow label="Saved memories" description={countLabel}>
           <button type="button" className="btn btn--danger" disabled={state.loading || saving || state.count === 0} onClick={() => setClearOpen(true)}>
@@ -4760,8 +6027,8 @@ function MemorySettingsCard() {
 
 // Where a memory came from, in words. Rows saved before provenance existed say only what is known.
 const MEMORY_ORIGIN_LABEL = {
-  explicit: "You asked VibhavGPT to remember this",
-  inferred: "VibhavGPT saved this from a chat",
+  explicit: "You asked VibhavOS to remember this",
+  inferred: "VibhavOS saved this from a chat",
   manual: "Added by you",
   import: "Imported by you",
 };
@@ -4787,6 +6054,14 @@ const factForDisplay = (content) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
+const INTERRUPTED_SEEN_KEY = "vibhavgpt-interrupted-seen";
+function readInterruptedSeen() {
+  try { const saved = JSON.parse(localStorage.getItem(INTERRUPTED_SEEN_KEY) || "[]"); return Array.isArray(saved) ? saved.filter((id) => typeof id === "string") : []; } catch { return []; }
+}
+function writeInterruptedSeen(ids) {
+  try { localStorage.setItem(INTERRUPTED_SEEN_KEY, JSON.stringify(ids.slice(-30))); } catch { /* this device only */ }
+}
+
 function MemoryUpdatedToast({ facts, onOpen, onDismiss }) {
   const shown = facts.slice(0, 3);
   const more = facts.length - shown.length;
@@ -4798,17 +6073,17 @@ function MemoryUpdatedToast({ facts, onOpen, onDismiss }) {
           {shown.map((fact) => <li key={fact.id}>{factForDisplay(fact.content)}</li>)}
           {more > 0 && <li className="memory-toast__more">and {more} more</li>}
         </ul>
-        <span className="memory-toast__cta">See what VibhavGPT learned <ChevronRight size={15} strokeWidth={2.2} aria-hidden="true" /></span>
+        <span className="memory-toast__cta">See what VibhavOS learned <ChevronRight size={15} strokeWidth={2.2} aria-hidden="true" /></span>
       </button>
       <IconButton className="memory-toast__close" label="Dismiss" onClick={onDismiss}><X size={16} strokeWidth={2} /></IconButton>
     </div>
   );
 }
 
-const EXPORT_PROMPT = `Please export what you know about me as a structured memory summary for another assistant. Only include information I explicitly shared, never guesses. Organize it under these headings: Preferences, Profile, Academics, Interests, Recent Work, and Tools. For a recurring named project or topic, use its own heading (for example, "## VibhavGPT"). Use one bullet per durable fact and include a rough date or timeframe when known. Do not include private secrets, passwords, or information about you/your system.`;
+const EXPORT_PROMPT = `Please export what you know about me as a structured memory summary for another assistant. Only include information I explicitly shared, never guesses. Organize it under these headings: Preferences, Profile, Academics, Interests, Recent Work, and Tools. For a recurring named project or topic, use its own heading (for example, "## VibhavOS"). Use one bullet per durable fact and include a rough date or timeframe when known. Do not include private secrets, passwords, or information about you/your system.`;
 
 const MEMORY_GROUPS = [
-  { id: "preferences", section: "You", title: "Preferences", summary: "How you want VibhavGPT to respond." },
+  { id: "preferences", section: "You", title: "Preferences", summary: "How you want VibhavOS to respond." },
   { id: "profile", section: "You", title: "Profile", summary: "Personal context picked up from your chats." },
   { id: "academics", section: "Topics", title: "Academics", summary: "Study goals, classes, and learning context." },
   { id: "interests", section: "Topics", title: "Interests", summary: "Interests that help make conversations more relevant." },
@@ -5006,7 +6281,7 @@ function Memory({ onMemoriesAdded, onOpenConversation }) {
 
       {error && <p className="note note--error" role="alert">{error}</p>}
       {memoryEnabled === false && saveEnabled === false && (
-        <p className="note note--info">Memory is off. VibhavGPT isn't using or saving memories in your chats. Your saved memories are kept. Turn it back on in Settings.</p>
+        <p className="note note--info">Memory is off. VibhavOS isn't using or saving memories in your chats. Your saved memories are kept. Turn it back on in Settings.</p>
       )}
       {memoryEnabled === false && saveEnabled !== false && (
         <p className="note note--info">Using memory is off: these memories aren't included in your chats, but new ones can still be saved. Nothing here was deleted.</p>
@@ -5101,7 +6376,7 @@ function Memory({ onMemoriesAdded, onOpenConversation }) {
                   style={{ minHeight: 200 }}
                   value={importText}
                   onChange={(event) => setImportText(event.target.value)}
-                  placeholder={"## Profile\n- I live in…\n\n## Preferences\n- I prefer concise answers…\n\n## VibhavGPT\n- I am rebuilding the memory page…"}
+                  placeholder={"## Profile\n- I live in…\n\n## Preferences\n- I prefer concise answers…\n\n## VibhavOS\n- I am rebuilding the memory page…"}
                 />
                 <div>
                   <button type="button" className="btn btn--primary" disabled={importing || !importText.trim()} onClick={importMemory}>
@@ -5113,7 +6388,7 @@ function Memory({ onMemoriesAdded, onOpenConversation }) {
             </article>
           </>
         ) : loading ? (
-          <TypingDots label="Loading memory" />
+          <ListSkeleton label="Loading memory" />
         ) : facts.length === 0 ? (
           <div className="empty-state">
             <strong>Nothing saved yet</strong>
@@ -5193,22 +6468,27 @@ const RESPONSE_STYLES = [
   { value: "friendly", label: "Friendly", description: "Warm and beginner-friendly." },
 ];
 
-// The sidebar items a person can hide (the ids match SIDEBAR_ITEM_IDS in src/profile/preferences.js).
+// The sidebar items a person can hide (the ids match SIDEBAR_ITEM_IDS in src/profile/preferences.js), grouped by where they sit.
+// Each keeps its page reachable from its row here, so hiding one never strands it.
 const SIDEBAR_ITEMS = [
-  { id: "projects", label: "Projects", description: "Your projects, above your chats." },
-  { id: "library", label: "Library", description: "Files and images from your chats." },
-  { id: "memory", label: "Memory", description: "What VibhavGPT remembers about you." },
-  { id: "billing", label: "Plan", description: "Your plan and billing." },
-  { id: "extensions", label: "Extensions", description: "Connectors and skills." },
-  { id: "apps", label: "Apps", description: "The Android and Windows apps." },
-  { id: "sources", label: "Sources", description: "The public source code." },
-  { id: "merch", label: "Merch Store", description: "VibhavGPT merchandise." },
+  { title: "Sidebar", description: "New chat, search and your account always stay. Saved to your account.", id: "sidebar-items", items: [
+    { id: "projects", label: "Projects", description: "Your projects. When off, their chats are listed under Recent." },
+    { id: "extensions", label: "Extensions", description: "Connectors and skills.", page: "extensions" },
+    { id: "sources", label: "Sources", description: "The public source code.", href: "/sources" },
+  ] },
+  { title: "Account menu", description: "Settings and Usage always stay.", id: "sidebar-account-items", items: [
+    { id: "library", label: "Library", description: "Files and images from your chats.", page: "library" },
+    { id: "memory", label: "Memory", description: "What VibhavOS remembers about you.", page: "memory" },
+    { id: "billing", label: "Plan and billing", description: "Your plan and billing.", page: "billing" },
+    { id: "apps", label: "Apps", description: "The Android and Windows apps.", href: "/apps", webOnly: true },
+    { id: "merch", label: "Merch Store", description: "VibhavOS merchandise.", href: "https://store.vibhavgpt.com", webOnly: true },
+  ] },
 ];
 
 function Settings({
   section = "profile", onSectionChange, onBack = () => {}, user, appearance, tier = "free", creditBalance = 0, onDeleted, onLegal, onOpenUsage, onOpenBilling = () => {},
   onboarding = defaultOnboarding(), onSaveOnboarding = async () => {}, onRerunOnboarding = () => {}, onUserChange = async () => {},
-  sidebarHidden = [], onSidebarHiddenChange = () => {},
+  sidebarHidden = [], onSidebarHiddenChange = () => {}, onOpenPage = () => {},
 }) {
   const { accentId, setAccentId, themeIds = { chat: appearance.themeId, study: appearance.themeId }, setSurfaceTheme = (_which, value) => appearance.setThemeId?.(value), systemTheme = appearance.resolved, effects = "glass", setEffects = () => {}, topography = "on", setTopography = () => {}, studyTopography = "on", setStudyTopography = () => {}, motion = "system", setMotion = () => {} } = appearance;
   const creditsMode = useCreditsMode();
@@ -5333,17 +6613,35 @@ function Settings({
 
   const meta = SETTINGS_META[section] ?? SETTINGS_META.account;
 
+  // Settings is a floating panel over the workspace (2026-11-20): its content scrolls on its own, from the top of each section.
+  const sectionsRef = useRef(null);
+  useEffect(() => { sectionsRef.current?.scrollTo?.({ top: 0 }); }, [section]);
+  // Escape closes it, like any dialog, unless the delete confirmation is open or the key belongs to a field or an open menu.
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented || deleteOpen) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.closest("input, textarea, select, [contenteditable='true'], [role='listbox'], [role='menu']"))) return;
+      if (document.querySelector(".ui-modal, [role='dialog'][aria-modal='true']:not(.settings__layout)")) return;
+      onBack();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [deleteOpen, onBack]);
+
   return (
     <main className="page settings">
-      <div className="settings__layout">
+      {/* HoloMosaic behind the panel; never takes a click, still with reduced motion (components/SettingsBackdrop.jsx). */}
+      <SettingsBackdrop />
+      <div className="settings__layout" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         {/* Every section sits in one dock across the top: three clusters of
             icon tiles. Each tile opens that section's own page. */}
         <header className="settings__top">
-          <h1 className="settings__title">Settings</h1>
+          <h1 className="settings__title" id="settings-title">Settings</h1>
           <SettingsIndex current={section} onChange={onSectionChange} onBack={onBack} />
         </header>
 
-        <div className="settings__sections">
+        <div className="settings__sections" ref={sectionsRef}>
           <div className="settings__content" id={`settings-${section === "your-data" || section === "data-controls" ? "data" : section === "delete-account" ? "delete" : section}`}>
             <SettingsSectionHeader title={meta.title} tone={meta.tone}>
               {section === "personality" || section === "personalization" ? `${personalityHeadline(personality)} These are the answers from your setup. Change any of them here, or run the whole thing again.` : meta.description}
@@ -5440,34 +6738,29 @@ function Settings({
                     />
                   </SettingsRow>
                   <SettingsRow label="Chat background" description="Soft contour lines behind your conversation. They sit over your sky. They are off to save data on slower devices.">
-                    <Segmented
-                      label="Chat background"
-                      value={topography}
-                      onChange={setTopography}
-                      options={[{ value: "on", label: "Contours" }, { value: "off", label: "Plain" }]}
-                    />
+                    <Switch ariaLabel="Chat background" checked={topography === "on"} onChange={(event) => setTopography(event.target.checked ? "on" : "off")} />
                   </SettingsRow>
                   <SettingsRow label="Study contours" description="The same contour lines behind Study, chosen separately from Chat.">
-                    <Segmented
-                      label="Study contours"
-                      value={studyTopography}
-                      onChange={setStudyTopography}
-                      options={[{ value: "on", label: "Contours" }, { value: "off", label: "Plain" }]}
-                    />
+                    <Switch ariaLabel="Study contours" checked={studyTopography === "on"} onChange={(event) => setStudyTopography(event.target.checked ? "on" : "off")} />
                   </SettingsRow>
                 </SettingsGroup>
-                <SettingsGroup title="Sidebar" description="Choose what the sidebar shows. New chat, search and your account always stay. Saved to your account." id="sidebar-items">
-                  {SIDEBAR_ITEMS.map((item) => (
-                    <SettingsRow key={item.id} label={item.label} description={item.description}>
-                      <Segmented
-                        label={`${item.label} in the sidebar`}
-                        value={sidebarHidden.includes(item.id) ? "hide" : "show"}
-                        onChange={(value) => onSidebarHiddenChange(value === "hide" ? [...new Set([...sidebarHidden, item.id])] : sidebarHidden.filter((id) => id !== item.id))}
-                        options={[{ value: "show", label: "Show" }, { value: "hide", label: "Hide" }]}
-                      />
-                    </SettingsRow>
-                  ))}
-                </SettingsGroup>
+                {SIDEBAR_ITEMS.map((group) => (
+                  <SettingsGroup key={group.id} title={group.title} description={group.description} id={group.id}>
+                    {visibleAppLinks(group.items).map((item) => (
+                      <SettingsRow key={item.id} label={item.label} description={item.description}>
+                        {(item.page || item.href) && (
+                          <a className="settings-row__open" href={item.href ?? `/app/${item.page}`} aria-label={`Open ${item.label}`}
+                            {...(item.href ? { target: "_blank", rel: "noopener noreferrer" } : { onClick: (event) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); onOpenPage(item.page); } })}>Open</a>
+                        )}
+                        <Switch
+                          ariaLabel={`${item.label} in the sidebar`}
+                          checked={!sidebarHidden.includes(item.id)}
+                          onChange={(event) => onSidebarHiddenChange(event.target.checked ? sidebarHidden.filter((id) => id !== item.id) : [...new Set([...sidebarHidden, item.id])])}
+                        />
+                      </SettingsRow>
+                    ))}
+                  </SettingsGroup>
+                ))}
                 <SettingsGroup title="Motion" description="For comfort, including motion sensitivity." id="motion">
                   <SettingsRow label="Reduce motion" description="Stop animated backgrounds and reduce movement. Backgrounds stay, standing still.">
                     <Segmented
@@ -5478,6 +6771,8 @@ function Settings({
                     />
                   </SettingsRow>
                 </SettingsGroup>
+                <BuddySettingsCard />
+                <BuddyPersonalizationCard SettingsGroup={SettingsGroup} SettingsRow={SettingsRow} />
               </div>
             )}
 
@@ -5488,7 +6783,7 @@ function Settings({
                     <ChoiceCards label="Response style" value={responseStyle} onChange={setResponseStyle} options={RESPONSE_STYLES} />
                   </SettingsRow>
                 </SettingsGroup>
-                <SettingsGroup title="Personal instructions" description="Anything VibhavGPT should always keep in mind when it answers you." id="custom-instructions">
+                <SettingsGroup title="Personal instructions" description="Anything VibhavOS should always keep in mind when it answers you." id="custom-instructions">
                   <SettingsRow stacked>
                     <Field label="Personal instructions" hint={`${customInstructions.length}/4000`} className="settings-field--bare">
                       <textarea
@@ -5560,7 +6855,7 @@ function Settings({
             {(section === "personality" || section === "personalization") && (
               <div className="settings-stack">
                 <SettingsGroup
-                  title="How VibhavGPT talks to you"
+                  title="How VibhavOS talks to you"
                   id="personality-sliders"
                   footer={<>
                     <span className="settings-saved" role="status">
@@ -5610,7 +6905,7 @@ function Settings({
                 <SettingsGroup title="Your setup answers" description="From the questions you answered when you joined." id="setup-answers">
                   <SettingsRow label="Using it for">
                     <span className="settings-value">{onboarding.role.length
-                      ? ROLE_OPTIONS.filter((option) => onboarding.role.includes(option.value)).map((option) => option.label).join(", ")
+                      ? onboarding.role.map(roleLabel).filter(Boolean).join(", ")
                       : "Not answered"}</span>
                   </SettingsRow>
                   <SettingsRow label="Opens on"><span className="settings-value">{CAPABILITY_OPTIONS.find((option) => option.value === onboarding.primary_capability)?.label ?? "Chat"}</span></SettingsRow>
@@ -5625,6 +6920,9 @@ function Settings({
                   </SettingsRow>
                 </SettingsGroup>
                 <div id="memory-settings"><MemorySettingsCard /></div>
+                {/* NSFW lives with the other choices about how VibhavGPT talks to you (moved from Media, 2026-11-26). */}
+                <div id="nsfw-content"><ContentSettingsCard /></div>
+                <div id="image-context"><ImageContextSettingsCard /></div>
               </div>
             )}
 
@@ -5664,7 +6962,7 @@ function Settings({
                 <SettingsGroup tone="danger" title="Delete your account" id="delete-account-setting">
                   <SettingsRow
                     label="Permanently delete"
-                    description={<>Permanently delete your VibhavGPT account and active account data. Restricted recovery backups expire within 12 months; billing providers may retain transaction records. <a href="https://vibhavgpt.com/account-deletion" target="_blank" rel="noreferrer">Learn about account deletion</a></>}
+                    description={<>Permanently delete your VibhavOS account and active account data. Restricted recovery backups expire within 12 months; billing providers may retain transaction records. <a href="https://vibhavgpt.com/account-deletion" target="_blank" rel="noreferrer">Learn about account deletion</a></>}
                   >
                     <button className="btn btn--danger" onClick={openDeleteDialog}>
                       <Trash2 size={15} /> Delete account
@@ -5680,7 +6978,7 @@ function Settings({
                 <SettingsGroup tone="danger" title="Delete your account" id="delete-account-setting">
                   <SettingsRow
                     label="Permanently delete"
-                    description={<>Permanently delete your VibhavGPT account and active account data. Restricted recovery backups expire within 12 months; billing providers may retain transaction records. <a href="https://vibhavgpt.com/account-deletion" target="_blank" rel="noreferrer">Learn about account deletion</a></>}
+                    description={<>Permanently delete your VibhavOS account and active account data. Restricted recovery backups expire within 12 months; billing providers may retain transaction records. <a href="https://vibhavgpt.com/account-deletion" target="_blank" rel="noreferrer">Learn about account deletion</a></>}
                   >
                     <button className="btn btn--danger" onClick={openDeleteDialog}>
                       <Trash2 size={15} /> Delete account
@@ -5692,7 +6990,6 @@ function Settings({
               </div>
             )}
           </div>
-          <SiteFooter className="site-footer--in-app" />
         </div>
       </div>
 
@@ -5701,7 +6998,7 @@ function Settings({
         onClose={closeDeleteDialog}
         eyebrow="Permanent"
         title="Delete your account?"
-        description={`Your conversations, memory, uploads, image library, and account-linked records will be removed from active VibhavGPT systems. Recovery backups expire within 12 months, and billing providers may retain transaction records. ${DELETION_PLAN_NOTICE} Type DELETE to confirm.`}
+        description={`Your conversations, memory, uploads, image library, and account-linked records will be removed from active VibhavOS systems. Recovery backups expire within 12 months, and billing providers may retain transaction records. ${DELETION_PLAN_NOTICE} Type DELETE to confirm.`}
       >
         <Field label="Confirmation">
           <input className="input" autoFocus value={confirm} onChange={(event) => setConfirm(event.target.value)} placeholder="DELETE" />
@@ -5740,9 +7037,9 @@ const SETTINGS_META = {
   general: { group: "Personal", icon: SettingsIcon, title: "General", description: "How replies are written and defaults for new chats." },
   appearance: { group: "Personal", icon: Palette, title: "Appearance", description: "Choose a theme, accent colour and surfaces." },
   profile: { group: "Personal", icon: UserRound, title: "Profile", description: "Your picture, name, email and saved avatars." },
-  personalization: { group: "Personal", icon: SlidersHorizontal, title: "Personalization", description: "How VibhavGPT talks to you, setup answers and memory." },
+  personalization: { group: "Personal", icon: SlidersHorizontal, title: "Personalization", description: "How VibhavOS talks to you, setup answers, memory and NSFW content." },
   location: { group: "Personal", icon: MapPin, title: "Location", description: "Optional. Lets answers use your city, and nothing more." },
-  media: { group: "Personal", icon: ImageIcon, title: "Media", description: "The VibhavGPT mark on images made for you." },
+  media: { group: "Personal", icon: ImageIcon, title: "Media", description: "The VibhavOS mark on images made for you." },
   security: { group: "Security & Access", icon: ShieldCheck, title: "Security", description: "Passkeys and two-step verification for signing in." },
   connectors: { group: "Security & Access", icon: Plug, title: "Connectors", description: "Productivity tools, code repositories and external plugins with human approval." },
   "data-controls": { group: "Security & Access", icon: Download, title: "Data controls", description: "Download your data or delete your account." },
@@ -5751,16 +7048,16 @@ const SETTINGS_META = {
   // Backward-compatible keys:
   account: { group: "Personal", icon: UserRound, title: "Profile", description: "Your picture, name, email and saved avatars." },
   replies: { group: "Personal", icon: MessageSquareText, title: "General", description: "How replies are written and defaults for new chats." },
-  personality: { group: "Personal", icon: SlidersHorizontal, title: "Personalization", description: "How VibhavGPT talks to you and setup answers." },
-  memory: { group: "Personal", icon: Brain, title: "Memory", description: "What VibhavGPT remembers between chats." },
+  personality: { group: "Personal", icon: SlidersHorizontal, title: "Personalization", description: "How VibhavOS talks to you and setup answers." },
+  memory: { group: "Personal", icon: Brain, title: "Memory", description: "What VibhavOS remembers between chats." },
   "your-data": { group: "Security & Access", icon: Download, title: "Data controls", description: "Take a copy of everything in your account." },
   "delete-account": { group: "Security & Access", icon: Trash2, title: "Delete account", description: "Permanently remove your account and everything in it.", tone: "danger" },
 };
 const SETTINGS_GROUPS = ["Personal", "Security & Access", "Billing & Usage"];
 
 const SETTINGS_SEARCH_INDEX = [
-  { id: "response-style", section: "general", label: "Response style", group: "Personal", description: "How VibhavGPT responds: balanced, concise, detailed or learning" },
-  { id: "custom-instructions", section: "general", label: "Personal instructions", group: "Personal", description: "Custom instructions VibhavGPT should always keep in mind" },
+  { id: "response-style", section: "general", label: "Response style", group: "Personal", description: "How VibhavOS responds: balanced, concise, detailed or learning" },
+  { id: "custom-instructions", section: "general", label: "Personal instructions", group: "Personal", description: "Custom instructions VibhavOS should always keep in mind" },
   { id: "preferred-default-model", section: "general", label: "Preferred default model", group: "Personal", description: "Default starting model for new chats" },
   { id: "thinking-effort", section: "general", label: "Default thinking effort", group: "Personal", description: "Default reasoning effort for responses" },
   { id: "theme-picker", section: "appearance", label: "Chat background", group: "Personal", description: "Light, dark, or system sky behind Chat" },
@@ -5768,15 +7065,19 @@ const SETTINGS_SEARCH_INDEX = [
   { id: "accent-picker", section: "appearance", label: "Accent colour", group: "Personal", description: "Button and highlight colour swatches" },
   { id: "surfaces-material", section: "appearance", label: "Surfaces & Material", group: "Personal", description: "Glass or solid panel transparency" },
   { id: "motion", section: "appearance", label: "Reduce motion", group: "Personal", description: "Stop animated backgrounds and reduce movement (motion sickness)" },
+  { id: "buddy-settings", section: "appearance", label: "Buddy", group: "Personal", description: "Show or hide your buddy, and its name, shape and colour" },
+  { id: "buddy-personalization", section: "appearance", label: "Buddy personalization", group: "Personal", description: "Opt in to let your buddy follow your preferred detail, energy, humor, interests and goals" },
   { id: "profile-picture", section: "profile", label: "Profile picture", group: "Personal", description: "Avatar and profile picture upload" },
   { id: "profile-name", section: "profile", label: "Display name", group: "Personal", description: "Your account name and email" },
   { id: "saved-avatars", section: "profile", label: "Saved avatars", group: "Personal", description: "Avatars saved for image generation references" },
   { id: "desktop-updates", section: "profile", label: "Desktop app updates", group: "Personal", description: "Windows desktop application updates and version" },
-  { id: "personality-sliders", section: "personalization", label: "Personality sliders", group: "Personal", description: "How VibhavGPT talks to you: warmth, technical level, directness" },
+  { id: "personality-sliders", section: "personalization", label: "Personality sliders", group: "Personal", description: "How VibhavOS talks to you: warmth, technical level, directness" },
   { id: "setup-answers", section: "personalization", label: "Setup answers", group: "Personal", description: "Onboarding answers, role, units, and preferences" },
   { id: "memory-settings", section: "personalization", label: "Memory & details", group: "Personal", description: "Remember details across chats and clear saved memories" },
   { id: "location-settings", section: "location", label: "Location", group: "Personal", description: "City location for local weather and relevant answers" },
-  { id: "image-watermark", section: "media", label: "Image watermark", group: "Personal", description: "The VibhavGPT mark on generated images" },
+  { id: "image-watermark", section: "media", label: "Image watermark", group: "Personal", description: "The VibhavOS mark on generated images" },
+  { id: "nsfw-content", section: "personalization", label: "NSFW", group: "Personal", description: "Mature content: profanity and mature themes in replies" },
+  { id: "image-context", section: "personalization", label: "Use this conversation for images", group: "Personal", description: "Images in Chat and Study can use the last few messages" },
   { id: "security-passkeys", section: "security", label: "Passkeys & 2FA", group: "Security & Access", description: "Biometric passkeys and two-step verification" },
   { id: "connectors-settings", section: "connectors", label: "Connectors & Plugins", group: "Security & Access", description: "GitHub, Google Workspace, weather and external plugin integrations" },
   { id: "export-data", section: "data-controls", label: "Export data", group: "Security & Access", description: "Download a copy of your account data and chats" },
@@ -5856,7 +7157,7 @@ function DesktopUpdateSettings() {
   const label = updateStatusLabel(state);
   return (
     <SettingsGroup title="Desktop app">
-      <SettingsRow label={state.appVersion ? `Version ${state.appVersion}` : "Version"} description="Updates download in the background and install the next time VibhavGPT restarts.">
+      <SettingsRow label={state.appVersion ? `Version ${state.appVersion}` : "Version"} description="Updates download in the background and install the next time VibhavOS restarts.">
         {state.status === "downloaded"
           ? <button type="button" className="btn btn--primary" onClick={store.install}>Install & Restart</button>
           : <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => void store.check()}><RotateCw size={16} /> Check for updates</button>}
@@ -5874,11 +7175,11 @@ function DesktopUpdateBanner() {
   return (
     <Banner
       tone="info"
-      title={state.version ? `VibhavGPT ${state.version} is ready.` : "An update is ready."}
+      title={state.version ? `VibhavOS ${state.version} is ready.` : "An update is ready."}
       className="direct-update"
       onDismiss={() => setDismissed(state.version ?? "")}
       dismissLabel="Install later"
-      help="The new version of the VibhavGPT app has already downloaded. Restarting installs it; if you'd rather not now, it installs the next time you quit. Your chats are saved to your account."
+      help="The new version of the VibhavOS app has already downloaded. Restarting installs it; if you'd rather not now, it installs the next time you quit. Your chats are saved to your account."
       action={<button className="btn btn--secondary" type="button" onClick={store.install}>Install & Restart</button>}
     >
       Restart to install it, or it installs the next time you quit.
@@ -5922,30 +7223,16 @@ function SettingsIndex({ current, onChange, onBack }) {
 
   return (
     <div className="settings-sidebar">
+      {/* The close button sits at the panel's top left. On a phone the panel is the whole screen and the sections are the tab strip
+          below; the picker that duplicated the strip there was removed with the redesign (2026-11-20). */}
       <div className="settings-mobile-bar">
-        <button className="settings-back-btn" type="button" onClick={onBack} aria-label="Back to app">
-          <ArrowLeft size={16} strokeWidth={2.2} aria-hidden="true" />
-          <span>Back</span>
+        <button className="settings-back-btn" type="button" onClick={onBack} aria-label="Close settings" title="Close">
+          <X size={18} strokeWidth={2.2} aria-hidden="true" />
         </button>
-        <select
-          className="settings-mobile-picker"
-          value={canonical}
-          onChange={(e) => onChange(e.target.value)}
-          aria-label="Select settings section"
-        >
-          {SETTINGS_GROUPS.map((group) => (
-            <optgroup key={group} label={group}>
-              {SETTINGS_SECTIONS.filter((s) => !s.legacy && (SETTINGS_META[s.slug]?.group ?? "Personal") === group).map((s) => (
-                <option key={s.slug} value={s.slug}>{s.label}</option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
       </div>
 
-      <button className="settings-back-btn settings-back-btn--desktop" type="button" onClick={onBack} aria-label="Back to app">
-        <ArrowLeft size={16} strokeWidth={2.2} aria-hidden="true" />
-        <span>Back to app</span>
+      <button className="settings-back-btn settings-back-btn--desktop" type="button" onClick={onBack} aria-label="Close settings" title="Close (Esc)">
+        <X size={18} strokeWidth={2.2} aria-hidden="true" />
       </button>
 
       <div className="settings-search">
@@ -6101,10 +7388,43 @@ function UsageDashboard({ userId, onOpenSettings, onOpenPlans }) {
   const [creditBusy, setCreditBusy] = useState(false);
   const [creditPurchases, setCreditPurchases] = useState([]);
   const [creditPurchasesLoading, setCreditPurchasesLoading] = useState(true);
-  const creditResult = new URLSearchParams(window.location.search).get("credits");
+  const [paypalCredits, setPaypalCredits] = useState(false);
+  const [creditResult, setCreditResult] = useState(() => new URLSearchParams(window.location.search).get("credits"));
   const isNativeApp = Capacitor.isNativePlatform();
 
   const loadUsage = useCallback(() => api("/api/usage"), []);
+
+  useEffect(() => {
+    if (isNativeApp) return undefined;
+    let mounted = true;
+    api("/api/billing/checkout-methods").then(({ paypalCredits: enabled }) => { if (mounted) setPaypalCredits(enabled === true); }).catch(() => null);
+    return () => { mounted = false; };
+  }, [isNativeApp, userId]);
+
+  useEffect(() => {
+    if (["paypal", "cancelled"].includes(creditResult)) forgetPayPalCreditAttempt();
+    if (creditResult !== "paypal") return undefined;
+    let mounted = true;
+    const url = new URL(window.location.href);
+    const attemptId = url.searchParams.get("paypalAttempt");
+    api("/api/billing/credits/paypal/confirm", { method: "POST", body: JSON.stringify({ attemptId }) })
+      .then(({ status }) => {
+        if (!mounted) return;
+        if (["COMPLETED", "PARTIALLY_REFUNDED"].includes(status)) {
+          url.searchParams.set("credits", "success");
+          url.searchParams.delete("paypalAttempt");
+          url.searchParams.delete("token");
+          url.searchParams.delete("PayerID");
+          window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+          setCreditResult("success");
+        } else if (["DENIED", "DECLINED", "REFUNDED", "REVERSED"].includes(status)) {
+          setCreditResult("failed");
+          setError("PayPal did not confirm this purchase. No credits were added.");
+        }
+      })
+      .catch((err) => { if (mounted) { setCreditResult("failed"); setError(err.message || "PayPal could not confirm the purchase."); } });
+    return () => { mounted = false; };
+  }, [creditResult]);
 
   useEffect(() => {
     let mounted = true;
@@ -6130,24 +7450,40 @@ function UsageDashboard({ userId, onOpenSettings, onOpenPlans }) {
       .catch(() => { if (mounted) setCreditPurchases([]); })
       .finally(() => { if (mounted) setCreditPurchasesLoading(false); });
     return () => { mounted = false; };
+  }, [creditResult]);
+
+  // A payment page that did not open leaves the buttons usable again, with a direct link (checkout-redirect.js).
+  const [stalledCheckout, setStalledCheckout] = useState(null);
+  const stopCheckoutWatch = useRef(null);
+  useEffect(() => {
+    const restored = onPageRestored(() => { stopCheckoutWatch.current?.(); setCreditBusy(false); });
+    return () => { restored(); stopCheckoutWatch.current?.(); };
   }, []);
 
-  async function buyCredits(amount) {
+  async function buyCredits(amount, provider = "stripe") {
     if (isNativeApp) {
-      setError("Purchases are available on VibhavGPT web.");
+      setError("Purchases are available on VibhavOS web.");
       return;
     }
     setCreditBusy(true);
     setError("");
+    setStalledCheckout(null);
     try {
       const result = await api("/api/billing/credits/checkout", {
         method: "POST",
-        body: JSON.stringify({ amount }),
+        signal: checkoutRequestSignal(),
+        body: JSON.stringify(provider === "paypal" ? { amount, provider, attemptId: paypalCreditAttempt(amount) } : { amount }),
       });
       if (!result.url) throw new Error("Credit checkout did not return a payment page.");
-      window.location.assign(result.url);
+      stopCheckoutWatch.current?.();
+      stopCheckoutWatch.current = openCheckoutPage(result.url, {
+        onStalled: () => { setCreditBusy(false); setStalledCheckout({ url: result.url, provider }); },
+      });
     } catch (err) {
-      setError(err.message || "Checkout could not be started. You were not charged.");
+      // A refused attempt (already approved, declined or for another amount) is never retried; a timeout keeps it, so trying again
+      // reopens the order the server may already have created.
+      if (provider === "paypal" && err?.status >= 400 && err?.status < 500) forgetPayPalCreditAttempt();
+      setError(checkoutErrorMessage(err));
       setCreditBusy(false);
     }
   }
@@ -6167,10 +7503,17 @@ function UsageDashboard({ userId, onOpenSettings, onOpenPlans }) {
       </header>
 
       {error && <p className="note note--error" role="alert">{error}</p>}
-      {creditResult === "success" && <p className="note note--good">Thanks for your purchase. Your image & document credits will show in your balance once the payment is confirmed.</p>}
+      {stalledCheckout && (
+        <p className="note" role="status" data-checkout-stalled>
+          {stalledCheckout.provider === "paypal" ? "PayPal" : "The payment page"} didn't open. You were not charged.{" "}
+          <a className="link" href={stalledCheckout.url}>Continue to {stalledCheckout.provider === "paypal" ? "PayPal" : "checkout"}</a> or choose a payment option again.
+        </p>
+      )}
+      {creditResult === "paypal" && <p className="note" role="status">Waiting for PayPal to confirm your purchase. Your credits will appear once the payment clears.</p>}
+      {creditResult === "success" && <p className="note note--good">Thanks for your purchase. Your usage credits will show in your balance once the payment is confirmed.</p>}
       {creditResult === "cancelled" && <p className="note">Purchase canceled. You were not charged.</p>}
       {!creditsActive && <>{isAllowanceUiEnabled() && userId && <AllowancePanel key={userId} userId={userId} />}</>}
-      {!usage && !error ? <TypingDots label="Loading usage" /> : !usage ? (<div className="uo-section" data-uo-state="unavailable"><p className="uo-text" role="status">Your usage could not be loaded, so no numbers are shown. Try again in a moment.</p></div>) : (
+      {!usage && !error ? <MeterSkeleton label="Loading usage" /> : !usage ? (<div className="uo-section" data-uo-state="unavailable"><p className="uo-text" role="status">Your usage could not be loaded, so no numbers are shown. Try again in a moment.</p></div>) : (
         <>
           <ul className="usage-counters" aria-label="Usage">
             {counters.rows.map((row) => (
@@ -6181,12 +7524,13 @@ function UsageDashboard({ userId, onOpenSettings, onOpenPlans }) {
             ))}
           </ul>
           <CreditPurchase
-            flex={usage.overview?.flex}
+            flex={usage.overview?.usageCredits ?? usage.overview?.flex}
             balance={usage.creditBalance ?? 0}
             purchases={creditPurchases}
             purchasesLoading={creditPurchasesLoading}
             busy={creditBusy}
             native={isNativeApp}
+            paypalAvailable={paypalCredits}
             onBuy={buyCredits}
             onSeePlans={onOpenPlans}
           />
@@ -6212,15 +7556,6 @@ function plansFor(creditsMode) {
   return planCardCache.get(creditsMode ?? "off");
 }
 
-// One short line per plan card (owner request, 2026-11-14: cards that scan at a glance). The full allowances are in Compare all features,
-// from the same product facts; the image counts here come from the same entitlement numbers.
-const PLAN_CARD_LINE = {
-  free: `Lumen and Study, and ${countText(IMAGES_PER_WEEK.free)} images a week`,
-  plus: `More Lumen and Study, and ${countText(IMAGES_PER_MONTH.plus)} images a month`,
-  pro: `Adds Vulcan, ${countText(IMAGES_PER_MONTH.pro)} images a month and unlimited documents`,
-  max: `Adds Zenith, ${countText(IMAGES_PER_MONTH.max)} images a month and our highest limits`,
-};
-
 function AccessNotice(props) {
   return <WorkspaceNotice {...props} />;
 }
@@ -6232,6 +7567,34 @@ export function PublicPricing({ signedIn = false }) {
     <div className="pricing-page">
       <PublicNav current="pricing" />
       <Billing tier="visitor" publicPreview />
+    </div>
+  );
+}
+
+// The plan's state in one word, beside its name. The full sentence (status and renewal date) stays under it.
+function PlanStatusBadge({ subscription, complimentary = false, granted = false }) {
+  const [tone, label] = !subscription ? ["neutral", "Free"]
+    : complimentary ? ["positive", "Complimentary"]
+    : granted ? ["positive", "Granted"]
+    : subscription.cancelAtPeriodEnd ? ["warning", "Ends soon"]
+    : subscription.status === "trialing" ? ["positive", "Trial"]
+    : subscription.status === "active" ? ["positive", "Active"]
+    : subscription.status === "past_due" ? ["warning", "Payment due"]
+    : ["neutral", "Inactive"];
+  return <b className="plan-badge" data-tone={tone}>{label}</b>;
+}
+
+// This period's images, from GET /api/usage (the same counters as the Usage page). Nothing is shown until they arrive.
+function ImageAllowanceMeter({ usage }) {
+  const limit = Number(usage?.imageLimit);
+  if (!Number.isFinite(limit) || limit <= 0) return null;
+  const used = Math.max(0, Math.min(limit, Number(usage?.imageGenerationsThisPeriod) || 0));
+  return (
+    <div className="plan-meter">
+      <div className="plan-meter__head"><b>Images this period</b><b>{used} of {limit}</b></div>
+      <div className="plan-meter__track" role="meter" aria-label="Images used this period" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={used} aria-valuetext={`${used} of ${limit} images`}>
+        <i style={{ width: `${(used / limit) * 100}%` }} />
+      </div>
     </div>
   );
 }
@@ -6253,6 +7616,22 @@ function Billing({ tier, userId, onEntitlementChanged, publicPreview = false }) 
   const [subscriptionLoadError, setSubscriptionLoadError] = useState(false);
   const [manageBusy, setManageBusy] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [paypalPlans, setPaypalPlans] = useState([]);
+  const isNativeApp = Capacitor.isNativePlatform();
+  useEffect(() => {
+    if (publicPreview || isNativeApp || !userId) return undefined;
+    let mounted = true;
+    api("/api/billing/checkout-methods").then(({ paypalPlanKeys }) => { if (mounted) setPaypalPlans(paypalPlanKeys ?? []); }).catch(() => null);
+    return () => { mounted = false; };
+  }, [publicPreview, isNativeApp, userId]);
+  // In the app only: this period's image allowance, for the plan summary's meter (the same counters as Usage).
+  const [usageSummary, setUsageSummary] = useState(null);
+  useEffect(() => {
+    if (publicPreview || !userId) return undefined;
+    let mounted = true;
+    api("/api/usage").then((value) => { if (mounted) setUsageSummary(value); }).catch(() => null);
+    return () => { mounted = false; };
+  }, [publicPreview, userId]);
 
   useEffect(() => {
     if (publicPreview) return;
@@ -6283,6 +7662,7 @@ function Billing({ tier, userId, onEntitlementChanged, publicPreview = false }) 
   // A complimentary plan (COMP_PLAN_ACCOUNTS) is Max with nothing to manage or cancel; it is not an app purchase, so plans can still be bought.
   const planSource = planInfo?.source ?? (subscription ? (subscription.billingSource ?? "stripe") : "none");
   const complimentaryPlan = planSource === "complimentary";
+  const paypalSubscription = planSource === "paypal";
   // Only a store purchase that still verifies is shown as bought in the Android app (the server decides; a leftover row shows nothing).
   const appSubscription = planSource === "google_play";
   // Access granted by VibhavGPT directly: no store, no checkout, nothing to manage or cancel.
@@ -6299,20 +7679,38 @@ function Billing({ tier, userId, onEntitlementChanged, publicPreview = false }) 
     return false;
   }
 
-  async function purchase(planId) {
+  // A payment page that did not open gives the plan buttons back, with a direct link (checkout-redirect.js).
+  const [stalledCheckout, setStalledCheckout] = useState(null);
+  const stopCheckoutWatch = useRef(null);
+  useEffect(() => {
+    const restored = onPageRestored(() => { stopCheckoutWatch.current?.(); setBusy(false); });
+    return () => { restored(); stopCheckoutWatch.current?.(); };
+  }, []);
+
+  async function purchase(planId, provider = "stripe") {
     if (publicPreview) { window.location.assign("/app?billing"); return; }
     if (checkingPlan || tier === planId) return;
     setBusy(true);
     setError("");
+    setStalledCheckout(null);
+    let leaving = false;
     try {
       const priceLookupKey = `vibhavgpt_${planId}_${annual ? "yearly" : "monthly"}`;
+      const signal = checkoutRequestSignal();
       const result =
         tier && tier !== "free"
-          ? await api("/api/billing/change-plan", { method: "POST", body: JSON.stringify({ priceLookupKey }) })
-          : await api("/api/billing/checkout", { method: "POST", body: JSON.stringify({ priceLookupKey, returnToApp: Capacitor.isNativePlatform() }) });
+          ? await api("/api/billing/change-plan", { method: "POST", signal, body: JSON.stringify({ priceLookupKey }) })
+          : await api("/api/billing/checkout", { method: "POST", signal, body: JSON.stringify({ priceLookupKey, ...(provider === "paypal" ? { provider } : {}), returnToApp: isNativeApp }) });
       if (result.url) {
         if (Capacitor.isNativePlatform()) await Browser.open({ url: result.url });
-        else window.location.assign(result.url);
+        else {
+          // The buttons stay busy while the browser leaves for the payment page, so a second press can't start a second checkout.
+          leaving = true;
+          stopCheckoutWatch.current?.();
+          stopCheckoutWatch.current = openCheckoutPage(result.url, {
+            onStalled: () => { setBusy(false); setStalledCheckout({ url: result.url, provider }); },
+          });
+        }
       }
       else if (result.pending) {
         // The server never grants a plan from this request: the new plan
@@ -6326,10 +7724,9 @@ function Billing({ tier, userId, onEntitlementChanged, publicPreview = false }) 
         }
       }
     } catch (err) {
-      const message = typeof err?.message === "string" ? err.message : "";
-      setError(message || "Checkout could not be started. Please try again.");
+      setError(checkoutErrorMessage(err, "Checkout could not be started. Please try again."));
     } finally {
-      setBusy(false);
+      if (!leaving) setBusy(false);
     }
   }
 
@@ -6363,10 +7760,60 @@ function Billing({ tier, userId, onEntitlementChanged, publicPreview = false }) 
 
   return (
     <main className="page page--wide pricing">
+      {/* In the app, the current plan leads the page (2026-11-20): status, renewal, this period's images, and the billing portal. */}
+      {!publicPreview && (
+        <>
+        {checkingPlan ? (
+          <section className="subscription" aria-label="Current plan and billing">
+            {subscriptionLoadError ? <p role="alert">Your subscription could not be checked. Refresh to try again.</p> : <p role="status">Checking your subscription…</p>}
+          </section>
+        ) : subscription ? (
+          <section className="subscription subscription--summary" aria-label="Current plan and billing">
+            <div className="subscription__main">
+              <p className="ui-eyebrow">Current plan</p>
+              <div className="subscription__title"><strong>{TIER_LABEL[currentPlanTier] ?? "Free"} plan</strong><PlanStatusBadge subscription={subscription} complimentary={complimentaryPlan} granted={grantedPlan} /></div>
+              {complimentaryPlan ? (
+                <span className="subscription__note">Complimentary</span>
+              ) : grantedPlan ? (
+                <span className="subscription__note">Access granted by VibhavOS</span>
+              ) : <>
+              <span>
+                {paypalSubscription ? "Billed through PayPal" : subscription.status}
+                {subscription.currentPeriodEndsAt ? ` · ${subscription.cancelAtPeriodEnd || appSubscription ? "access through" : ["active", "trialing"].includes(subscription.status) ? "renews" : "ended"} ${new Date(subscription.currentPeriodEndsAt).toLocaleDateString()}` : ""}
+              </span>
+              </>}
+              <ImageAllowanceMeter usage={usageSummary} />
+            </div>
+            {!appSubscription && !complimentaryPlan && !grantedPlan && (
+              <div className="subscription__actions">
+                {!paypalSubscription && <button type="button" className="btn btn--secondary" disabled={manageBusy} onClick={openBillingPortal}>
+                  Payment method & invoices
+                </button>}
+                {(["active", "trialing"].includes(subscription.status) || (paypalSubscription && subscription.status === "past_due")) && (
+                  <button
+                    type="button"
+                    className="btn btn--quiet"
+                    disabled={manageBusy || subscription.cancelAtPeriodEnd}
+                    onClick={() => setCancelOpen(true)}
+                  >
+                    {subscription.cancelAtPeriodEnd ? "Cancellation scheduled" : "Cancel plan"}
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+        ) : (
+          <section className="subscription subscription--summary" aria-label="Current plan and billing">
+            <div className="subscription__main"><p className="ui-eyebrow">Current plan</p><div className="subscription__title"><strong>Free plan</strong><PlanStatusBadge subscription={null} /></div><span>No active subscription.</span><ImageAllowanceMeter usage={usageSummary} /></div>
+          </section>
+        )}
+        </>
+      )}
+
       <header className="pricing__header">
         <div>
-          <h1 className="pricing__title"><RevealWords text="Plans" /></h1>
-          <p className="pricing__lede">{appSubscription ? "Your current plan was bought in the Android app. It stays active until the end of its paid period, and you can choose a plan here after that." : publicPreview ? "Start free. Pay monthly or yearly, and change or cancel any time." : "Start free. Move up when you need more room, and change or cancel any time."}</p>
+          <h1 className="pricing__title"><RevealWords text={publicPreview ? "Explore plans" : "Plans"} /></h1>
+          {!publicPreview && <p className="pricing__lede">{appSubscription ? "Your current plan was bought in the Android app. It stays active until the end of its paid period, and you can choose a plan here after that." : paypalSubscription ? "Cancel your current PayPal subscription to choose a different plan after this billing period." : "Start free. Move up when you need more room, and change or cancel any time."}</p>}
         </div>
         {subscriptionLoaded && !appSubscription && (
           <div className="pricing__period">
@@ -6386,30 +7833,48 @@ function Billing({ tier, userId, onEntitlementChanged, publicPreview = false }) 
 
       {subscriptionLoaded && !appSubscription && <>
       <div className="plans rate-card">
-        {PLANS.map((plan) => {
+        {PLANS.map((plan, index) => {
           const current = tier === plan.id || (tier === "paid" && plan.id === "pro");
           const price = annual && plan.yearly ? plan.yearly : plan.monthly;
           const isDowngrade = (tier === "max" && (plan.id === "pro" || plan.id === "plus"))
             || (tier === "pro" && plan.id === "plus");
+          const canChoosePayPal = !publicPreview && !isNativeApp && tier === "free" && !paypalSubscription
+            && paypalPlans.includes(`vibhavgpt_${plan.id}_${period}`);
           return (
             <article className="plan rate-card__plan" key={plan.id} data-current={current || undefined} data-featured={plan.featured || undefined}>
               <div className="plan__head">
+                <PlanMark level={index} />
                 <h2 className="plan__name">{plan.name}</h2>
               </div>
+              <p className="plan__blurb">{plan.description}</p>
               <p className="plan__price">
                 {plan.id === "free" ? "$0" : price}
                 <small>{plan.id === "free" ? "forever" : annual && !plan.yearly ? "per month (billed monthly)" : `per ${annual ? "year" : "month"}`}</small>
               </p>
-              {plan.id !== "free" && annual && plan.yearly && <p className="plan__equivalent">About {monthlyEquivalent(plan.yearly)} a month</p>}
-              <p className="plan__blurb">{plan.description}</p>
-              {/* The plan's principal allowance in one short line; the details are in Compare all features below. */}
-              {(PLAN_CARD_LINE[plan.id] ?? plan.features?.[0]) && <p className="plan__allowance">{PLAN_CARD_LINE[plan.id] ?? plan.features[0]}</p>}
+              <p className="plan__equivalent">{plan.id !== "free" && annual && plan.yearly ? `About ${monthlyEquivalent(plan.yearly)} a month` : ""}</p>
+              {publicPreview && plan.id === "free" && <a className="btn btn--primary btn--block plan__start" href="/signup">Start free</a>}
               {current ? (
                 <p className="plan__current" role="status"><Check size={16} strokeWidth={2.4} aria-hidden="true" />You're on {plan.name}.</p>
               ) : plan.id === "free" ? (
                 <p className="plan__current plan__current--quiet">Included with every account.</p>
               ) : plan.id === "max" && !maxAvailable ? (
                 <p className="plan__current plan__current--quiet" role="status">Max is not available to purchase yet.</p>
+              ) : paypalSubscription ? null : canChoosePayPal ? (
+                <div className="pay-choice" role="group" aria-label={`Choose how to pay for ${plan.name}`}>
+                  {["stripe", "paypal"].map((provider, index) => (
+                    <button
+                      key={provider}
+                      type="button"
+                      className={`btn ${index === 0 && plan.featured ? "btn--primary" : "btn--secondary"} btn--block pay-choice__button`}
+                      data-provider={provider}
+                      disabled={busy || manageBusy || checkingPlan}
+                      aria-label={busy || manageBusy || checkingPlan ? undefined : `Upgrade with ${provider === "paypal" ? "PayPal" : "Stripe"}`}
+                      onClick={() => purchase(plan.id, provider)}
+                    >
+                      {checkingPlan ? "Checking…" : busy || manageBusy ? "Opening checkout…" : <><span>Upgrade with</span><ProviderMark provider={provider} /></>}
+                    </button>
+                  ))}
+                </div>
               ) : (
                 <button
                   className={`btn ${plan.featured ? "btn--primary" : "btn--secondary"} btn--block`}
@@ -6419,10 +7884,25 @@ function Billing({ tier, userId, onEntitlementChanged, publicPreview = false }) 
                   {checkingPlan ? "Checking…" : busy || manageBusy ? "Opening checkout…" : isDowngrade ? (plan.id === "pro" ? "Move to Pro" : "Move to Plus") : "Upgrade"}
                 </button>
               )}
+              {/* Checkout gives every paid plan a 7-day trial on an account's first subscription (src/billing/service.js). Shown where
+                  that can still apply: signed out, or on Free; a paid account has already had its first subscription. */}
+              {plan.id !== "free" && !current && (publicPreview || tier === "free") && !(plan.id === "max" && !maxAvailable) && (
+                <p className="plan__trial">{TRIAL_LINE} · Cancel anytime</p>
+              )}
+              <div className="plan__includes">
+                {index > 0 && <p className="plan__includes-title">Everything in {PLANS[index - 1].name}, plus:</p>}
+                <ul className="plan__features">
+                  {addedFeatures(PLANS, index).map((feature) => (
+                    <li key={feature}><Check size={16} strokeWidth={2} aria-hidden="true" /><span>{feature}</span></li>
+                  ))}
+                </ul>
+              </div>
             </article>
           );
         })}
       </div>
+
+      <p className="plans__footnote">Usage limits apply. Every limit is listed under Compare all features.</p>
 
       <details className="compare">
         <summary className="compare__summary">Compare all features</summary>
@@ -6453,11 +7933,11 @@ function Billing({ tier, userId, onEntitlementChanged, publicPreview = false }) 
             ))}
           </table>
         </div>
-        <p className="compare__footnote">{creditsMode ? creditsPricingFootnote(creditsMode) : "Plus, Pro, and Max list monthly token allowances. Input and output tokens both count, and each Plus, Pro, or Max model also has a rolling five-hour limit. Free is up to 15 AI requests in any 24-hour period, subject to a shared $0.25 included allowance each UTC calendar month. Lumen and Study share this allowance, and one message or action can use more than one AI request. Subscriptions and image & document credits are bought on the web. Max includes every model Pro has, plus Zenith, with our highest monthly token allowances. " + THIRD_PARTY_BILLING_NOTE}</p>
+        <p className="compare__footnote">{creditsMode ? creditsPricingFootnote(creditsMode) : "Plus, Pro, and Max list monthly token allowances. Input and output tokens both count, and each Plus, Pro, or Max model also has a rolling five-hour limit. Free is up to 15 AI requests in any 24-hour period, subject to a shared $0.25 included allowance each UTC calendar month. Lumen and Study share this allowance, and one message or action can use more than one AI request. Subscriptions and usage credits are bought on the web. Max includes every model Pro has, plus Zenith, with our highest monthly token allowances. " + THIRD_PARTY_BILLING_NOTE}</p>
       </details>
 
       <aside className="pricing__guarantee">
-        <h2>Every plan comes with the VibhavGPT Guarantee</h2>
+        <h2>Every plan comes with the VibhavOS Guarantee</h2>
         <p>We never train on your chats. We never sell your data. We never show ads. Export everything or delete your account whenever you like.</p>
         <a href="/guarantee">Read the Guarantee</a>
       </aside>
@@ -6465,51 +7945,13 @@ function Billing({ tier, userId, onEntitlementChanged, publicPreview = false }) 
       {publicPreview && <SiteFooter />}
       </>}
 
-      {publicPreview ? null : checkingPlan ? (
-        <section className="subscription" aria-label="Current plan and billing">
-          {subscriptionLoadError ? <p role="alert">Your subscription could not be checked. Refresh to try again.</p> : <p role="status">Checking your subscription…</p>}
-        </section>
-      ) : subscription ? (
-        <section className="subscription" aria-label="Current plan and billing">
-          <div>
-            <p className="ui-eyebrow">Current plan</p>
-            <strong>{TIER_LABEL[currentPlanTier] ?? "Free"} plan</strong>
-            {complimentaryPlan ? (
-              <span className="subscription__note">Complimentary</span>
-            ) : grantedPlan ? (
-              <span className="subscription__note">Access granted by VibhavGPT</span>
-            ) : <>
-            <span>
-              {subscription.status}
-              {subscription.currentPeriodEndsAt ? ` · ${subscription.cancelAtPeriodEnd || appSubscription ? "access through" : ["active", "trialing"].includes(subscription.status) ? "renews" : "ended"} ${new Date(subscription.currentPeriodEndsAt).toLocaleDateString()}` : ""}
-            </span>
-            </>}
-          </div>
-          {!appSubscription && !complimentaryPlan && !grantedPlan && (
-            <div className="subscription__actions">
-              <button type="button" className="btn btn--secondary" disabled={manageBusy} onClick={openBillingPortal}>
-                Payment method & invoices
-              </button>
-              {["active", "trialing"].includes(subscription.status) && (
-                <button
-                  type="button"
-                  className="btn btn--quiet"
-                  disabled={manageBusy || subscription.cancelAtPeriodEnd}
-                  onClick={() => setCancelOpen(true)}
-                >
-                  {subscription.cancelAtPeriodEnd ? "Cancellation scheduled" : "Cancel plan"}
-                </button>
-              )}
-            </div>
-          )}
-        </section>
-      ) : (
-        <section className="subscription" aria-label="Current plan and billing">
-          <div><p className="ui-eyebrow">Current plan</p><strong>Free plan</strong><span>No active subscription.</span></div>
-        </section>
-      )}
-
       {error && <p className="note note--error" role="alert">{error}</p>}
+      {stalledCheckout && (
+        <p className="note" role="status" data-checkout-stalled>
+          {stalledCheckout.provider === "paypal" ? "PayPal" : "The payment page"} didn't open. You were not charged.{" "}
+          <a className="link" href={stalledCheckout.url}>Continue to {stalledCheckout.provider === "paypal" ? "PayPal" : "checkout"}</a> or choose a plan again.
+        </p>
+      )}
 
       {notice && <p className="note note--good" role="status">{notice}</p>}
       <Modal

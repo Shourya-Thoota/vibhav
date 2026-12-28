@@ -1,6 +1,7 @@
 import { cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { SwitchTrack } from "./ui/switch.jsx";
 import { createPortal } from "react-dom";
-import { AlertCircle, AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronRight, Info, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, ChevronRight, Info, X } from "lucide-react";
 import "./ui/banner.css";
 import { createSpring, createVelocityTracker, project, rubberband, prefersReducedMotion, SPRINGS } from "../motion/spring.js";
 
@@ -460,10 +461,14 @@ export function Menu({ trigger, children, label, align = "start", placement = "b
   const panelRef = useRef(null);
   // When the menu closes while focus is inside it (Escape, or a row chosen by keyboard), focus goes back to the trigger, as a
   // person expects. An outside pointer press still lands wherever the press lands, because that focus change comes after this.
-  const close = useCallback(() => {
+  const close = useCallback((selected = false) => {
     const focusWasInside = panelRef.current?.contains(document.activeElement);
     setOpen(false);
-    if (focusWasInside) anchorRef.current?.focus();
+    // WebKit can leave focus on the body after a pointer selection. Return it
+    // before onSelect opens a dialog so that dialog records a stable opener.
+    if (focusWasInside || (selected === true && document.activeElement === document.body)) {
+      anchorRef.current?.focus({ preventScroll: true });
+    }
   }, []);
   useDismiss(open, close, [anchorRef, panelRef]);
   const presence = usePresence(open);
@@ -531,7 +536,7 @@ export function Menu({ trigger, children, label, align = "start", placement = "b
 // An optional `description` adds a line of help under the name, the way
 // the pickers show it; `selected` (true or false) makes the item one choice
 // of several, marked with a tint and a check rather than a swapped icon.
-export function MenuItem({ icon, children, onSelect, tone = "default", disabled = false, hint, href, target = "_blank", description, selected, trailing, checked }) {
+export function MenuItem({ icon, children, onSelect, tone = "default", disabled = false, hint, href, target = "_blank", description, selected, trailing, checked, current }) {
   const menu = useContext(MenuContext);
   const Item = href ? "a" : "button";
   const choice = typeof selected === "boolean";
@@ -540,6 +545,7 @@ export function MenuItem({ icon, children, onSelect, tone = "default", disabled 
   return (
     <Item
       {...(href ? { href, target, ...(target === "_blank" ? { rel: "noopener noreferrer" } : {}) } : { type: "button" })}
+      aria-current={current ? "page" : undefined}
       role={toggle ? "menuitemcheckbox" : choice ? "menuitemradio" : "menuitem"}
       {...(toggle ? { "aria-checked": checked } : choice ? { "aria-checked": selected } : {})}
       className="ui-menu__item"
@@ -547,7 +553,7 @@ export function MenuItem({ icon, children, onSelect, tone = "default", disabled 
       data-rich={description ? "" : undefined}
       disabled={disabled}
       onClick={(event) => {
-        if (!toggle) menu?.close();
+        if (!toggle) menu?.close(true);
         onSelect?.(event);
       }}
     >
@@ -558,7 +564,7 @@ export function MenuItem({ icon, children, onSelect, tone = "default", disabled 
       </span>
       {hint && <kbd>{hint}</kbd>}
       {trailing}
-      {toggle && <span className="ui-menu__switch" data-on={checked || undefined} aria-hidden="true" />}
+      {toggle && <SwitchTrack on={checked} className="ui-menu__switch" />}
       {choice && selected && <Check className="ui-menu__check" size={16} strokeWidth={2.6} aria-hidden="true" />}
     </Item>
   );
@@ -945,7 +951,10 @@ const SHEET_EXIT_MS = 280;
  * spring carries that velocity either back home or off the bottom edge.
  * Grabbing it again while it is still settling catches it where it is.
  */
-export function BottomSheet({ open, onClose, title, children }) {
+// onBack (optional) makes it a step inside another sheet: a Back button sits
+// before the title, and the system back gesture goes back a level instead of
+// closing everything.
+export function BottomSheet({ open, onClose, title, onBack, backLabel = "Back", children }) {
   const [mounted, setMounted] = useState(open);
   const [shown, setShown] = useState(false);
   const panelRef = useRef(null);
@@ -958,7 +967,7 @@ export function BottomSheet({ open, onClose, title, children }) {
   const dismissing = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  useBackDismiss(open, onClose);
+  useBackDismiss(open, onBack ?? onClose);
 
   useEffect(() => {
     if (open) {
@@ -1105,7 +1114,14 @@ export function BottomSheet({ open, onClose, title, children }) {
       >
         <div className="ui-sheet__grab">
           <span className="ui-sheet__handle" aria-hidden="true" />
-          {title && <h2 className="ui-sheet__title">{title}</h2>}
+          {onBack ? (
+            <div className="ui-sheet__heading">
+              <button type="button" className="ui-sheet__back" aria-label={backLabel} onPointerDown={(event) => event.stopPropagation()} onClick={onBack}>
+                <ArrowLeft size={20} strokeWidth={2} aria-hidden="true" />
+              </button>
+              {title && <h2 className="ui-sheet__title">{title}</h2>}
+            </div>
+          ) : title && <h2 className="ui-sheet__title">{title}</h2>}
         </div>
         <div className="ui-sheet__body">{children}</div>
       </div>

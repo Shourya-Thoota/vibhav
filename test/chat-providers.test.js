@@ -5,10 +5,15 @@ import { MODEL_CONFIGS, callModelWithFallback, callModelStreaming } from "../src
 import { buildIdentitySystemPrompt } from "../src/chat/prompts.js";
 import { providerTermsPattern } from "./provider-terms.js";
 import { approveLumenStages } from "./lumen-approvals.js";
+import { resetRoutePolicyStateForTests } from "../src/chat/route-policy-guard.js";
 
 const NOVA_PROVIDERS = config.routeProviders.nova;
 const NEBULA_PROVIDERS = config.routeProviders.nebula;
 const endpoint = (stage) => `${config.providerBaseUrls[stage]}/chat/completions`;
+const verifyVesperRouter = (model = config.chatModels.vesper) => {
+  const hosts = [...(config.vesperProviders ?? [])];
+  resetRoutePolicyStateForTests("vesper", { status: "verified", reason: "verified", model, hosts: hosts.join("|"), checkedAt: Date.now(), allowedHosts: hosts, verifiedHosts: hosts, evidence: {}, positiveEvidence: false });
+};
 
 beforeEach(() => {
   for (const key of Object.keys(MODEL_CONFIGS)) config.chatModels[key] = `fixture-${key}`;
@@ -22,6 +27,7 @@ beforeEach(() => {
   config.vesperDataPolicyVerified = true;
   config.vesperTransport = "router";
   config.routeProviders.nebula = [...NEBULA_PROVIDERS];
+  verifyVesperRouter();
 });
 const messages = [{ role: "user", content: "Reply with OK" }];
 const answer = (usage = { prompt_tokens: 10, completion_tokens: 2 }) => Response.json({ choices: [{ message: { content: "OK" } }], usage });
@@ -423,9 +429,10 @@ test("Nebula uses no-collection filter on OpenRouter; Vulcan supports router pri
   assert.equal(nebulaBody.provider.data_collection, "deny");
   assert.deepEqual(nebulaBody.reasoning, { effort: "low", exclude: true });
 
-  // Default router transport preserves no-collection filter
+  // Default router transport preserves no-collection filter and strict ZDR host pinning
   config.vesperTransport = "router";
   config.chatModels.vesper = "x-ai/grok-4.7";
+  verifyVesperRouter("x-ai/grok-4.7");
   let routerBody;
   await callModelWithFallback("vesper", messages, undefined, { reasoning: false, fetchImpl: async (_url, init) => { routerBody = JSON.parse(init.body); return answer(); } });
   assert.equal(routerBody.model, "x-ai/grok-4.7");
@@ -508,7 +515,7 @@ test("Nebula privacy gate fails closed when route providers are unconfigured or 
 test("permanent errors and exhausted deadlines do not retry or expose upstream errors", async () => {
   for (const status of [401, 422]) {
     let calls = 0;
-    await assert.rejects(callModelWithFallback("vesper", messages, undefined, { fetchImpl: async () => { calls++; return new Response("secret upstream fixture", { status }); } }), (error) => error.message === "VibhavGPT is temporarily unavailable. Please try again shortly.");
+    await assert.rejects(callModelWithFallback("vesper", messages, undefined, { fetchImpl: async () => { calls++; return new Response("secret upstream fixture", { status }); } }), (error) => error.message === "VibhavOS is temporarily unavailable. Please try again shortly.");
     assert.equal(calls, 1);
   }
   let calls = 0;
@@ -561,9 +568,9 @@ for (const [name, call, success] of [["non-streaming", callModelWithFallback, an
 
 test("the generated-image byline follows the model naming and is never a model key", async () => {
   const { IMAGE_DISPLAY_NAME, getModelConfig } = await import("../src/chat/providers.js");
-  assert.equal(IMAGE_DISPLAY_NAME, "VibhavGPT Prism");
-  for (const model of Object.values(MODEL_CONFIGS)) assert.match(model.displayName, /^VibhavGPT [A-Z][a-z]+$/);
-  assert.match(IMAGE_DISPLAY_NAME, /^VibhavGPT [A-Z][a-z]+$/);
+  assert.equal(IMAGE_DISPLAY_NAME, "VibhavOS Prism");
+  for (const model of Object.values(MODEL_CONFIGS)) assert.match(model.displayName, /^VibhavOS [A-Z][a-z]+$/);
+  assert.match(IMAGE_DISPLAY_NAME, /^VibhavOS [A-Z][a-z]+$/);
   assert.doesNotMatch(IMAGE_DISPLAY_NAME, providerTermsPattern);
   // A chat that asks for "image" is routed like any unknown key, never to an image model.
   assert.equal(Object.keys(MODEL_CONFIGS).includes("image"), false);
@@ -571,7 +578,7 @@ test("the generated-image byline follows the model naming and is never a model k
   const { readFile } = await import("node:fs/promises");
   const router = await readFile(new URL("../src/chat/router.js", import.meta.url), "utf8");
   assert.match(router, /model: IMAGE_DISPLAY_NAME,/);
-  assert.doesNotMatch(router, /"VibhavGPT Prism"/, "the label is defined once, beside the model names");
+  assert.doesNotMatch(router, /"VibhavOS Prism"/, "the label is defined once, beside the model names");
 });
 
 test("every actual attempt reserves and settles its own API usage, including empty-response retries", async () => {

@@ -19,24 +19,76 @@
 
 	# Security headers (same as Railpack's own default static-site Caddyfile)
 	header {
-		X-XSS-Protection "1; mode=block"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
+		# HSTS covers subdomains too: every one of them already answers only over HTTPS.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# No other site may frame the app (clickjacking) or rewrite its base URL (Batch 6). The app frames only its own pages.
+		# Scripts come only from this origin, plus Cloudflare Turnstile, the one remote script the sign-in form loads. No other host can be injected.
 		# Authenticated previews are fetched by the app and rendered as local blobs.
-		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: https: *; style-src 'self' 'unsafe-inline' https: *; script-src 'self' 'unsafe-inline' https: *; font-src 'self' data: https: *; connect-src 'self' https: *; media-src 'self' https: *; object-src 'none'; frame-src 'self' https: *; upgrade-insecure-requests;"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: https: *; style-src 'self' 'unsafe-inline' https: *; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; font-src 'self' data: https: *; connect-src 'self' https: *; media-src 'self' https: *; object-src 'none'; frame-src 'self' https: *; frame-ancestors 'self'; base-uri 'self'; upgrade-insecure-requests;"
 		-Server
 	}
 
 	root * dist
 	encode gzip zstd
 
+	# One canonical host (2026-12-05): www goes to the bare domain, same path and query string. www has no DNS record yet, so this
+	# does nothing until one is added and the domain is attached to this service; it is here so that, when it is, www is never a
+	# second copy of the site. {uri} is the path with its query string.
+	@wwwHost host www.vibhavgpt.com
+	redir @wwwHost https://vibhavgpt.com{uri} 301
+
+	# Canonical redirects keep the query string (2026-12-05): Caddy's redir sends exactly the target it is given, so a redirect
+	# whose target has no query used to drop UTM tags and deep links (?delete-account on /settings). Each address therefore
+	# has a bare form and a with-query form, as the retired homepage addresses below do.
 	# Old legal URLs resolve to their rendered, canonical public documents.
-	redir /terms-of-service /terms 308
-	redir /privacy-policy /privacy 308
+	@termsBare {
+		path /terms-of-service
+		expression {query} == ""
+	}
+	redir @termsBare /terms 308
+	@termsQuery {
+		path /terms-of-service
+		expression {query} != ""
+	}
+	redir @termsQuery /terms?{query} 308
+	@privacyBare {
+		path /privacy-policy
+		expression {query} == ""
+	}
+	redir @privacyBare /privacy 308
+	@privacyQuery {
+		path /privacy-policy
+		expression {query} != ""
+	}
+	redir @privacyQuery /privacy?{query} 308
 
 	# Settings has its own page; /settings and /settings/<section> open it (the app's route is /app/settings/<section>).
-	@settingsShortcut path_regexp settingsShortcut ^/settings(/[a-z-]*)?/?$
-	redir @settingsShortcut /app/settings{re.settingsShortcut.1} 308
+	@settingsShortcutBare {
+		path_regexp settingsShortcut ^/settings(/[a-z-]*)?/?$
+		expression {query} == ""
+	}
+	redir @settingsShortcutBare /app/settings{re.settingsShortcut.1} 308
+	@settingsShortcutQuery {
+		path_regexp settingsShortcut ^/settings(/[a-z-]*)?/?$
+		expression {query} != ""
+	}
+	redir @settingsShortcutQuery /app/settings{re.settingsShortcut.1}?{query} 308
+
+	# The cave design is the homepage (2026-11-22). The old homepage address and the preview's address move to / for good,
+	# keeping any query string. Only these page addresses: the showcase artwork under /home/ and the story images under
+	# /ice-preview/ are still files. The same list is in frontend/scripts/home-routes.js (test/home-routes.test.js compares them).
+	@retiredHomeBare {
+		path /home /home/ /home/index.html /ice-preview /ice-preview/ /ice-preview/index.html
+		expression {query} == ""
+	}
+	redir @retiredHomeBare / 301
+	@retiredHomeQuery {
+		path /home /home/ /home/index.html /ice-preview /ice-preview/ /ice-preview/index.html
+		expression {query} != ""
+	}
+	redir @retiredHomeQuery /?{query} 301
 
 	# All routing decisions are grouped into explicitly ordered `handle`
 	# blocks (first match wins) rather than mixed with bare top-level
@@ -62,6 +114,7 @@
 		file_server {
 			hide .git
 			hide .env*
+			hide *.map
 		}
 	}
 
@@ -75,6 +128,7 @@
 		file_server {
 			hide .git
 			hide .env*
+			hide *.map
 		}
 	}
 
@@ -82,7 +136,9 @@
 	@favicon path /favicon.ico
 	handle @favicon {
 		rewrite * /brand/vibhavgpt-icon-32.png
-		file_server
+		file_server {
+			hide *.map
+		}
 	}
 
 	# Release files are published outside this site. The old download paths
@@ -91,22 +147,47 @@
 	redir /downloads/vibhavgpt-android.apk https://github.com/Shourya-Thoota/vibhavgpt-releases/releases/latest/download/vibhavgpt-android.apk 302
 	redir /downloads/VibhavGPT-Setup-1.0.0-x64.exe https://github.com/Shourya-Thoota/vibhavgpt-releases/releases/latest/download/VibhavGPT-Setup-x64.exe 302
 
-	# The public homepage is its own static document (dist/home/index.html,
-	# copied from public/home/index.html). A plain visit to / gets it directly: no app
-	# bundle, no client-side redirect to /home that a slow or failed script
-	# could leave stranded on the app shell. Only a bare / qualifies — a /
-	# carrying a query string (?upgraded=true, ?credits=…, older billing
-	# links the app still reads) falls through to the app shell below.
+	# The public homepage is the hero page's own document (dist/ice-preview/index.html,
+	# with its metadata and readable HTML written in at build time). A visit to / gets it
+	# directly: no app bundle, no client-side redirect that a slow or failed script could
+	# leave stranded on the app shell. Ordinary query parameters (UTM tags, ad click ids,
+	# ?ref=…) still get the homepage (2026-12-05: any query string used to open the app's
+	# sign-in screen). A / carrying a key the app reads there (sign-in callbacks, the
+	# billing portal's return, older billing and deep links) falls through to the app
+	# shell below. The keys are frontend/scripts/home-routes.js APP_QUERY_KEYS, in the
+	# same order (test/home-routes.test.js compares them). Each `not` excludes one key;
+	# separate `not` lines are ANDed, so any one of them present means the app shell.
+	# The rewrite is internal, so the /ice-preview redirect above (matched on the
+	# visitor's own address) never applies to it.
 	@homeRoot {
 		path /
-		expression {query} == ""
+		not query billing=*
+		not query upgraded=*
+		not query credits=*
+		not query reset-password=*
+		not query error=*
+		not query error_description=*
+		not query twoFactor=*
+		not query twoFactorRequired=*
+		not query twoFactorMethods=*
+		not query mode=*
+		not query conversation=*
+		not query delete-account=*
+		not query page=*
+		not query tab=*
+		not query toolkit=*
+		not query connector=*
+		not query code=*
+		not query state=*
+		not query token=*
 	}
 	handle @homeRoot {
 		header Cache-Control "no-cache"
-		rewrite * /home/index.html
+		rewrite * /ice-preview/index.html
 		file_server {
 			hide .git
 			hide .env*
+			hide *.map
 		}
 	}
 
@@ -120,6 +201,7 @@
 		file_server {
 			hide .git
 			hide .env*
+			hide *.map
 		}
 	}
 
@@ -129,11 +211,14 @@
 		file_server {
 			hide .git
 			hide .env*
+			hide *.map
 		}
 	}
 
 	handle_errors 404 {
 		rewrite * /404.html
-		file_server
+		file_server {
+			hide *.map
+		}
 	}
 }

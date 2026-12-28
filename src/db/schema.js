@@ -2,12 +2,15 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   customType,
+  date,
   doublePrecision,
   foreignKey,
   index,
   integer,
   jsonb,
   pgTable,
+  pgView,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -54,12 +57,25 @@ export const accountAgreements = pgTable("account_agreements", {
   ...timestamps,
 });
 
+// Cloud dictation's daily allowance (migration 0060): clips and counted seconds per person per UTC day. Counts only.
+export const dictationUsage = pgTable("dictation_usage", {
+  userId: text("user_id").notNull(),
+  day: date("day").notNull(),
+  clips: integer("clips").default(0).notNull(),
+  seconds: integer("seconds").default(0).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [primaryKey({ name: "dictation_usage_user_day_pk", columns: [table.userId, table.day] })]);
+
 export const accountPreferences = pgTable("account_preferences", {
   userId: text("user_id").primaryKey(),
   accent: text("accent"),
   watermarkEnabled: boolean("watermark_enabled").default(true).notNull(), // Legacy (an earlier opt-out policy); not read. See imageWatermark.
   // Paid plans' opt-in to the VibhavGPT mark on generated pictures (src/generation/watermark.js). Free plan pictures are always marked.
   imageWatermark: boolean("image_watermark").default(false).notNull(),
+  // The account's mature-content setting (src/chat/output-safety.js): off by default. It never lifts the baseline blocks.
+  matureContent: boolean("mature_content").default(false).notNull(),
+  // Whether an image asked for in Chat or Study may carry context from the conversation (src/generation/image-handoff.js). On by default.
+  imageContext: boolean("image_context").default(true).notNull(),
   locationMode: text("location_mode").default("off").notNull(),
   locationCity: text("location_city"),
   locationRegion: text("location_region"),
@@ -67,6 +83,11 @@ export const accountPreferences = pgTable("account_preferences", {
   locationTimezone: text("location_timezone"),
   // Sidebar items this person hid (Settings > Sidebar), ids from SIDEBAR_ITEM_IDS in src/profile/preferences.js.
   sidebarHidden: jsonb("sidebar_hidden").default([]).notNull(),
+  // The VibhavGPT Buddy (drizzle/0059): { v, enabled, name, shape, color }, checked by frontend/src/buddy/buddy-model.js. Null until the
+  // person changes something, which means the default buddy (on).
+  buddy: jsonb("buddy"),
+  // The buddy's opt-in personalization (frontend/src/buddy/buddy-profile.js, migration 0061). Null: never set up, which is off.
+  buddyProfile: jsonb("buddy_profile"),
   ...timestamps,
 });
 
@@ -283,6 +304,33 @@ export const billingCustomers = pgTable(
   ],
 );
 
+export const paypalSubscriptions = pgTable("paypal_subscriptions", {
+  id: uuid("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  priceLookupKey: text("price_lookup_key").notNull(),
+  planId: text("plan_id").notNull(),
+  trial: boolean("trial").notNull(),
+  // The recurring price agreed at checkout, verified against the PayPal plan; renewals are checked against this, not today's list price.
+  amountCents: integer("amount_cents").notNull(),
+  providerId: text("provider_id").unique(),
+  approvalUrl: text("approval_url"),
+  status: text("status").notNull(),
+  paymentId: text("payment_id").unique(),
+  paymentInvalidated: boolean("payment_invalidated").default(false).notNull(),
+  ...timestamps,
+}, (table) => [index("paypal_subscriptions_user_created_idx").on(table.userId, table.createdAt)]);
+
+export const paypalCreditOrders = pgTable("paypal_credit_orders", {
+  id: uuid("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  credits: integer("credits").notNull(),
+  orderId: text("order_id").unique(),
+  captureId: text("capture_id").unique(),
+  status: text("status").notNull(),
+  ...timestamps,
+}, (table) => [index("paypal_credit_orders_user_created_idx").on(table.userId, table.createdAt)]);
+
 export const usageEvents = pgTable(
   "usage_events",
   {
@@ -344,6 +392,13 @@ export const creditLedger = pgTable(
     index("credit_ledger_usage_event_idx").on(table.usageEventId),
   ],
 );
+
+// Usage credits (drizzle/0056): each account's purchased balance under its on-screen name, a read-only view summing "credit_ledger".
+// The ledger stays the one source of truth; nothing writes here.
+export const usageCreditBalances = pgView("usage_credit_balances", {
+  userId: text("user_id").notNull(),
+  balance: integer("balance").notNull(),
+}).existing();
 
 // Reservation + reconciliation ledger for GPT-Live ("Comet") voice calls.
 // Duration is metered (not message-counted), so each row is optimistically
@@ -564,6 +619,7 @@ export const profilePictures = pgTable("profile_pictures", {
 export const userConnectors = pgTable(
   "user_connectors",
   {
+    blockedTools: jsonb("blocked_tools").default([]).notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
     userId: text("user_id").notNull(),
     provider: text("provider").notNull(),
@@ -640,6 +696,15 @@ export const buildRevisions = pgTable(
   ],
 );
 
+// Operator switches that turn a connector ("connector:<id>") or one tool ("tool:<name>") off for every account without a deploy (drizzle/0057,
+// src/connectors/kill-switch.js). Holds no user data.
+export const connectorKillSwitches = pgTable("connector_kill_switches", {
+  target: text("target").primaryKey(),
+  disabled: boolean("disabled").default(true).notNull(),
+  reason: text("reason"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 // Human-in-the-Loop pending action approval ledger.
 // Consequential write actions require explicit user approval with payload verification and short TTL.
 export const pendingToolActions = pgTable(
@@ -669,6 +734,8 @@ export const pendingToolActions = pgTable(
 export const userSkills = pgTable(
   "user_skills",
   {
+    settings: jsonb("settings").default({}).notNull(),
+    revisions: jsonb("revisions").default([]).notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
     userId: text("user_id").notNull(),
     name: text("name").notNull(),
@@ -677,6 +744,18 @@ export const userSkills = pgTable(
     enabled: boolean("enabled").default(true).notNull(),
     requiredTools: jsonb("required_tools").default([]).notNull(),
     requiredConnectors: jsonb("required_connectors").default([]).notNull(),
+    // Stage 5 (drizzle/0064): the structured format and where the skill came from.
+    triggers: jsonb("triggers").default([]).notNull(),
+    version: text("version"),
+    imageStyle: text("image_style"),
+    resources: jsonb("resources").default([]).notNull(),
+    source: text("source").default("manual").notNull(),
+    sourceUrl: text("source_url"),
+    sourcePath: text("source_path"),
+    sourceRef: text("source_ref"),
+    sourceSha: text("source_sha"),
+    sourceCheckedAt: timestamp("source_checked_at", { withTimezone: true }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     ...timestamps,
   },
   (table) => [
@@ -684,3 +763,67 @@ export const userSkills = pgTable(
   ],
 );
 
+
+// Restart-safe replies (drizzle/0063): one row per streamed reply while it runs, and the usage reservations it took. See
+// src/chat/run-store.js and docs/background-replies.md.
+export const chatRuns = pgTable(
+  "chat_runs",
+  {
+    id: uuid("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    conversationId: uuid("conversation_id"),
+    userMessageId: uuid("user_message_id"),
+    mode: text("mode").default("chat").notNull(),
+    turnKey: text("turn_key"),
+    state: text("state").default("running").notNull(),
+    instanceId: text("instance_id").notNull(),
+    phase: text("phase").default("preparing").notNull(),
+    partialText: text("partial_text").default("").notNull(),
+    attachmentIds: jsonb("attachment_ids").default([]).notNull(),
+    heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }).defaultNow().notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    interruptedMessageId: uuid("interrupted_message_id"),
+    reconciledAt: timestamp("reconciled_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("chat_runs_state_heartbeat_idx").on(table.state, table.heartbeatAt),
+    index("chat_runs_user_state_idx").on(table.userId, table.state),
+  ],
+);
+
+export const chatRunHolds = pgTable(
+  "chat_run_holds",
+  {
+    usageEventId: uuid("usage_event_id").primaryKey(),
+    runId: uuid("run_id").notNull().references(() => chatRuns.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    model: text("model").notNull(),
+    creditReservationId: uuid("credit_reservation_id"),
+    reservedAt: timestamp("reserved_at", { withTimezone: true }).defaultNow().notNull(),
+    dispatchedAt: timestamp("dispatched_at", { withTimezone: true }),
+    provider: text("provider"),
+    generationId: text("generation_id"),
+    outcome: text("outcome"),
+    outcomeDetail: jsonb("outcome_detail"),
+    attempts: integer("attempts").default(0).notNull(),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (table) => [index("chat_run_holds_run_idx").on(table.runId)],
+);
+
+export const searchUsage = pgTable("search_usage", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  accountHash: text("account_hash").notNull(),
+  scopeHash: text("scope_hash").notNull(),
+  endpoint: text("endpoint").notNull(),
+  state: text("state").notNull(),
+  rateMicros: integer("rate_micros").notNull(),
+  costMicros: integer("cost_micros"),
+  httpStatus: integer("http_status"),
+  createdAt: timestamp("created_at", { withTimezone:true }).defaultNow().notNull(),
+}, table => [
+  index("search_usage_scope_idx").on(table.scopeHash,table.createdAt),
+  index("search_usage_account_idx").on(table.accountHash,table.createdAt),
+]);

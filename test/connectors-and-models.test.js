@@ -1,3 +1,4 @@
+process.env.COMPOSIO_API_KEY = "ck_test_fixture_only";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
@@ -10,11 +11,9 @@ process.env.BETTER_AUTH_SECRET ||= "test-only-auth-secret-not-used-for-anything-
 const client = new PGlite();
 await client.exec(`CREATE TABLE IF NOT EXISTS "user" (id text PRIMARY KEY, email text NOT NULL);`);
 
-// Execute connector migrations directly
-const migration0043 = await readFile(new URL("../drizzle/0043_user_connectors_and_approvals.sql", import.meta.url), "utf8");
-await client.exec(migration0043);
-const migration0045 = await readFile(new URL("../drizzle/0045_connector_enabled.sql", import.meta.url), "utf8");
-await client.exec(migration0045);
+// Exercise the same schema used in production, including permission overrides.
+const journal = JSON.parse(await readFile("drizzle/meta/_journal.json", "utf8"));
+for (const { tag } of journal.entries) await client.exec(await readFile("drizzle/" + tag + ".sql", "utf8"));
 
 const pgliteDb = drizzle(client);
 
@@ -71,7 +70,7 @@ test("Connectors: token connection, retrieval, and revocation lifecycle", async 
   const connected = await connectUserConnector(userId, "google_workspace", {
     accessToken: "test_access_token_xyz",
     scopes: ["gmail.modify", "calendar.events"],
-    metadata: { email: "user@example.com" },
+    metadata: { accountId: "acct_fixture_workspace", email: "user@example.com" },
   });
   assert.equal(connected.status, "connected");
   assert.equal(connected.accessToken, "test_access_token_xyz");
@@ -92,13 +91,7 @@ test("Connectors: token connection, retrieval, and revocation lifecycle", async 
 
 test("Human-in-the-Loop: exact-action approvals with cryptographic payload hash and idempotency", async () => {
   const userId = "usr_hitl_test";
-  const payload = {
-    repo: "Shourya-Thoota/vibhavgpt",
-    branch: "main",
-    path: "README.md",
-    content: "# Updated README",
-    commitMessage: "docs: update readme",
-  };
+  const payload = { title: "Draft" };
 
   const hash = computePayloadHash(payload);
   assert.ok(/^[0-9a-f]{64}$/.test(hash), "Hash must be 64-character SHA-256 hex");
@@ -106,8 +99,8 @@ test("Human-in-the-Loop: exact-action approvals with cryptographic payload hash 
   // Create pending action
   const pending = await createPendingAction({
     userId,
-    toolName: "stage_commit_edit",
-    actionDescription: "Stage commit to Shourya-Thoota/vibhavgpt:main (README.md)",
+    toolName: "google_docs_create_document",
+    actionDescription: "Create a draft document",
     payload,
   });
 
@@ -118,8 +111,8 @@ test("Human-in-the-Loop: exact-action approvals with cryptographic payload hash 
 
   // Approve and execute rejects when provider is not enabled, credentials missing, or upstream rejects
   await assert.rejects(
-    () => approveAndExecuteAction(userId, pending.id),
-    /disabled by user|not configured|Invalid request|External execution failed|not connected/i
+    () => approveAndExecuteAction(userId, pending.id, pending.payloadHash),
+    /disabled by user|not configured|Invalid request|External execution failed|not connected|nothing was committed/i
   );
 });
 
@@ -135,29 +128,29 @@ test("Human-in-the-Loop: user discard marks action discarded without execution",
   const discarded = await discardAction(userId, pending.id);
   assert.equal(discarded.status, "discarded");
 
-  const replay = await approveAndExecuteAction(userId, pending.id);
+  const replay = await approveAndExecuteAction(userId, pending.id, pending.payloadHash);
   assert.equal(replay.status, "discarded");
 });
 
 test("Tool Execution: consequential write mutations automatically yield pending approval actions", async () => {
   const userId = "usr_tool_mutations_test";
-  await connectUserConnector(userId, "github", { accessToken: "tok_test_mutations", metadata: { accountId: "acct_fixture_mutations" } });
-  const toolCall = {
-    name: "stage_commit_edit",
-    arguments: {
-      repo: "user/project",
-      branch: "feat",
-      path: "src/index.js",
-      content: "console.log('hello')",
-      message: "feat: add hello",
-    },
-  };
-
-  const result = await executeToolCall(toolCall, "commit this code", { userId });
+  await connectUserConnector(userId, "googledocs", { accessToken: "tok_test_mutations", metadata: { accountId: "acct_fixture_mutations" } });
+  const result = await executeToolCall({name:"google_docs_create_document", arguments:{title:"Draft"}}, "create doc", { userId });
   assert.equal(result.kind, "pending_approval");
   assert.ok(result.pendingAction);
-  assert.equal(result.pendingAction.toolName, "stage_commit_edit");
+  assert.equal(result.pendingAction.toolName, "google_docs_create_document");
   assert.match(result.content, /\[Action Pending User Approval\]/);
+
+  await connectUserConnector(userId, "github", { accessToken: "tok_test_mutations", metadata: { accountId: "acct_fixture_mutations" } });
+  const issue = await executeToolCall({ name:"github_create_issue", arguments:{owner:"user",repo:"project",title:"Test"} }, "open an issue", {userId});
+  assert.equal(issue.kind, "connector_notice");
+  assert.equal(issue.pendingAction, undefined);
+  const commit = await executeToolCall({
+    name: "stage_commit_edit",
+    arguments: { repo: "user/project", branch: "feat", path: "src/index.js", content: "console.log('hello')", message: "feat: add hello" },
+  }, "commit this code", { userId });
+  assert.equal(commit.kind, "connector_notice");
+  assert.match(commit.content, /permissions are verified/);
 });
 
 test("Settings: Connectors section registered in settings routes", () => {

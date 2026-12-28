@@ -224,3 +224,16 @@ test("Skills Import: Symlinks and raw binary executable headers are rejected", a
     /Null byte in path rejected/
   );
 });
+
+test("ZIP export preserves quoted metadata and references, rejects reserved and disguised archive paths",async()=>{
+  const {exportSkill}=await import("../src/skills/export.js");
+  const item={name:'A "quoted" name',instructions:"Write clearly.",triggers:["plan","summary"],version:"1.2",imageStyle:"Pencil",requiredConnectors:["outlook"],resources:[{path:"refs/input.markdown",content:"text"}]};
+  const parsed=await parseZipSkill(await exportSkill(item));
+  for(const key of ["name","instructions","triggers","version","imageStyle","requiredConnectors"]) assert.deepEqual(parsed[key],item[key]);
+  assert.equal(parsed.resources[0].content,"text");
+  await assert.rejects(exportSkill({...item,resources:[{path:"SKILL.md",content:"replace"}]}),/unique/);
+  const zip=new JSZip();
+  zip.file("SKILL.md","Hello");
+  zip.file("../stolen.md","unexpected");
+  await assert.rejects(parseZipSkill(await zip.generateAsync({type:"nodebuffer"})),/traversal/);
+});

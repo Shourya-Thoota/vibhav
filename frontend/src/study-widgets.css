@@ -124,8 +124,11 @@
   border: 1px solid var(--color-rule); border-radius: 999px; font-weight: 550;
   transition: background-color 160ms ease, border-color 160ms ease, transform 120ms ease;
 }
+/* Only where a pointer can rest: after a tap, a touch screen keeps the last button "hovered", which showed the next card as already marked. */
+@media (hover: hover) {
 .flashcards__mark[data-tone="positive"]:hover { border-color: var(--color-positive); background: var(--color-positive-soft); color: var(--color-positive); }
 .flashcards__mark[data-tone="learning"]:hover { border-color: var(--color-accent-line); background: var(--color-accent-soft); color: var(--color-accent); }
+}
 .flashcards__mark:active { transform: scale(0.97); }
 
 /* --- Quiz: answer cards that turn green or red --------------------------- */
@@ -188,4 +191,16 @@
 @media (prefers-reduced-motion: reduce) {
   .flashcards__inner, .study-widget__progress > span, .quiz__option, .flashcards__mark { transition: none; }
   .study-widget--pending::before { animation: none; }
+}
+
+/* A hint, a source, saving and a note about what isn't shown. The counter's line keeps one height whether or not a card has a hint. */
+.study-widget__top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.study-widget__line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; margin-bottom: 6px; }
+.study-widget__line .study-widget__counter { margin: 0; }
+.study-widget__note { margin: var(--space-sm) 0 0; color: var(--color-ink-2); font-size: 0.86rem; }
+.flashcards__hint { flex: 0 0 auto; padding: 8px 12px; border-radius: 12px; background: var(--color-warn-soft); font-size: 0.92rem; line-height: 1.45; overflow-wrap: anywhere; }
+.flashcards__face .study-source { flex: 0 0 auto; max-width: 52ch; }
+.quiz__hint { margin-top: var(--space-md); }
+@media (max-width: 640px) {
+  .study-widget__line { min-height: 44px; }
 }

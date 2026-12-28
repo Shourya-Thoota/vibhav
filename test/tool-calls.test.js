@@ -13,6 +13,9 @@ test("clear natural-language document requests select the requested format", () 
   assert.equal(documentFormatFromRequest("Make me a study guide as a Word doc"), "docx");
   assert.equal(documentFormatFromRequest("Create a slide deck about photosynthesis"), "pptx");
   assert.equal(documentFormatFromRequest("Generate a PDF summary of this topic"), "pdf");
+  assert.equal(isDocumentGenerationRequest("Make Quizlet cards from Bio unit 2 quiz 2.pdf"), false);
+  assert.equal(isDocumentGenerationRequest("Make a study guide from the PDF. Keep the result in this chat; do not create files."), false);
+  assert.equal(documentFormatFromRequest("Export this as a PDF"), "pdf");
   assert.equal(documentFormatFromRequest("Write this as a markdown file"), "md");
   assert.equal(documentFormatFromRequest("Create a CSV spreadsheet of the results"), "csv");
   assert.equal(documentFormatFromRequest("Make this a JSON file"), "json");

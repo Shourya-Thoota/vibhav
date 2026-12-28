@@ -16,7 +16,8 @@ import { buildPickerLineup } from "./marketplace.js";
 import { config as appConfig } from "../config.js";
 
 // The picker's lineup (Slice 7), added beside the existing fields: house models first, then each provider's listed third-party models.
-const lineupFor = (plan, now) => buildPickerLineup({ plan, marketplaceEnabled: appConfig.modelMarketplaceEnabled !== false, now: now?.getTime?.() ?? Date.now() });
+// externalModels: false (a limited complimentary account, COMP_LIMITED_ACCOUNTS) lists VibhavGPT's own models only.
+const lineupFor = (plan, now, externalModels = true) => buildPickerLineup({ plan, marketplaceEnabled: appConfig.modelMarketplaceEnabled !== false && externalModels, now: now?.getTime?.() ?? Date.now() });
 
 /**
  * Validation error for catalog preferences and inputs.
@@ -64,8 +65,8 @@ export function formatGroupDisplayName(groupId) {
   // Only VibhavGPT is named. Any other group is shown neutrally, never under another company's name and never by echoing its id.
   if (!groupId || typeof groupId !== "string") return "More models";
   const norm = groupId.trim().toLowerCase();
-  if (norm === "native" || norm === "vibhavgpt") return "VibhavGPT";
-  if (norm === "system") return "VibhavGPT";
+  if (norm === "native" || norm === "vibhavgpt") return "VibhavOS";
+  if (norm === "system") return "VibhavOS";
   if (norm === "experimental") return "Experimental";
   return "More models";
 }
@@ -375,9 +376,11 @@ export async function getCatalogForUser({
 
   // Derive plan from verified database subscription if not explicitly provided
   let plan = userPlan;
+  let externalModels = true;
   if (!plan && userId) {
     const subscription = await getActiveSubscription(userId, executor);
     plan = tierForSubscription(subscription, now);
+    if (subscription?.compLimited?.externalModels === false) externalModels = false;
   }
   if (!plan) {
     plan = "free";
@@ -398,7 +401,7 @@ export async function getCatalogForUser({
         models: [],
         groups: [],
         userPlan: plan,
-        lineup: lineupFor(plan, now),
+        lineup: lineupFor(plan, now, externalModels),
       };
     }
     // Customer catalog falls back to native VibhavGPT tiers only — never the
@@ -471,7 +474,7 @@ export async function getCatalogForUser({
       groups: sortedGroups,
       userPlan: plan,
     }),
-    lineup: lineupFor(plan, now),
+    lineup: lineupFor(plan, now, externalModels),
   };
 }
 

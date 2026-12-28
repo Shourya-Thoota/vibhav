@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <!-- The logged-out entrance at / (2026-12-25). The build replaces the title, description, canonical address, social tags and structured
+       data with the shared public-page metadata (frontend/scripts/prerender-public.js, PUBLIC_PAGES["/"]). -->
+  <title>VibhavOS: Private AI Chat, Image Creation and Study</title>
+  <meta name="description" content="Chat, create images and study with VibhavOS, a private AI workspace for ideas, learning and everyday questions. No ads or data sales. Made by Vibhav Thoota.">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)">
+  <link rel="icon" type="image/png" sizes="32x32" href="/brand/vibhavgpt-icon-32.png">
+  <!-- The page's web fonts are self-hosted (fonts/v1, SIL OFL 1.1), so no visitor IP or referrer reaches a font CDN: Inter for text,
+       Source Serif 4 for the headings. The product demo sets the workspace's own face on its frame. -->
+  <link rel="preload" href="/fonts/v1/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/v1/source-serif-4/source-serif-4-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <style>
+    /* Inter Variable, upright, in two subsets: a subset downloads only when a glyph from its range is on the page. A missing glyph or a
+       failed load falls back to the platform's generic sans-serif, never to another named family. */
+    @font-face{font-family:"Inter Variable";font-style:normal;font-weight:100 900;font-display:swap;src:url(/fonts/v1/inter/inter-latin-wght-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+    @font-face{font-family:"Inter Variable";font-style:normal;font-weight:100 900;font-display:swap;src:url(/fonts/v1/inter/inter-latin-ext-wght-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+
+    @font-face{font-family:"Source Serif 4";font-style:normal;font-weight:200 900;font-display:swap;src:url(/fonts/v1/source-serif-4/source-serif-4-latin-opsz-normal.woff2) format("woff2");unicode-range:U+20-7E,U+A0-FF,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+300-301,U+303-304,U+308-309,U+323,U+329,U+2002,U+2009,U+200B,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2032-2033,U+2039-203A,U+2044,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215}
+
+    /* The entrance at / in both skies. Daybreak (light) is the default: the appearance boot script in the head sets data-theme before
+       first paint, and only a reader who chose dark in the app gets Deep Space. Everything is scoped to .home-start, so the readable
+       prerendered page and the interactive page share one design. */
+    :root {
+      color-scheme: light;
+      --home-bg: #ffffff;
+      --home-ink: #18181b;
+      --home-ink-2: #52525b;
+      --home-rule: rgb(24 24 27 / 12%);
+      --home-card: #ffffff;
+      --home-field: #f4f4f3;
+      --home-field-hover: #ececea;
+      --home-primary: #18181b;
+      --home-primary-hover: #35353a;
+      --home-primary-ink: #ffffff;
+      --home-focus: #0066cc;
+      --home-header: 72px;
+      --home-gutter: clamp(16px, 4.35vw, 64px);
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --home-bg: #0b0f17;
+      --home-ink: #f2f5fb;
+      --home-ink-2: #b0bbce;
+      --home-rule: rgb(242 245 251 / 16%);
+      --home-card: #121826;
+      --home-field: rgb(242 245 251 / 7%);
+      --home-field-hover: rgb(242 245 251 / 12%);
+      --home-primary: #f2f5fb;
+      --home-primary-hover: #ffffff;
+      --home-primary-ink: #0b1220;
+      --home-focus: #0a84ff;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { background-color: var(--home-bg); -webkit-text-size-adjust: 100%; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      background-color: var(--home-bg);
+      color: var(--home-ink);
+      font-family: "Inter Variable", system-ui, sans-serif;
+      font-size: 1rem;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      font-feature-settings: "cv11";
+    }
+    /* With script, the readable homepage stays hidden until the page replaces it; without script, it is what the visitor sees. */
+    .home-js .home-static { display: none; }
+
+    .home-start {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding: 0 var(--home-gutter);
+      background-color: var(--home-bg);
+    }
+    .home-start__top {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: var(--home-header);
+      margin: 0 calc(-1 * var(--home-gutter));
+      padding: env(safe-area-inset-top) max(var(--home-gutter), (100% + 2 * var(--home-gutter) - 1347px) / 2) 0;
+      background-color: var(--home-bg);
+    }
+    .home-start__brand { display: inline-flex; align-items: center; gap: 10px; }
+    .home-start__mark { width: 32px; height: 32px; }
+    .home-start__name { font-size: 1.3125rem; font-weight: 650; letter-spacing: -0.025em; }
+    .home-start__nav { display: flex; align-items: center; gap: clamp(12px, 2vw, 30px); }
+    .home-start__nav a { display: inline-flex; align-items: center; min-height: 44px; border-radius: 8px; color: var(--home-ink); font-size: 1rem; text-decoration: none; white-space: nowrap; }
+    .home-start__nav a:not(.home-start__try):hover { text-decoration: underline; text-underline-offset: 4px; }
+    .home-start__nav a.home-start__try { padding: 0 18px; border-radius: 10px; background-color: var(--home-primary); color: var(--home-primary-ink); font-weight: 550; }
+    .home-start__nav a.home-start__try:hover { background-color: var(--home-primary-hover); }
+    /* The first screen: the ways in and the demo, side by side in equal columns. */
+    .home-start__body {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: center;
+      gap: clamp(48px, 7.6vw, 112px);
+      width: 100%;
+      max-width: 1347px;
+      min-height: calc(100vh - var(--home-header));
+      min-height: calc(100svh - var(--home-header));
+      margin: 0 auto;
+      padding: 8px 0 24px;
+    }
+    .home-static .home-start__body { grid-template-columns: minmax(0, 1fr); }
+    .home-start__center { display: flex; flex-direction: column; align-items: center; min-width: 0; text-align: center; }
+    .home-start__headline {
+      margin: 0;
+      font-family: "Source Serif 4", Georgia, serif;
+      font-size: clamp(2.5rem, 4.1vw, 4rem);
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      line-height: 1.08;
+      text-wrap: balance;
+    }
+    .home-start__line { margin: 16px 0 0; font-family: "Source Serif 4", Georgia, serif; color: var(--home-ink); font-size: clamp(1.0625rem, 0.8rem + 0.6vw, 1.3rem); line-height: 1.45; text-wrap: balance; }
+    .home-start__card {
+      display: grid;
+      gap: 12px;
+      width: min(100%, 28rem);
+      margin-top: clamp(24px, 4.5vh, 40px);
+      padding: clamp(18px, 2.2vw, 28px);
+      border: 1px solid var(--home-rule);
+      border-radius: 28px;
+      background-color: var(--home-card);
+      box-shadow: 0 24px 60px -36px rgb(0 0 0 / 0.3), 0 2px 10px rgb(0 0 0 / 0.03);
+    }
+    .home-start__form, .home-start__actions { display: grid; gap: 12px; }
+    .home-start__btn, .home-start__input {
+      width: 100%;
+      min-height: 46px;
+      border: 1px solid transparent;
+      border-radius: 12px;
+      font: inherit;
+      font-size: 1rem;
+    }
+    .home-start__btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0 18px;
+      background-color: var(--home-field);
+      color: var(--home-ink);
+      font-weight: 550;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background-color 150ms ease;
+    }
+    .home-start__btn:hover:not(:disabled) { background-color: var(--home-field-hover); }
+    .home-start__btn--primary { background-color: var(--home-primary); color: var(--home-primary-ink); }
+    .home-start__btn--primary:hover:not(:disabled) { background-color: var(--home-primary-hover); }
+    .home-start__btn:disabled { cursor: default; opacity: 0.7; }
+    .home-start__input { padding: 0 16px; background-color: var(--home-field); color: var(--home-ink); }
+    .home-start__input::placeholder { color: var(--home-ink-2); }
+    /* Providers announced but not set up yet share a row, and stack where the card is too narrow for two. */
+    .home-start__soon { display: flex; flex-wrap: wrap; gap: 12px; }
+    .home-start__btn svg { flex: none; }
+    .home-start__soon .home-start__btn { flex: 1 1 auto; padding: 0 8px; }
+    /* Greyed by colour, not by fading, so the words stay readable. */
+    .home-start__soon .home-start__btn:disabled { color: var(--home-ink-2); opacity: 1; }
+    .home-start__tag { padding: 0 6px; border: 1px solid var(--home-rule); border-radius: 999px; color: var(--home-ink-2); font-size: 0.6875rem; font-weight: 500; line-height: 1.6; }
+    .home-start__or { margin: 0; color: var(--home-ink-2); font-size: 0.8125rem; letter-spacing: 0.08em; text-transform: uppercase; }
+    .home-start__error { margin: 0; color: var(--home-ink); font-size: 0.875rem; }
+    .home-start__note { margin: 0; color: var(--home-ink-2); font-size: 0.8125rem; line-height: 1.6; }
+    .home-start__note a { color: var(--home-ink); text-underline-offset: 3px; white-space: nowrap; }
+    .home-start__apps {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 46px;
+      margin-top: 24px;
+      padding: 0 40px;
+      border: 1px solid var(--home-rule);
+      border-radius: 12px;
+      color: var(--home-ink);
+      font-weight: 550;
+      text-decoration: none;
+    }
+    a.home-start__apps:hover { background-color: var(--home-field); }
+    /* Nothing to press: the Mac app is not out yet. */
+    .home-start__apps--soon { margin-bottom: 0; color: var(--home-ink-2); }
+    /* The demo keeps its own look (the glass tabs, the sidebar, the window). Beside the sign-in card it is laid out 780px wide and
+       zoomed to its column (data-scaled and --demo-scale come from App.tsx). WebKit measures container queries in zoomed pixels, so
+       the demo's narrow-column rules are switched off here, or Safari would drop the sidebar. */
+    .home-start__demo { position: relative; min-width: 0; }
+    .home-start__demo > .pdemo { --demo-window: 500px; }
+    .home-start__demo[data-scaled] { aspect-ratio: 780 / 633; }
+    .home-start__demo[data-scaled] > .pdemo { display: flex; flex-direction: column; width: 780px; height: 633px; zoom: var(--demo-scale); container-type: normal; }
+    .home-start__demo[data-scaled] .pdemo-sceneTabs button { padding-inline: 10px; }
+    .home-start__demo[data-scaled] :is(.pdemo-sceneBlurb, .pdemo-composerText) { white-space: normal; }
+    /* Zoom would thin the keyboard focus ring with everything else: it stays a full 2px. */
+    .home-start__demo[data-scaled] .pdemo :focus-visible { outline-width: calc(2px / var(--demo-scale)); }
+    .home-start__demo[data-scaled] .pdemo-window { flex: 1; height: auto; min-height: 0; }
+    .home-start :is(a, button, input):focus-visible { outline: 2px solid var(--home-focus); outline-offset: 2px; }
+    @media (max-width: 960px) {
+      .home-start__body { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 40px; min-height: 0; padding-top: clamp(24px, 5vh, 56px); }
+      .home-start__demo { width: 100%; max-width: 34rem; margin: 0 auto; }
+      .home-start__demo > .pdemo { --demo-window: 540px; }
+    }
+    @media (max-width: 760px) {
+      .home-start__nav a.home-start__page { display: none; }
+    }
+    @media (max-width: 420px) {
+      :root { --home-header: 64px; }
+      .home-start__nav a.home-start__login { display: none; }
+      .home-start__name { font-size: 1.125rem; }
+      .home-start__mark { width: 28px; height: 28px; }
+      .home-start__nav a.home-start__try { padding: 0 14px; font-size: 0.9375rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .home-start__btn { transition: none; }
+    }
+  </style>
+  <script>
+    // With script, the readable homepage stays hidden until the page replaces it; if the script has not replaced it after a few
+    // seconds (a blocked or failed bundle), the readable page is shown.
+    document.documentElement.classList.add("home-js");
+    setTimeout(function () { if (document.querySelector("#root > .home-static")) document.documentElement.classList.remove("home-js"); }, 6000);
+  </script>
+</head>
+<body>
+  <div id="root"><!-- home-static --></div>
+  <script type="module" src="./src/main.tsx"></script>
+</body>
+</html>

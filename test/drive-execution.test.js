@@ -1,3 +1,4 @@
+process.env.COMPOSIO_API_KEY = "ck_test_fixture_only";
 /**
  * Drive execution path. Provider calls use a labeled boundary double.
  * Nothing here uploads into a real Google Drive.
@@ -23,6 +24,7 @@ mock.module(adapterHref, {
     checkComposioFilesAccess: adapter.checkComposioFilesAccess,
     accountBelongsToUser: adapter.accountBelongsToUser,
     accountGrantedToUser: adapter.accountGrantedToUser,
+    verifiedAccountIds: adapter.verifiedAccountIds,
     isComposioConfigured: adapter.isComposioConfigured,
     computePayloadHash: adapter.computePayloadHash,
     isTrustedComposioRedirectUrl: adapter.isTrustedComposioRedirectUrl,
@@ -182,7 +184,7 @@ test("Drive write waits for approval, and a denied action does not call the prov
     "push it",
     { userId },
   );
-  const done = await approveAndExecuteAction(userId, approved.pendingAction.id);
+  const done = await approveAndExecuteAction(userId, approved.pendingAction.id, approved.pendingAction.payloadHash);
   assert.equal(providerCalls.length, 1);
   assert.equal(providerCalls[0].boundary, "provider-double");
   assert.equal(providerCalls[0].parameters.fileName, "approved.txt");
@@ -244,7 +246,7 @@ test("disabled, disconnected, read-only, and cross-user Drive writes fail closed
     actionDescription: "Upload x.txt",
     payload: { fileName: "x.txt", content: "owned", folderName: "My Drive", mimeType: "text/plain" },
   });
-  await assert.rejects(() => approveAndExecuteAction(other.user.id, pending.id), /not found|unauthorized/i);
+  await assert.rejects(() => approveAndExecuteAction(other.user.id, pending.id, pending.payloadHash), /not found|unauthorized/i);
   assert.equal(providerCalls.length, 0);
 
   const reader = await createIsolatedAuthFixture({ email: "drive-readonly@example.com" });
@@ -312,8 +314,8 @@ test("a schema rejection stays failed and another click does not upload", async 
     actionDescription: "Upload notes",
     payload: { fileName: "notes.txt", content: "owned", folderName: "My Drive", mimeType: "text/plain" },
   });
-  await assert.rejects(() => approveAndExecuteAction(fixture.user.id, pending.id), /Invalid request data/);
-  const again = await approveAndExecuteAction(fixture.user.id, pending.id);
+  await assert.rejects(() => approveAndExecuteAction(fixture.user.id, pending.id, pending.payloadHash), /Invalid request data/);
+  const again = await approveAndExecuteAction(fixture.user.id, pending.id, pending.payloadHash);
   assert.equal(again.status, "failed");
   assert.match(again.result.error, /Invalid request data/);
   assert.equal(providerCalls.length, 1, "provider-double was not called again");
@@ -333,8 +335,8 @@ test("a timeout stays uncertain and is not uploaded again", async () => {
     actionDescription: "Upload notes",
     payload: { fileName: "notes.txt", content: "owned", folderName: "My Drive", mimeType: "text/plain" },
   });
-  await assert.rejects(() => approveAndExecuteAction(fixture.user.id, pending.id), /aborted/);
-  const again = await approveAndExecuteAction(fixture.user.id, pending.id);
+  await assert.rejects(() => approveAndExecuteAction(fixture.user.id, pending.id, pending.payloadHash), /aborted/);
+  const again = await approveAndExecuteAction(fixture.user.id, pending.id, pending.payloadHash);
   assert.equal(again.status, "uncertain");
   assert.equal(again.result.id, undefined);
   assert.equal(providerCalls.length, 1);
@@ -354,9 +356,11 @@ test("concurrent approval dispatches the provider double once", async () => {
     actionDescription: "Upload notes",
     payload: { fileName: "notes.txt", content: "owned", folderName: "My Drive", mimeType: "text/plain" },
   });
-  const first = approveAndExecuteAction(fixture.user.id, pending.id);
-  await new Promise((resolve) => setTimeout(resolve, 40));
-  const second = await approveAndExecuteAction(fixture.user.id, pending.id);
+  const first = approveAndExecuteAction(fixture.user.id, pending.id, pending.payloadHash);
+  // Wait until the first approval's provider call has started (it is held open by the gate), rather than for a fixed time: the checks
+  // before dispatch read the database, and a busy machine can take longer than any fixed pause.
+  for (let waited = 0; providerCalls.length === 0 && waited < 5_000; waited += 10) await new Promise((resolve) => setTimeout(resolve, 10));
+  const second = await approveAndExecuteAction(fixture.user.id, pending.id, pending.payloadHash);
   assert.equal(second.status, "in_progress");
   assert.equal(providerCalls.length, 1);
   release();
@@ -379,11 +383,11 @@ test("provider success is kept when the completed write fails once", async () =>
     payload: { fileName: "notes.txt", content: "owned", folderName: "My Drive", mimeType: "text/plain" },
   });
   failNextCompletedPersistForTest();
-  const done = await approveAndExecuteAction(fixture.user.id, pending.id);
+  const done = await approveAndExecuteAction(fixture.user.id, pending.id, pending.payloadHash);
   assert.equal(done.status, "completed");
   assert.equal(done.result.id, "drv_boundary_double");
   assert.match(done.result.webViewLink, /drive\.google\.com/);
-  const again = await approveAndExecuteAction(fixture.user.id, pending.id);
+  const again = await approveAndExecuteAction(fixture.user.id, pending.id, pending.payloadHash);
   assert.equal(again.status, "completed");
   assert.equal(providerCalls.length, 1);
   await fixture.client.close();
@@ -395,7 +399,9 @@ test("composer chips sit inside the input and empty zero-second thoughts do not 
   const trace = readFileSync(new URL("../frontend/src/components/ui/reasoning-trace.jsx", import.meta.url), "utf8");
   const wrap = app.slice(app.indexOf("const composerInput"), app.indexOf("const attachmentTray"));
   assert.match(wrap, /composer__input-wrap/);
-  assert.match(wrap, /\{mentionChips\}/);
+  // Narrow screens keep the chips inside the input; wide screens show them as quiet toolbar items beside the + button.
+  assert.match(wrap, /\{narrow && mentionChips\}/);
+  assert.match(app, /<div className="composer__left">\s*\{addMenu\}\s*\{mentionChips\}/);
   assert.match(app, /selectedConnectors: turnConnectors\.map\(\(entry\) => entry\.id\)/);
   assert.match(css, /justify-content:\s*flex-start/);
   assert.match(trace, /Number\(seconds\) < 1/);

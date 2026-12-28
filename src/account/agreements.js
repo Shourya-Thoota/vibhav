@@ -59,7 +59,7 @@ export function createAgreementsRouter({ database = db, session = requireSession
       const userId = req.authSession.user.id;
       const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
       const row = await loadAgreements(userId, database);
-      if (row?.ageCheck === "under_16") return noStore(res).status(403).json({ error: `VibhavGPT is only for people ${MINIMUM_AGE} and older.`, code: "age_blocked", agreements: agreementStatus(row) });
+      if (row?.ageCheck === "under_16") return noStore(res).status(403).json({ error: `VibhavOS is only for people ${MINIMUM_AGE} and older.`, code: "age_blocked", agreements: agreementStatus(row) });
       const changes = {};
       if (row?.ageCheck !== "16_plus") {
         const old = oldEnough(Number(body.birthMonth), Number(body.birthYear), { now: now() });
@@ -74,7 +74,7 @@ export function createAgreementsRouter({ database = db, session = requireSession
       const [saved] = await database.insert(accountAgreements).values({ userId, ...changes })
         .onConflictDoUpdate({ target: accountAgreements.userId, set: { ...changes, updatedAt: now() } }).returning();
       const status = agreementStatus(saved);
-      if (status.blocked) return noStore(res).status(403).json({ error: `VibhavGPT is only for people ${MINIMUM_AGE} and older.`, code: "age_blocked", agreements: status });
+      if (status.blocked) return noStore(res).status(403).json({ error: `VibhavOS is only for people ${MINIMUM_AGE} and older.`, code: "age_blocked", agreements: status });
       return noStore(res).status(200).json({ agreements: status });
     } catch (error) { return next(error); }
   });
@@ -89,7 +89,12 @@ export function createAgreementsRouter({ database = db, session = requireSession
 // The routes that do work. Until an account has answered the age question and accepted the current Terms and Privacy Policy, requests
 // that change anything there are refused (reading what already exists is not); an account under 16 is refused everything there.
 // Without a session the gate steps aside and each route answers 401 as before. If the record can't be read, the request is refused.
-export const GATED_PATHS = Object.freeze(["/api/chat", "/api/build", "/api/generation", "/api/uploads", "/api/voice", "/api/memory", "/api/connectors", "/api/skills", "/api/library", "/api/avatars", "/api/profile/picture", "/api/search"]);
+export const GATED_PATHS = Object.freeze(["/api/chat", "/api/build", "/api/generation", "/api/uploads", "/api/dictation", "/api/voice", "/api/memory", "/api/connectors", "/api/skills", "/api/library", "/api/avatars", "/api/profile/picture", "/api/search", "/api/study"]);
+
+// Buying a plan or credits (Batch 6): the same eligibility as the routes that do work. An account under the minimum age, or one that has
+// not yet confirmed its age and accepted the Terms, cannot start a purchase. Reading a subscription, cancelling it and opening the
+// billing portal stay open, so nobody is kept from stopping a payment.
+export const PURCHASE_PATHS = Object.freeze(["/api/billing/checkout", "/api/billing/credits/checkout", "/api/billing/change-plan"]);
 
 export function createAgreementsGate({ database = db, session = loadOptionalSession } = {}) {
   return (req, res, next) => session(req, res, async (error) => {
@@ -98,7 +103,7 @@ export function createAgreementsGate({ database = db, session = loadOptionalSess
     if (!userId) return next();
     try {
       const status = agreementStatus(await loadAgreements(userId, database));
-      if (status.blocked) return noStore(res).status(403).json({ error: `VibhavGPT is only for people ${MINIMUM_AGE} and older.`, code: "age_blocked" });
+      if (status.blocked) return noStore(res).status(403).json({ error: `VibhavOS is only for people ${MINIMUM_AGE} and older.`, code: "age_blocked" });
       const reading = req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS";
       if (status.required && !reading) return noStore(res).status(403).json({ error: "Confirm your age and accept the Terms of Service and Privacy Policy to continue.", code: "agreements_required" });
       return next();

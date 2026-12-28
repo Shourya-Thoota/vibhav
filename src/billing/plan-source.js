@@ -1,7 +1,8 @@
 // Where an account's plan comes from, for the plans page and for entitlements alike.
 //
-// A subscription row can come from four places (billing_source):
+// A subscription row can come from the following billing sources:
 //   - "stripe":        a web subscription, kept in step by Stripe's signed webhooks;
+//   - "paypal":        a web subscription with access bounded by a confirmed PayPal payment or trial;
 //   - "google_play":   an Android store purchase from before in-app billing was removed (migration 0025 dropped the Play tables and
 //                      its verifier). Such a row is honoured, and shown as an Android purchase, only while it still carries the
 //                      purchase token Play verified, reads active or trialing, and its paid period has not ended. Anything else is a
@@ -12,7 +13,7 @@
 // Complimentary accounts (COMP_PLAN_ACCOUNTS) sit above all of these: always Max, shown "Complimentary", unless the account also has
 // a real, current web subscription, which billing then shows.
 
-export const KNOWN_SOURCES = Object.freeze(["stripe", "google_play", "internal"]);
+export const KNOWN_SOURCES = Object.freeze(["stripe", "paypal", "google_play", "internal"]);
 
 const inPaidPeriod = (row, now) => ["plus", "pro", "max", "paid"].includes(row?.tier)
   && ["active", "trialing"].includes(row?.status)
@@ -32,15 +33,18 @@ export function rowMayGrant(row, now = new Date()) {
   if (!row) return false;
   const source = row.billingSource ?? "stripe";
   if (source === "stripe" || source === "internal") return true;
+  if (source === "paypal") return Boolean(row.currentPeriodEndsAt) && inPaidPeriod(row, now);
   return storeSubscriptionVerified(row, now);
 }
 
 /** A real web subscription in force now: the one thing that is shown instead of the complimentary state. */
-export const webSubscriptionCurrent = (row, now = new Date()) => (row?.billingSource ?? "stripe") === "stripe" && inPaidPeriod(row, now);
+export const webSubscriptionCurrent = (row, now = new Date()) => (row?.billingSource ?? "stripe") === "stripe"
+  ? inPaidPeriod(row, now)
+  : row?.billingSource === "paypal" && rowMayGrant(row, now);
 
 /**
  * What the plans page shows as the current plan's source, from the stored row and the account's complimentary status:
- *   "complimentary" | "stripe" | "google_play" | "internal" | "none".
+ *   "complimentary" | "stripe" | "paypal" | "google_play" | "internal" | "none".
  * The plan's tier itself always comes from the one plan resolver (tierForSubscription), the same one the sidebar reads.
  */
 export function planSourceFor(row, { complimentary = false, now = new Date() } = {}) {
@@ -48,6 +52,7 @@ export function planSourceFor(row, { complimentary = false, now = new Date() } =
   if (!row) return "none";
   const source = row.billingSource ?? "stripe";
   if (source === "stripe") return inPaidPeriod(row, now) ? "stripe" : "none";
+  if (source === "paypal") return webSubscriptionCurrent(row, now) || (!row.cancelAtPeriodEnd && row.status === "past_due") ? "paypal" : "none";
   if (source === "internal") return inPaidPeriod(row, now) ? "internal" : "none";
   return storeSubscriptionVerified(row, now) ? "google_play" : "none";
 }

@@ -367,10 +367,108 @@
       "breakpoints": true
     },
     {
-      "idx": 52,
+      "idx": 54,
+      "version": "7",
+      "when": 1795132800000,
+      "tag": "0055_mature_content_setting",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795219200000,
+      "tag": "0056_usage_credit_balances",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795305600000,
+      "tag": "0057_connector_kill_switches",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1795392000000,
+      "tag": "0058_image_context_preference",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1795478400000,
+      "tag": "0059_buddy_preferences",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1795564800000,
+      "tag": "0060_dictation_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795651200000,
+      "tag": "0061_buddy_profile",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795737600000,
+      "tag": "0062_paypal_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1795824000000,
+      "tag": "0063_chat_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1795910400000,
+      "tag": "0064_skill_sources",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1795996800000,
+      "tag": "0065_extension_controls",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796083200000,
+      "tag": "0066_skill_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796169600000,
+      "tag": "0067_search_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
       "version": "7",
       "when": 1797645870244,
-      "tag": "0055_change_support_email",
+      "tag": "0068_change_support_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797990000000,
+      "tag": "0071_study_library",
       "breakpoints": true
     }
   ]

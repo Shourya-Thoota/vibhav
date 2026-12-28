@@ -1,6 +1,7 @@
 import { moderationClassifierKey } from "./moderation.js";
 import { config } from "../config.js";
 import { lumenActiveRouteState, lumenPolicySummary, primaryProviderApproved } from "./providers.js";
+import { zenithRouteState } from "./route-inventory.js";
 
 // Which providers may receive user text, logged once at boot. Names and
 // yes/no only: never keys, URLs or model ids. "reason" says why a Lumen
@@ -10,11 +11,19 @@ export function inferencePolicyReport() {
   const lumenStages = lumenPolicySummary();
   // Whether Lumen can serve on the route it is actually on (gateway, staged or paid-zdr), from that route's own guard.
   const lumenActiveRoute = lumenActiveRouteState();
+  const zenith = zenithRouteState();
   return {
     event: "inference_policy",
     lumenAvailable: lumenActiveRoute.configured && lumenActiveRoute.approved,
     lumenChatRoute: config.lumenChatRoute,
     lumenActiveRoute,
+    zenithAvailable: zenith.configured && zenith.approved,
+    zenithRoute: {
+      configured: zenith.configured,
+      approved: zenith.approved,
+      reason: zenith.reason,
+      ...(Array.isArray(zenith.missingPolicyFlags) ? { missingPolicyFlags: zenith.missingPolicyFlags } : {}),
+    },
     lumenStages,
     // Search intent and memory extraction run on the primary provider.
     primaryProviderTasks: primaryProviderApproved(),

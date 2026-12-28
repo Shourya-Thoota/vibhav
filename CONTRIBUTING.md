@@ -1,6 +1,6 @@
-# Contributing to VibhavGPT
+# Contributing to VibhavOS
 
-Thanks for your interest in VibhavGPT. This guide covers running the project locally, what a change needs before it can be merged, and how we write commits.
+Thanks for your interest in VibhavOS. This guide covers running the project locally, what a change needs before it can be merged, and how we write commits.
 
 For a security problem, do not open an issue or pull request. Follow [SECURITY.md](SECURITY.md) instead.
 
@@ -62,6 +62,6 @@ npm run build --prefix frontend
 
 ## License
 
-VibhavGPT is licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only); see [LICENSE](LICENSE). By submitting a contribution, you agree that it is licensed under the same terms and that you have the right to submit it.
+VibhavOS is licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only); see [LICENSE](LICENSE). By submitting a contribution, you agree that it is licensed under the same terms and that you have the right to submit it.
 
-The VibhavGPT name and logo are outside the scope of the software license.
+The VibhavOS name and logo are outside the scope of the software license.

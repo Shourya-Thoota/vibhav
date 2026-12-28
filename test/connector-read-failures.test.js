@@ -1,3 +1,4 @@
+process.env.COMPOSIO_API_KEY = "ck_test_fixture_only";
 /**
  * Connector reads through the real executeToolCall. The provider is a labeled
  * boundary double: nothing here reaches a real YouTube account or any network.
@@ -24,6 +25,7 @@ mock.module(adapterHref, {
     checkComposioFilesAccess: adapter.checkComposioFilesAccess,
     accountBelongsToUser: adapter.accountBelongsToUser,
     accountGrantedToUser: adapter.accountGrantedToUser,
+    verifiedAccountIds: adapter.verifiedAccountIds,
     isComposioConfigured: adapter.isComposioConfigured,
     computePayloadHash: adapter.computePayloadHash,
     isTrustedComposioRedirectUrl: adapter.isTrustedComposioRedirectUrl,

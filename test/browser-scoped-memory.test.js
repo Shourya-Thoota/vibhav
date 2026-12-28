@@ -40,14 +40,14 @@ test("Memory page on a phone: scope, origin, source and dates for each memory; n
   await page.getByText("Quillmoss launch city is Tromso").waitFor({ timeout: 20000 });
   const project = page.locator(".memory-fact", { hasText: "Tromso" });
   assert.match(await project.locator(".memory-fact__meta").innerText(), /Project: Quillmoss launch/);
-  assert.match(await project.locator(".memory-fact__meta").innerText(), /You asked VibhavGPT to remember this/);
+  assert.match(await project.locator(".memory-fact__meta").innerText(), /You asked VibhavOS to remember this/);
   assert.match(await project.locator(".memory-fact__meta").innerText(), /Saved .*updated/i, "created and updated dates are shown");
   assert.equal(await project.getByRole("button", { name: "Open the chat" }).count(), 1, "links to the chat it came from");
   const manual = page.locator(".memory-fact", { hasText: "metric units" });
   assert.match(await manual.locator(".memory-fact__meta").innerText(), /Personal/);
   assert.match(await manual.locator(".memory-fact__meta").innerText(), /Added by you/);
   assert.equal(await manual.getByRole("button", { name: "Make personal" }).count(), 0, "only project memories can be made personal");
-  assert.match(await page.locator(".memory-fact", { hasText: "marine biology" }).locator(".memory-fact__meta").innerText(), /VibhavGPT saved this from a chat/);
+  assert.match(await page.locator(".memory-fact", { hasText: "marine biology" }).locator(".memory-fact__meta").innerText(), /VibhavOS saved this from a chat/);
   const metrics = await page.evaluate(() => ({
     over: document.documentElement.scrollWidth - innerWidth,
     // Layout height: the cards' entrance animation scales them for a moment, which a bounding box would include.
@@ -65,12 +65,13 @@ test("Memory page on a phone: scope, origin, source and dates for each memory; n
 test("Settings: using and saving memory are separate switches, and turning saving off says nothing is deleted", { skip: skipReason }, async () => {
   fixture.state.memory = { facts: facts(), useEnabled: true, saveEnabled: true };
   const { context, page } = await open("/app/settings/personalization", { width: 1280, height: 900 });
-  const save = page.getByRole("radiogroup", { name: "Save new memories" }).or(page.getByRole("group", { name: "Save new memories" }));
-  await save.first().waitFor({ timeout: 20000 });
-  assert.equal(await page.getByRole("radiogroup", { name: "Use memory when answering" }).or(page.getByRole("group", { name: "Use memory when answering" })).count() >= 1, true);
-  await save.first().getByText("Off", { exact: true }).click();
-  await page.waitForFunction(() => true);
+  const save = page.getByRole("switch", { name: "Save new memories" });
+  await save.waitFor({ state: "attached", timeout: 20000 });
+  assert.equal(await page.getByRole("switch", { name: "Use memory when answering" }).count(), 1, "a separate switch for using memory");
+  assert.equal(await save.isChecked(), true);
+  await page.locator("label.ui-switch", { has: save }).click();
   await page.waitForTimeout(300);
+  assert.equal(await save.isChecked(), false);
   assert.equal(fixture.state.memory.saveEnabled, false);
   assert.equal(fixture.state.memory.useEnabled, true, "use is left alone");
   assert.deepEqual(fixture.state.bodies.at(-1), { save: false });

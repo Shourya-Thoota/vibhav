@@ -1,0 +1,10 @@
+/* What a skill's local action produced, shown in its test panel in the editor and under a reply in chat. */
+.skill-test { display: grid; gap: var(--space-sm); font-size: var(--text-sm); color: var(--color-ink); }
+.skill-result { padding: var(--space-sm); border-radius: var(--radius-input); background: var(--color-paper-2); font-size: var(--text-sm); line-height: var(--leading-read); color: var(--color-ink-2); overflow-wrap: anywhere; }
+.skill-result ul { margin-block: var(--space-2xs); padding-inline-start: var(--space-lg); }
+.skills-used summary { cursor: pointer; }
+
+/* On a phone the assistant's floating mascot would sit on the cards' actions, so the Extensions page leaves it out. */
+@media (max-width: 760px) {
+  .buddy-dock[data-page="extensions"] { display: none; }
+}

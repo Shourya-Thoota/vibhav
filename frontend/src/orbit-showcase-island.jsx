@@ -52,7 +52,7 @@ function Island({ element }) {
       slides={slides}
       actions={ORBIT_ACTIONS}
       loop={false}
-      ariaLabel="VibhavGPT models"
+      ariaLabel="VibhavOS models"
       height={`calc(100svh - ${ORBIT_STICKY_TOP}px)`}
       stickyTop={ORBIT_STICKY_TOP}
       scrollPerSlide={ORBIT_SCROLL_PER_SLIDE}

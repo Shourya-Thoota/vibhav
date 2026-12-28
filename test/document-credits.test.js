@@ -45,7 +45,8 @@ const ledger = (userId) => db.select().from(schema.creditLedger).where(eq(schema
 const documentRows = async (userId) => (await db.select().from(schema.usageEvents).where(and(eq(schema.usageEvents.userId, userId), eq(schema.usageEvents.model, "__document__")))).length;
 const attempt = (userId) => reserveDocumentGeneration(userId).then((value) => ({ ok: true, value }), (error) => ({ ok: false, error }));
 const plan = { plan: { title: "T", sections: [{ heading: "H", body: "B" }] }, usage: { prompt_tokens: 5, completion_tokens: 5 } };
-const stubs = { buildPlan: async () => plan, render: async () => ({ buffer: Buffer.from("x"), extension: ".md", mimeType: "text/markdown" }) };
+// The stand-in file is not a real document; file validation has its own tests (test/document-pipeline.test.js).
+const stubs = { buildPlan: async () => plan, render: async () => ({ buffer: Buffer.from("x"), extension: ".md", mimeType: "text/markdown" }), validate: async () => ({ pages: null, images: 0 }) };
 
 test("the limits this relies on: Plus 20 a month, Pro and Max unlimited, Free none", () => {
   assert.equal(GENERATION_LIMITS.plus.documents, 20);
@@ -126,7 +127,7 @@ test("past 20 with no credits is refused with the plain message, and writes noth
   const result = await attempt(userId);
   assert.equal(result.ok, false);
   assert.equal(result.error.status, 402);
-  assert.match(result.error.message, /used your 20 documents for this period and have no image & document credits left/);
+  assert.match(result.error.message, /used your 20 documents for this period and have no usage credits left/);
   assert.equal(await documentRows(userId), 20, "no document row was added");
   assert.equal((await ledger(userId)).length, 0, "and no ledger row");
 });
@@ -180,7 +181,7 @@ test("a document that fails gives the credit and the slot back", async () => {
 
 test("a failure while rendering gives it back too", async () => {
   const userId = await addUser("plus", { credits: 2, documentsUsed: 20 });
-  await assert.rejects(generateDocument({ userId, format: "md", prompt: "p" }, { buildPlan: stubs.buildPlan, render: async () => { throw new Error("bad file"); } }), /bad file/);
+  await assert.rejects(generateDocument({ userId, format: "md", prompt: "p" }, { buildPlan: stubs.buildPlan, render: async () => { throw new Error("bad file"); }, validate: stubs.validate }), /bad file/);
   assert.equal(await getCreditBalance(userId), 2);
 });
 

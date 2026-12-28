@@ -55,7 +55,7 @@ async function focusInMenu(page) {
 }
 
 // --- the composer's "+" menu -------------------------------------------------------------------------------------------------------------
-test("the + menu is one restrained panel: Response mode is a labelled group inside it, not a second floating panel opened by hovering", { skip: skipReason }, async () => {
+test("the + menu is one restrained panel: Response style opens inside it, with a Back row, never as a second floating panel opened by hovering", { skip: skipReason }, async () => {
   const { context, page, errors } = await open();
   const trigger = page.getByRole("button", { name: "Add to message" }).first();
   await trigger.click();
@@ -66,12 +66,29 @@ test("the + menu is one restrained panel: Response mode is a labelled group insi
   assert.equal(await page.locator(".ui-menu__submenu").count(), 0, "no nested panel");
   assert.equal(await menu.locator('[aria-haspopup="menu"]').count(), 0, "no row opens another menu");
   const names = (role) => menu.getByRole(role).locator(".ui-menu__name").allTextContents();
-  assert.deepEqual(await names("menuitem"), ["Photos", "Files", "Custom"], "the add actions, and Custom, which opens Settings");
-  assert.deepEqual(await names("menuitemradio"), ["Concise", "Detailed", "Learning"], "every mode is still there, under the same names");
+  // The top level: what to attach, then one step each into skills and connectors (when their lists can be read) and Response style,
+  // which shows its current value.
+  const top = await names("menuitem");
+  assert.deepEqual(top.slice(0, 2), ["Photos", "Files"], "the add actions first");
+  assert.equal(top.at(-1), "Response style", "and one step for the response style last");
+  assert.ok(top.every((name) => ["Photos", "Files", "Skills", "Connectors", "Response style"].includes(name)), top.join(", "));
+  assert.equal(await menu.getByRole("menuitem", { name: "Response style: Balanced" }).count(), 1, "the step says the current style");
+  assert.equal(await names("menuitemradio").then((rows) => rows.length), 0, "the styles are one step in");
+  const rootStyle = await menu.evaluate((node) => ({ width: node.getBoundingClientRect().width, row: node.querySelector(".ui-menu__item").getBoundingClientRect().height }));
+  await menu.getByRole("menuitem", { name: "Response style: Balanced" }).click();
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Back from Response style", null, { timeout: 2000 });
+  assert.equal(await page.locator(".ui-menu__submenu").count(), 0, "still one panel");
+  assert.deepEqual(await names("menuitemradio"), ["Balanced", "Concise", "Detailed", "Learning"], "every style is there, under the same names, plus Balanced");
+  assert.deepEqual(await names("menuitem"), ["Response style", "Custom"], "a Back row, and Custom, which opens Settings");
   assert.equal(await menu.locator(".ui-menu__aside").textContent(), "Settings", "Custom says it leads to Settings");
-  assert.equal(await menu.locator('[role="group"] [role="menuitem"]').count(), 0, "Custom is not one of the modes: it sits outside the group, after a divider");
+  assert.equal(await menu.locator('[role="group"] [role="menuitem"]').count(), 0, "Custom is not one of the styles: it sits outside the group, after a divider");
   assert.equal(await menu.getByRole("separator").count() >= 2, true, "dividers set the groups apart");
-  assert.equal(await menu.getByRole("group", { name: "Response mode" }).count(), 1, "the group has an accessible name, and no heading");
+  assert.equal(await menu.getByRole("group", { name: "Response style" }).count(), 1, "the group has an accessible name, and no heading");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Response style: Balanced", null, { timeout: 2000 });
+  assert.equal(await names("menuitem").then((rows) => rows[0]), "Photos", "Back returns to the top level");
+  assert.ok(rootStyle.width <= 240, `compact (${rootStyle.width}px)`);
+  assert.ok(rootStyle.row >= 40 && rootStyle.row <= 56, `rows of at least 40px (${rootStyle.row}px)`);
   const style = await menu.evaluate((node) => {
     const cs = getComputedStyle(node);
     const item = node.querySelector(".ui-menu__item");
@@ -124,10 +141,16 @@ test("the + menu works by keyboard: arrows move, Enter chooses, Escape closes an
   await menu.waitFor({ state: "detached" });
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Add to message", "focus is back on the button");
   await page.waitForTimeout(500); // the closing animation has finished
-  // Reaching a response mode by arrows alone, and choosing it.
+  // Reaching a response style by arrows alone: down to the Response style step, Enter opens it in the same panel, then down to Detailed.
   await page.keyboard.press("Enter");
   await menu.waitFor();
   await focusInMenu(page);
+  for (let i = 0; i < 20; i += 1) {
+    if (await page.evaluate(() => document.activeElement?.querySelector(".ui-menu__name")?.textContent === "Response style")) break;
+    await page.keyboard.press("ArrowDown");
+  }
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Back from Response style", null, { timeout: 2000 });
   for (let i = 0; i < 20; i += 1) {
     if (await page.evaluate(() => document.activeElement?.querySelector(".ui-menu__name")?.textContent === "Detailed")) break;
     await page.keyboard.press("ArrowDown");
@@ -139,19 +162,58 @@ test("the + menu works by keyboard: arrows move, Enter chooses, Escape closes an
   await context.close();
 });
 
-test("on a phone the add sheet has no sparkle icons, every row is at least 44px, and the modes keep their names", { skip: skipReason }, async () => {
+test("on a phone the add sheet has no sparkle icons, every row is at least 44px, and the styles keep their names one step in", { skip: skipReason }, async () => {
   const { context, page } = await open({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Add to message" }).first().click();
   const sheet = page.getByRole("dialog").first();
   await sheet.waitFor();
   await page.waitForTimeout(400);
   const rows = await sheet.locator(".add-sheet__row").evaluateAll((nodes) => nodes.map((node) => ({ text: node.textContent.replace(/\s+/g, " ").trim(), height: Math.round(node.getBoundingClientRect().height) })));
-  assert.ok(rows.length >= 6, "the rows are there");
+  assert.ok(rows.length >= 2, "the rows are there");
+  assert.ok(rows.some((row) => row.text.startsWith("Response style")), "a compact Response style row");
   for (const row of rows) assert.ok(row.height >= 44, `${row.text}: ${row.height}px is a touch target`);
-  const modes = await sheet.getByRole("radio").allTextContents();
-  assert.deepEqual(modes.map((t) => t.trim()), ["Concise", "Detailed", "Learning"]);
   assert.equal(await sheet.locator(".lucide-sparkles").count(), 0);
+  await sheet.locator(".add-sheet__row", { hasText: "Response style" }).click();
+  const styles = page.getByRole("dialog", { name: "Response style" });
+  await styles.waitFor();
+  await page.waitForTimeout(400);
+  const modes = await styles.getByRole("radio").locator(".add-sheet__copy").evaluateAll((nodes) => nodes.map((node) => node.firstChild.textContent.trim()));
+  assert.deepEqual(modes, ["Balanced", "Concise", "Detailed", "Learning"]);
+  for (const height of await styles.locator(".add-sheet__row").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height))) assert.ok(height >= 44, `${height}px is a touch target`);
+  assert.equal(await styles.locator(".lucide-sparkles").count(), 0);
+  // Back returns to the add sheet, with focus on the row the step came from; the gesture-sized button is a full touch target.
+  const back = styles.getByRole("button", { name: "Back to Add to message" });
+  const backBox = await back.boundingBox();
+  assert.ok(backBox.width >= 44 && backBox.height >= 44, `Back is ${backBox.width}x${backBox.height}`);
+  await back.click();
+  const again = page.getByRole("dialog", { name: "Add to message" });
+  await again.waitFor();
+  await page.waitForFunction(() => document.activeElement?.dataset?.sheetStep === "style", null, { timeout: 2000 });
+  await page.getByRole("dialog", { name: "Response style" }).waitFor({ state: "detached", timeout: 2000 }); // the step closed, after its exit
+  // Every step of the sheet has the same Back.
+  for (const step of await again.locator("[data-sheet-step]").evaluateAll((nodes) => nodes.filter((node) => !node.disabled).map((node) => node.dataset.sheetStep))) {
+    await again.locator(`[data-sheet-step="${step}"]`).click();
+    const stepBack = page.getByRole("button", { name: "Back to Add to message" });
+    await stepBack.waitFor();
+    await stepBack.click();
+    await page.waitForFunction((name) => document.activeElement?.dataset?.sheetStep === name, step, { timeout: 2000 });
+  }
   await context.close();
+});
+
+test("Study offers no response style: its replies always use its own, on desktop and on a phone", { skip: skipReason }, async () => {
+  const desktop = await open({ route: "/app/study" });
+  await desktop.page.getByRole("button", { name: "Add to message" }).first().click();
+  const menu = desktop.page.getByRole("menu").first();
+  await menu.waitFor();
+  assert.equal(await menu.getByText("Response style").count(), 0, "no Response style step in the + menu");
+  await desktop.context.close();
+  const phone = await open({ width: 390, height: 844, route: "/app/study" });
+  await phone.page.getByRole("button", { name: "Add to message" }).first().click();
+  const sheet = phone.page.getByRole("dialog", { name: "Add to message" });
+  await sheet.waitFor();
+  assert.equal(await sheet.getByText("Response style").count(), 0, "no Response style row in the phone sheet");
+  await phone.context.close();
 });
 
 // --- the assistant's mark -----------------------------------------------------------------------------------------------------------------
@@ -256,7 +318,7 @@ test("a scrolled chat still scrolls, still takes clicks on its messages, and kee
 });
 
 // --- Sources ------------------------------------------------------------------------------------------------------------------------------
-test("Sources: a Social section with the seven destinations, platform icons, 44px rows, safe links, no overflow on a phone, and the old resources kept", { skip: skipReason }, async () => {
+test("Sources: a Social section with the eight accounts, platform icons, 44px rows, safe links, no overflow on a phone, and the old resources kept", { skip: skipReason }, async () => {
   for (const [width, height] of [[1280, 900], [390, 844]]) {
     const { context, page, errors } = await open({ width, height, route: "/sources" });
     await page.getByRole("heading", { name: "Social", level: 2 }).waitFor();
@@ -265,13 +327,14 @@ test("Sources: a Social section with the seven destinations, platform icons, 44p
       icon: (() => { const r = node.querySelector(".src-row__icon svg").getBoundingClientRect(); return r.width > 10 && r.height > 10; })(),
     })));
     assert.deepEqual(links.map((l) => [l.name, l.href]), [
-      ["YouTube", "https://www.youtube.com/@vibhavthoota"],
-      ["Instagram", "https://www.instagram.com/vibhavgpt.ai/"],
-      ["X", "https://x.com/VibhavGPT"],
+      ["Reddit", "https://www.reddit.com/user/VibhavGPT/"],
+      ["X", "https://x.com/vibhavgpt"],
+      ["Instagram", "https://www.instagram.com/vibhavgpt.ai"],
+      ["Threads", "https://www.threads.com/@vibhavgpt.ai"],
       ["Bluesky", "https://bsky.app/profile/vibhavgpt.bsky.social"],
-      ["Reddit", "https://www.reddit.com/user/Cool-Issue-2311/"],
-      ["Threads", "https://www.threads.net/@vibhavgpt.ai"],
-      ["GitHub", "https://github.com/Shourya-Thoota"],
+      ["Facebook", "https://facebook.com/vibhavgpt"],
+      ["YouTube", "https://youtube.com/@vibhavthoota"],
+      ["GitHub", "https://github.com/Shourya-Thoota/vibhavos"],
     ]);
     for (const link of links) {
       assert.equal(link.target, "_blank");
@@ -286,7 +349,7 @@ test("Sources: a Social section with the seven destinations, platform icons, 44p
     await page.locator("a.src-row--social").first().focus();
     const order = [];
     for (let i = 0; i < 5; i += 1) { order.push(await page.evaluate(() => document.activeElement.querySelector?.("strong")?.textContent)); await page.keyboard.press("Tab"); }
-    assert.deepEqual(order, ["YouTube", "Instagram", "X", "Bluesky", "Reddit"]);
+    assert.deepEqual(order, ["Reddit", "X", "Instagram", "Threads", "Bluesky"]);
     assert.deepEqual(errors, []);
     await context.close();
   }

@@ -535,7 +535,7 @@ function formatBrandDisplayName(brandId) {
   switch (String(brandId || "").toLowerCase()) {
     case "vibhavgpt":
     case "native":
-      return "VibhavGPT";
+      return "VibhavOS";
     case "experimental":
       return "Experimental";
     default:

@@ -1,0 +1,3 @@
+Updated the 3D printable circular coaster to be 110 mm across and 5 mm thick, with a raised rim that is 6 mm high. Check the model in your slicer or CAD app before printing.
+
+Updated the coaster dimensions to 110 mm across and 5 mm thick.

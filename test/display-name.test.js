@@ -111,11 +111,17 @@ test("the moderation layer can add a block, and a failure or timeout never block
   // A dedicated moderation key is used only once its data policy is approved.
   config.moderationDataPolicyApproved = true;
   t.after(() => { config.moderationApiKey = saved.key; config.moderationDataPolicyApproved = saved.approved; });
-  const reply = (content, ok = true) => async () => ({ ok, json: async () => ({ choices: [{ message: { content } }] }) });
+  const reply = (content, ok = true, provider = "Amazon Bedrock") => async () => ({ ok, json: async () => ({
+    model: config.moderationModel, provider, choices: [{ message: { content } }],
+  }) });
   const sent = [];
   const recording = async (url, init) => { sent.push(JSON.parse(init.body)); return reply('{"allowed":false}')(); };
   assert.deepEqual(await reviewDisplayName("Quiet Name", { fetchImpl: recording }), { allowed: false, reason: "review" });
   assert.match(sent[0].messages[0].content, /display names/);
+  assert.deepEqual(sent[0].provider.order, ["amazon-bedrock/us-east-2"]);
+  assert.equal(sent[0].provider.zdr, true);
+  assert.equal(sent[0].provider.allow_fallbacks, false);
+  assert.deepEqual(await reviewDisplayName("Anna", { fetchImpl: reply('{"allowed":false}', true, "Other Host") }), { allowed: true, reason: "" });
   assert.deepEqual(await reviewDisplayName("Anna", { fetchImpl: reply('{"allowed":true}') }), { allowed: true, reason: "" });
   assert.deepEqual(await reviewDisplayName("Anna", { fetchImpl: reply("not json") }), { allowed: true, reason: "" });
   assert.deepEqual(await reviewDisplayName("Anna", { fetchImpl: reply('{"allowed":false}', false) }), { allowed: true, reason: "" });
@@ -264,8 +270,7 @@ test("the greeting, sidebar and Settings show the fallback for a blocked stored 
   const app = readFileSync(new URL("../frontend/src/App.jsx", import.meta.url), "utf8");
   assert.match(app, /<RevealWords text=\{mode !== "study" && !userName \? NAMELESS_GREETING : greeting\} \/>/);
   assert.match(app, /const names = workspaceNames\(user, onboarding\);\n\s*const \{ displayName \} = names;\n\s*const firstName = names\.greetingName;/);
-  assert.match(app, /<SettingsRow label="Name"><span className="settings-value">\{names\.settingsName\}<\/span>/);
-  assert.match(app, /<SettingsRow label="Call me"><span className="settings-value">\{names\.settingsCallMe\}<\/span>/);
+  // What Settings shows in its Name and Call me rows is checked on the rendered page (test/browser-app-wiring.test.js), not as source text.
   assert.match(app, /preferred_name: names\.surveyName/);
   assert.doesNotMatch(app, /user\.name|onboarding\.preferred_name/, "no screen reads a stored name directly");
   // The sidebar reads the session user, whose name the server already withheld.

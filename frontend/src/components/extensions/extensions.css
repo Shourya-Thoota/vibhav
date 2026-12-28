@@ -15,6 +15,47 @@
   flex-shrink: 0;
 }
 
+/* A service's own mark sits on a light tile in both skies, so a dark mark stays visible and keeps its own colours. */
+.service-logo--asset,
+.service-logo--monogram {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  border-radius: 24%;
+  overflow: hidden;
+}
+/* A block box with a set size, so the image's 100% resolves. The inset comes from the logo's own size (ServiceLogo sets
+   --logo-pad): a percentage padding would be a share of the parent's width and can swallow the mark. */
+.service-logo--asset {
+  display: inline-block;
+  vertical-align: middle;
+  padding: var(--logo-pad, 0);
+  background: var(--logo-tile);
+  box-shadow: inset 0 0 0 1px var(--logo-tile-edge);
+}
+.service-logo--asset img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+/* No permitted mark: a plain monogram that does not imitate the brand. */
+.service-logo--monogram {
+  background: var(--color-paper-2);
+  color: var(--color-ink-2);
+  box-shadow: inset 0 0 0 1px var(--color-rule);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+/* Inside a directory tile the tile is the backing. */
+.ext-logo .service-logo--asset { padding: 0; background: none; box-shadow: none; border-radius: 0; }
+.ext-logo .service-logo--monogram { background: none; box-shadow: none; }
+@media (forced-colors: active) {
+  .service-logo--asset { background: Canvas; }
+}
+
 /* Badges */
 
 .status-badge {
@@ -30,17 +71,17 @@
 
 .status-badge--connected {
   background: rgba(16, 185, 129, 0.12);
-  color: #059669;
+  color: color-mix(in srgb, var(--color-positive) 80%, var(--color-ink));
 }
 
 .status-badge--warning {
   background: rgba(245, 158, 11, 0.12);
-  color: #d97706;
+  color: var(--color-warn);
 }
 
 .status-badge--available {
-  background: var(--surface-2, rgba(0, 0, 0, 0.05));
-  color: var(--color-ink-muted, #6b7280);
+  background: var(--color-paper-2);
+  color: var(--color-muted);
 }
 
 /* Modal */
@@ -66,7 +107,7 @@
 
 .field-hint {
   font-size: 12px;
-  color: var(--color-ink-subtle, #9ca3af);
+  color: var(--color-muted);
   margin-top: 4px;
   display: block;
 }
@@ -83,22 +124,21 @@
   border-radius: 12px;
   background: color-mix(in srgb, var(--color-paper-2, #ffffff) 96%, transparent);
   cursor: pointer;
-  transition: all 0.15s ease;
   text-align: center;
   gap: 10px;
 }
 
 .skill-dropzone--dragging {
-  border-color: var(--color-accent, #a3451e);
-  background: color-mix(in srgb, var(--color-accent, #a3451e) 8%, var(--color-paper-2, #ffffff));
+  border-color: var(--color-accent, #0066cc);
+  background: color-mix(in srgb, var(--color-accent, #0066cc) 8%, var(--color-paper-2, #ffffff));
 }
 
 .skill-dropzone__icon {
-  color: var(--color-ink-subtle, #9ca3af);
+  color: var(--color-muted);
 }
 
 .skill-dropzone--dragging .skill-dropzone__icon {
-  color: var(--color-accent, #a3451e);
+  color: var(--color-accent, #0066cc);
 }
 
 .skill-dropzone__title {
@@ -110,7 +150,7 @@
 
 .skill-dropzone__formats {
   font-size: 13px;
-  color: var(--color-ink-muted, #6b7280);
+  color: var(--color-muted);
   margin: 0;
 }
 
@@ -135,7 +175,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--color-ink-subtle, #9ca3af);
+  color: var(--color-muted);
 }
 
 .skill-preview-val {
@@ -182,7 +222,7 @@
 .skill-conflict-alert__title {
   font-size: 13px;
   font-weight: 600;
-  color: #b45309;
+  color: var(--color-warn);
 }
 
 .skill-conflict-options {
@@ -271,7 +311,7 @@
 
 .connector-row__account {
   font-size: 12.5px;
-  color: var(--color-ink-muted, #6b7280);
+  color: var(--color-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -279,7 +319,7 @@
 
 .connector-row__notice {
   font-size: 12px;
-  color: #b45309;
+  color: var(--color-warn);
 }
 
 .connector-row__actions {
@@ -289,75 +329,15 @@
   flex-shrink: 0;
 }
 
-/* Accessible Toggle Switch */
 
-.connector-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  user-select: none;
-  font-size: 13px;
-  font-weight: 550;
-  color: var(--color-ink, #374151);
-  padding: 6px 4px;
-  min-height: 44px;
-}
 
-.connector-toggle input[type="checkbox"] {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
-  pointer-events: none;
-}
 
-.connector-toggle__slider {
-  position: relative;
-  display: inline-block;
-  width: 38px;
-  height: 22px;
-  background: var(--color-rule-2, #d1d5db);
-  border-radius: 9999px;
-  transition: background-color 0.2s ease;
-}
 
-.connector-toggle__slider::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--color-paper-2);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-  transition: transform 0.2s ease;
-}
 
-.connector-toggle input:checked + .connector-toggle__slider {
-  background: var(--color-accent, #a3451e);
-}
 
-.connector-toggle input:checked + .connector-toggle__slider::after {
-  transform: translateX(16px);
-}
 
-.connector-toggle input:focus-visible + .connector-toggle__slider {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent, #a3451e) 25%, transparent);
-}
 
-.connector-toggle--disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
 
-.connector-toggle__label {
-  font-size: 13px;
-  font-weight: 550;
-  color: var(--color-ink, #374151);
-  min-width: 55px;
-}
 
 .connector-connect-btn,
 .connector-disconnect-btn {
@@ -381,9 +361,43 @@
     width: 100%;
   }
 
-  .connector-toggle,
   .connector-connect-btn,
   .connector-disconnect-btn {
     min-height: 44px;
   }
+}
+
+.ui-modal:has(.skill-dialog) {
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.skill-dialog fieldset { min-width: 0; border: 1px solid currentColor; border-radius: 12px; }
+.skill-dialog .field-group { min-width: 0; }
+.skill-dialog .input { max-width: 100%; }
+.skill-dialog .ui-modal__actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+
+.ui-modal:has(.skill-dialog) { width: min(100%, 608px); scroll-padding-bottom: 86px; }
+.skill-dialog .textarea-instructions { min-height: clamp(9rem, 23vh, 17rem); }
+.skill-dialog__form > .ui-modal__actions {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  background: var(--color-paper-raised, var(--surface-raised));
+  border-top: 1px solid var(--line);
+}
+.tool-directory .tool-access {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  color: var(--ink);
+}
+.extensions-page .tool-directory .tool-access input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  accent-color: var(--accent);
 }

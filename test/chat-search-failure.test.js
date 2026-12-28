@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { verifyRoutesBeforeEachTest } from "./route-verification.js";
 
 process.env.DATABASE_URL ||= "postgresql://unused:unused@127.0.0.1:9/unused";
 process.env.BETTER_AUTH_SECRET ||= "test-only-auth-secret-not-used-for-anything-real";
@@ -57,6 +58,12 @@ async function run(t, { body, toolFirst = false, searchStatus = 503 }) {
     if (href.startsWith(config.providerBaseUrls.paid)) {
       if (href.includes("/generation")) return new Response("{}", { status: 404 });
       const body = JSON.parse(init.body);
+      if (body.model === config.moderationModel) {
+        assert.equal(body.provider.zdr, true);
+        assert.equal(body.provider.allow_fallbacks, false);
+        return Response.json({ model: config.moderationModel, provider: "Amazon Bedrock",
+          choices: [{ message: { content: '{"flagged":false,"category":"none"}' } }] });
+      }
       upstream.push(body);
       const text = "Live search is unavailable right now, so this is from what I already know.";
       if (body.stream === false || body.stream === undefined) return Response.json({ choices: [{ message: { role: "assistant", content: text }, finish_reason: "stop" }], usage });
@@ -82,6 +89,9 @@ async function run(t, { body, toolFirst = false, searchStatus = 503 }) {
 }
 
 const complete = (events) => events.find((e) => e.event === "complete")?.data;
+
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
 
 test("a failed web search on a search request no longer fails the turn: it answers and says live search was unavailable", async (t) => {
   const { events, upstream, searches } = await run(t, { body: { message: "what's the latest news today?", webSearch: true } });

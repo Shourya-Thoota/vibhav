@@ -36,6 +36,15 @@ const LOGO_ALIASES = Object.freeze({
   figma: "figma",
   zoom: "zoom",
   clickup: "clickup",
+  shortcut: "shortcut",
+  toggl_track: "toggl_track",
+  toggltrack: "toggl_track",
+  toggl: "toggl_track",
+  clockify: "clockify",
+  coda: "coda",
+  raindrop: "raindrop",
+  raindropio: "raindrop",
+  "raindrop.io": "raindrop",
 });
 
 export function resolveServiceLogoId(serviceId = "") {

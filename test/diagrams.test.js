@@ -67,7 +67,10 @@ test("mermaid loads on demand in strict mode, and syntax it can't read falls bac
   assert.match(viewer, /const \{ default: mermaid \} = await load\(\);/);
   assert.doesNotMatch(viewer, /^import .*from "mermaid";/m);
   assert.doesNotMatch(read("frontend/src/App.jsx"), /from "mermaid"/);
-  assert.deepEqual({ ...MERMAID_CONFIG }, { startOnLoad: false, securityLevel: "strict", theme: "base", fontFamily: "inherit", htmlLabels: false, flowchart: { htmlLabels: false } });
+  assert.deepEqual({ ...MERMAID_CONFIG }, { startOnLoad: false, securityLevel: "strict", theme: "base", fontFamily: "inherit", htmlLabels: false, flowchart: { htmlLabels: false }, maxTextSize: 20000 });
+  // A size cap exists, so a huge source falls back to the code block instead of freezing the tab.
+  assert.equal(MERMAID_CONFIG.maxTextSize, 20000);
+  assert.match(viewer, /if \(String\(source \?\? ""\)\.length > MERMAID_CONFIG\.maxTextSize\) throw new Error\("too-large"\);\s*const \{ default: mermaid \} = await load\(\);/, "checked before mermaid is even loaded");
   assert.match(viewer, /if \(!\(await mermaid\.parse\(source, \{ suppressErrors: true \}\)\)\) throw new Error\("invalid"\);/);
   assert.match(viewer, /if \(state\.status === "error"\) return <DiagramFailed fallback=\{fallback\} \/>;/);
   assert.match(viewer, /doc\?\.getElementById\?\.\(`d\$\{id\}`\)\?\.remove\(\);/, "mermaid's error graphic is cleared");
@@ -216,6 +219,18 @@ test("drawing makes one attempt: it loads mermaid, draws, and on failure clears 
   assert.equal(loads, 2, "one load per attempt, no retry");
   assert.deepEqual(removed, ["d2", "dd2"], "mermaid's leftover error graphic is removed");
   await assert.rejects(drawDiagram({ id: "d3", source: "x", doc, load: async () => { throw new Error("chunk failed"); } }), /chunk failed/);
+
+  // Past the size cap: refused before mermaid is loaded, parsed or rendered, so the viewer shows the code block.
+  calls.length = 0;
+  const loadsBefore = loads;
+  const huge = `flowchart TD\n${"  A-->B\n".repeat(Math.ceil(MERMAID_CONFIG.maxTextSize / 8))}`;
+  assert.ok(huge.length > MERMAID_CONFIG.maxTextSize);
+  await assert.rejects(drawDiagram({ id: "d4", source: huge, doc, load: async () => { loads += 1; return fakeMermaid(true); } }), /too-large/);
+  assert.deepEqual([calls, loads], [[], loadsBefore], "nothing loaded, parsed or rendered");
+  // At the cap exactly, it still draws.
+  const atCap = `flowchart TD\n${"x".repeat(MERMAID_CONFIG.maxTextSize - 13)}`;
+  assert.equal(atCap.length, MERMAID_CONFIG.maxTextSize);
+  assert.equal(await drawDiagram({ id: "d5", source: atCap, doc, load: async () => fakeMermaid(true) }), "<svg>ok</svg>");
 
   const viewer = read("frontend/src/components/DiagramViewer.jsx");
   assert.match(viewer, /\}, \[source, settled, near, appearance, id\]\);/, "a new attempt only for new source, arrival, view or colours, never for its own result");

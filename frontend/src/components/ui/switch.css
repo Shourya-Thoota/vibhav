@@ -1,0 +1,17 @@
+/* The one switch. The knob sits --switch-inset from three edges and travels --switch-travel; menus draw the same track.
+   The off track is opaque and dark enough for 3:1 against its ground and its knob in both themes (WCAG 1.4.11). */
+.ui-switch { position: relative; display: inline-flex; align-items: center; gap: var(--space-xs); min-height: var(--hit-min); min-width: var(--hit-min); justify-content: center; cursor: pointer; }
+.ui-switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
+.ui-switch input:disabled { cursor: not-allowed; }
+.ui-switch__track { position: relative; display: block; box-sizing: border-box; flex: 0 0 auto; width: var(--switch-width); height: var(--switch-height); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-muted) 70%, var(--color-paper-2)); }
+.ui-switch__track::after { content: ""; position: absolute; top: var(--switch-inset); left: var(--switch-inset); width: var(--switch-knob); height: var(--switch-knob); border-radius: var(--radius-round); background: var(--color-paper-2); box-shadow: var(--shadow-sm); transition: transform var(--dur-micro) var(--ease-out); }
+.ui-switch input:checked + .ui-switch__track, .ui-switch__track[data-on] { background: var(--color-accent); }
+.ui-switch input:checked + .ui-switch__track::after, .ui-switch__track[data-on]::after { transform: translateX(var(--switch-travel)); }
+.ui-switch input:focus-visible + .ui-switch__track { outline: var(--ring-width) solid var(--color-focus); outline-offset: var(--ring-offset); }
+.ui-switch input:disabled + .ui-switch__track, [disabled] > .ui-switch__track { opacity: 0.5; }
+.ui-switch__text { font-size: var(--text-sm); color: var(--color-ink-2); }
+.ui-switch__text strong { display: block; color: var(--color-ink); font-size: var(--text-sm); font-weight: 560; }
+.ui-switch__text small { display: block; margin-top: var(--space-3xs); color: var(--color-muted); font-size: var(--text-xs); line-height: var(--leading-body); }
+.ui-switch--detail { width: 100%; justify-content: space-between; padding-block: var(--space-xs); }
+.ui-switch--detail .ui-switch__text { flex: 1 1 auto; min-width: 0; }
+@media (prefers-reduced-motion: reduce) { .ui-switch__track, .ui-switch__track::after { transition: none; } }

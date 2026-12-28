@@ -1,3 +1,4 @@
+import Avatar from "./Avatar.jsx";
 import { useState, useEffect } from "react";
 
 const BRAND_ICON = "/brand/vibhavgpt-icon-64.png";
@@ -9,7 +10,7 @@ export function PublicNav({ current = "" }) {
   useEffect(() => {
     let mounted = true;
     if (typeof window === "undefined") return;
-    fetch("/api/auth/session")
+    fetch("/api/me")
       .then((res) => (res.ok ? res.json() : null))
       .then((session) => {
         if (!mounted) return;
@@ -53,10 +54,10 @@ export function PublicNav({ current = "" }) {
 
   return (
     <div className="public-nav-wrap">
-      <header className="public-nav lg lg-m" id="top-nav" aria-label="Main navigation">
-        <a className="brand" href="/home" aria-label="VibhavGPT home">
-          <img src={BRAND_ICON} width="22" height="22" alt="" />
-          <span>VibhavGPT</span>
+      <header className="public-nav" id="top-nav" aria-label="Main navigation">
+        <a className="brand" href="/" aria-label="VibhavOS home">
+          <img src={BRAND_ICON} width="28" height="28" alt="" />
+          <span>VibhavOS</span>
         </a>
 
         <nav className="public-nav__links nav-links" aria-label="Main navigation">
@@ -66,7 +67,7 @@ export function PublicNav({ current = "" }) {
           {!signedIn && <a href="/login" id="nav-signin" className="nav-signin">Log in</a>}
           {signedIn && (
             <a className="avatar-chip" href="/app" id="nav-avatar" aria-label="Open your workspace">
-              {user?.image ? <img src={user.image} alt="" /> : (user?.name?.[0]?.toUpperCase() ?? "V")}
+              <Avatar user={user} displayName={user.name} />
             </a>
           )}
         </nav>
@@ -94,7 +95,7 @@ export function PublicNav({ current = "" }) {
       </header>
 
       {menuOpen && (
-        <div className="public-sheet sheet lg lg-l" id="site-sheet" aria-label="Menu" data-open>
+        <div className="public-sheet sheet" id="site-sheet" aria-label="Menu" data-open>
           <a href="/pricing" aria-current={current === "pricing" ? "page" : undefined} onClick={() => setMenuOpen(false)}>Pricing</a>
           <a href="/apps" aria-current={current === "apps" ? "page" : undefined} onClick={() => setMenuOpen(false)}>Apps</a>
           <a href="/guarantee" aria-current={current === "guarantee" ? "page" : undefined} onClick={() => setMenuOpen(false)}>Guarantee</a>

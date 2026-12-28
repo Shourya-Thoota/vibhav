@@ -1,8 +1,10 @@
+import { outputPng } from "./support/image-output.js";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { verifyRoutesBeforeEachTest, verifyRoutesForTests } from "./route-verification.js";
 
 // An image asked for in a chat or Study conversation can point back at what
 // the assistant just wrote ("an image of that analogy", "draw the
@@ -30,14 +32,16 @@ const imagePrompts = [];
 mock.module(new URL("../src/generation/service.js", import.meta.url).href, {
   namedExports: {
     ...real,
-    generateImage: async ({ prompt, preparePrompt }) => { imagePrompts.push(preparePrompt ? await preparePrompt(prompt) : prompt); return { buffer: Buffer.from("png") }; },
-    createStoredAttachment: async () => ({ id: "00000000-0000-4000-8000-000000000001" }),
+    generateImage: async ({ prompt, preparePrompt }) => { imagePrompts.push(preparePrompt ? await preparePrompt(prompt) : prompt); return { buffer: outputPng }; },
   },
 });
 const { composeImagePrompt } = real;
 const { cleanRewrite, imageHandoffContext, imageRewriteMessages, plainContext, refersToConversation, shouldExpandImagePrompt } = await import("../src/generation/image-handoff.js");
 
 const ANALOGY = "Think of a **chloroplast** as a solar-powered kitchen:\n\n- Sunlight is the stove's power.\n- Water and carbon dioxide are the ingredients.\n- Sugar is the meal, and oxygen is the steam that escapes.\n\nSee [this diagram](https://example.com/x.png).";
+
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
 
 test("requests that point back at the conversation are recognised; self-contained ones are not", () => {
   for (const request of [
@@ -90,6 +94,7 @@ test("a chat request for an image of the last reply sends that reply to the imag
   config.lumenChatRoute = "paid-zdr";
   config.lumenPaidZdrProviders = ["fixture-host"];
   config.chatModels.lumenFallback1 = "fixture-lumen";
+  verifyRoutesForTests(); // this test sets the route config above, so verify the routes for it
   const { default: express } = await import("express");
   const { chatRouter } = await import("../src/chat/router.js");
 
@@ -172,7 +177,7 @@ test("character and turn caps still hold across plain context, fallback handoff,
   assert.ok(fallback.length <= 1200, `fallback length ${fallback.length} exceeds 1200`);
   assert.ok(fallback.includes("Organelle0 - Function description"));
 
-  // 8 turns cap, 300 user chars, 900 assistant chars in imageRewriteMessages
+  // 6 turns cap (MAX_TURNS, "only the last few", 2026-11-29), 300 user chars, 900 assistant chars in imageRewriteMessages
   const turns = Array.from({ length: 15 }, (_, i) => [
     { role: "user", content: `User query ${i}: ` + "u".repeat(500) },
     { role: "assistant", content: `Assistant answer ${i}: ` + "a".repeat(1200) },
@@ -180,7 +185,7 @@ test("character and turn caps still hold across plain context, fallback handoff,
   const messages = imageRewriteMessages("Make an image of these cards", turns);
   const promptBody = messages[1].content;
   const lines = promptBody.split("\n").filter((l) => l.startsWith("User:") || l.startsWith("Assistant:"));
-  assert.equal(lines.length, 8, "exactly 8 turns kept");
+  assert.equal(lines.length, 6, "exactly 6 turns kept");
   for (const line of lines) {
     if (line.startsWith("User:")) {
       assert.ok(line.length <= 310, `user turn exceeded 300 chars: ${line.length}`);

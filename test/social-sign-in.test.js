@@ -9,6 +9,7 @@ import test from "node:test";
 import express from "express";
 import { APIError } from "better-auth/api";
 import { SOCIAL_PROVIDER_ORDER, guardSocialSignUpEmail, socialProviderSetup } from "../src/auth/social-providers.js";
+import { matchOAuthAccountRecord } from "../src/auth/oauth-account-resolution.js";
 import { createNativeOAuthRouter } from "../src/auth/native-oauth.js";
 
 // Better Auth's own account-linking code (not re-implemented here), loaded from the installed package.
@@ -60,8 +61,8 @@ function store({ users = [], accounts = [] } = {}) {
   const db = { users: users.map((u) => ({ ...u })), accounts: accounts.map((a) => ({ ...a })), sessions: [] };
   const hooks = { before: async (data, context) => { const { auth } = await import("../src/auth.js"); return auth.options.databaseHooks.user.create.before(data, context); } };
   const internalAdapter = {
-    findAccountOwnerByKey: async ({ issuer, accountId }) => {
-      const account = db.accounts.find((a) => a.issuer === issuer && a.accountId === accountId);
+    findAccountOwnerByKey: async ({ issuer, accountId, providerId }) => {
+      const account = matchOAuthAccountRecord(db.accounts, { issuer, accountId, providerId });
       if (!account) return null;
       const user = db.users.find((u) => u.id === account.userId);
       return user ? { kind: "owned", user, account } : { kind: "orphaned" };

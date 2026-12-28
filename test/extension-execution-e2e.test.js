@@ -43,9 +43,9 @@ const PLAYLISTS = { name: "youtube_list_playlists", arguments: {} };
 const executions = () => received.filter((r) => r.tool === "COMPOSIO_MULTI_EXECUTE_TOOL");
 const reset = () => { received.length = 0; };
 
-const ok = (data) => ({ successful: true, data: { results: [{ tool_slug: "X", index: 0, response: { successful: true, data } }] }, log_id: "log_ok" });
+const ok = (data) => ({ successful: true, data: { results: [{ tool_slug: "YOUTUBE_LIST_CHANNELS", index: 0, response: { successful: true, data } }] }, log_id: "log_ok" });
 // A failed execution, the way the gateway wraps it: a batch summary on top, the real reason inside the item.
-const failed = (inner) => ({ successful: false, error: "1 out of 1 tools failed", data: { results: [{ tool_slug: "X", index: 0, response: { successful: false, ...inner } }] }, log_id: "log_fail" });
+const failed = (inner) => ({ successful: false, error: "1 out of 1 tools failed", data: { results: [{ tool_slug: "YOUTUBE_LIST_CHANNELS", index: 0, response: { successful: false, ...inner } }] }, log_id: "log_fail" });
 const live = (accounts) => ({ successful: true, data: { results: { youtube: { accounts } } } });
 
 async function connectedUser(email, { accountId = ACCOUNT } = {}) {

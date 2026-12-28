@@ -1,11 +1,6 @@
 /* ==========================================================================
-   Plans: one rate card, then the comparison.
-
-   The three plans share a single panel split by hairlines, read across like
-   a printed rate card, instead of three lifted boxes. Prices are set in the
-   display serif. Plus carries the accent as a rule along its top edge; the
-   current plan is named in words. The comparison table underneath holds the
-   detail the old feature bullets crammed into each card.
+   Plans: the header, the comparison table and the Guarantee. The plan cards
+   themselves are styled in plans-clean.css.
    ========================================================================== */
 
 .page.pricing { padding-top: var(--space-2xl); }
@@ -32,56 +27,7 @@
 .pricing__period .ui-segmented { margin: 0; }
 .pricing__saving { color: var(--color-muted); font-size: 0.8rem; }
 
-/* --- Rate card ------------------------------------------------------------ */
-
-.plans.rate-card {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
-  margin-top: 0;
-  overflow: hidden;
-  border: var(--rule-fine) solid var(--color-rule-2);
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--color-paper-2) 92%, transparent);
-}
-.rate-card .plan.rate-card__plan {
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-xl) var(--space-lg) var(--space-lg);
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  transform: none;
-}
-.rate-card .plan.rate-card__plan:hover { transform: none; box-shadow: none; }
-.rate-card .plan.rate-card__plan + .rate-card__plan { border-left: var(--rule-fine) solid var(--color-rule); }
-.rate-card .plan[data-featured] { box-shadow: inset 0 2px 0 var(--color-accent); }
-
-.rate-card .plan__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); }
-.rate-card .plan__name {
-  margin: 0;
-  color: var(--color-ink);
-  font-family: var(--font-display);
-  font-size: 1.4rem;
-  font-weight: var(--display-weight);
-}
-.rate-card .plan__price {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-xs);
-  margin: var(--space-md) 0 0;
-  color: var(--color-ink);
-  font-family: var(--font-display);
-  font-size: clamp(2.4rem, 2vw + 1.6rem, 3rem);
-  font-weight: var(--display-weight);
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
-.rate-card .plan__price small { color: var(--color-muted); font-family: var(--font-body); font-size: 0.86rem; letter-spacing: 0; }
-.plan__equivalent { min-height: 1.3em; margin: var(--space-2xs) 0 0; color: var(--color-muted); font-size: 0.82rem; }
-.rate-card .plan__blurb { flex: 1; min-height: 0; margin: var(--space-md) 0 var(--space-lg); color: var(--color-ink-2); font-size: 0.92rem; line-height: 1.55; }
+/* --- Rate card (the card styles are in plans-clean.css) ------------------- */
 
 .plan__current {
   display: flex;
@@ -155,7 +101,7 @@
 }
 .compare__table td svg { color: var(--color-accent); vertical-align: -3px; }
 .compare__none { color: var(--color-faint); }
-.compare__footnote { max-width: 72ch; margin: var(--space-md) 0 0; color: #e7ddd2; font-size: 0.8rem; line-height: 1.6; }
+.compare__footnote { max-width: 72ch; margin: var(--space-md) 0 0; color: #dde3ef; font-size: 0.8rem; line-height: 1.6; }
 /* By day the faintest text colour is only about 4.6:1 on the page wash, and the floating bar's drop shadow darkens the wash
    by about a quarter as this line scrolls under it (3.4:1, and 2.3:1 at the bar's edge). The secondary text colour keeps it
    above 4.5:1 at every position. The bar, its shadow and the solid-surface fallbacks are untouched. */
@@ -179,14 +125,11 @@
 .pricing .subscription { margin-top: var(--space-xl); }
 
 @media (max-width: 900px) {
-  .plans.rate-card { grid-template-columns: minmax(0, 1fr); }
-  .rate-card .plan.rate-card__plan + .rate-card__plan { border-left: 0; border-top: var(--rule-fine) solid var(--color-rule); }
   .pricing__period { justify-items: start; }
 }
 
 @media (max-width: 760px) {
   .page.pricing { padding-top: var(--space-lg); }
-  .rate-card .plan.rate-card__plan { padding: var(--space-lg) var(--space-md); }
 }
 
 .compare__table { table-layout: fixed; }
@@ -197,5 +140,5 @@
    Orbital clarity: the homepage's floating glass navigation over a calm
    canvas. No sky, planets or rings: the plans and the comparison carry the
    page, on solid surfaces so prices stay crisp in both appearances. */
-.pricing-page { min-height: 100vh; min-height: 100dvh; padding-top: 6.5rem; background: transparent; }
-@media (min-width: 1100px) { .pricing-page .plans.rate-card { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.pricing-page { min-height: 100vh; min-height: 100dvh; padding-top: 5rem; background: transparent; }
+.pricing-page .page.pricing { width: min(100%, 1240px); max-width: none; }

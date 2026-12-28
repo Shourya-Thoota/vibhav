@@ -1,59 +1,47 @@
+// The workspace tabs (Chat | Image | Build, the "notch" variant) and the Chat | Study switcher (the "study" variant), as declared CSS
+// properties per selector (test/support/css-rules.js), not source text. Updated 2026-11-26 to the current design, which the owner
+// accepted: the notch holds three tabs whose width follows --tab-count, and the Study switcher's track matches the notch's own
+// (var(--surface-2)), no longer a white block. Which tabs each control renders is checked in the browser (test/browser-app-wiring.test.js).
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { declarations, readCss } from "./support/css-rules.js";
 
+const mobileCss = readCss("frontend/src/mobile.css");
+const chatRefCss = readCss("frontend/src/chat-reference.css");
 const appJsx = fs.readFileSync(path.resolve("frontend/src/App.jsx"), "utf8");
-const mobileCss = fs.readFileSync(path.resolve("frontend/src/mobile.css"), "utf8");
-const chatRefCss = fs.readFileSync(path.resolve("frontend/src/chat-reference.css"), "utf8");
 const tokensCss = () => fs.readFileSync(path.resolve("frontend/src/theme/vibhav.css"), "utf8");
 
-test("mode tabs variants: App.jsx distinguishes notch and study variants", () => {
-  // buildTabs declaration must support explicit variant
-  assert.match(appJsx, /const\s+buildTabs\s*=\s*\([^)]*variant\s*=\s*"notch"[^)]*\)/, "buildTabs has variant parameter defaulting to notch");
-  assert.match(appJsx, /className=\{\s*`mode-tabs mode-tabs--\$\{variant\}`\s*\}/, "buildTabs emits mode-tabs--${variant}");
-  assert.match(appJsx, /className=\{\s*`mode-tabs__tab mode-tabs__tab--\$\{variant\}`\s*\}/, "buildTabs emits mode-tabs__tab--${variant}");
-
-  // modeTabs (Chat | Image) must be instantiated with "notch"
-  assert.match(
-    appJsx,
-    /const\s+modeTabs\s*=\s*buildTabs\(\s*\["chat",\s*"image"\][^\n]+,\s*"notch"\s*\)/,
-    "Chat | Image passes 'notch' variant",
-  );
-
-  // studyTabs (Chat | Study) must be instantiated with "study"
-  assert.match(
-    appJsx,
-    /const\s+studyTabs\s*=\s*buildTabs\(\s*\["chat",\s*"study"\][^\n]+,\s*"study"\s*\)/,
-    "Chat | Study passes 'study' variant",
-  );
+test("mode tabs variants: the workspace notch is one sliding-thumb pill, sized by its number of tabs", () => {
+  const notch = declarations(mobileCss, ".mode-tabs--notch");
+  assert.equal(notch.display, "grid");
+  assert.equal(notch["grid-template-columns"], "repeat(var(--tab-count), minmax(0, 1fr))", "equal columns, one per tab");
+  assert.equal(notch.width, "min(100%, calc(90px * var(--tab-count)))", "90px per tab, never wider than the space");
+  assert.equal(notch["border-radius"], "var(--r-pill, 9999px)");
+  assert.equal(declarations(mobileCss, ".mode-tabs--notch::before").transform, "translateX(calc(100% * var(--tab-index)))", "the thumb slides to the selected tab");
+  const tab = declarations(mobileCss, ".mode-tabs--notch .mode-tabs__tab");
+  assert.deepEqual([tab.height, tab["font-weight"], tab["justify-content"]], ["32px", "600", "center"], "labels are centred in 32px tabs");
+  // The workspace header's own notch (chat-reference.css) uses the same geometry.
+  const header = declarations(chatRefCss, ".workspace .mode-tabs--notch");
+  assert.deepEqual([header.display, header["grid-template-columns"], header.width], ["grid", "repeat(var(--tab-count), minmax(0, 1fr))", "min(100%, calc(90px * var(--tab-count)))"]);
+  assert.equal(declarations(chatRefCss, ".workspace .mode-tabs--notch::before").transform, "translateX(calc(100% * var(--tab-index)))");
 });
 
-test("mode tabs variants: Chat | Image restores original notch styling", () => {
-  // Mobile CSS: Segmented grid container, sliding thumb, and restrained dimensions
-  assert.match(mobileCss, /\.mode-tabs--notch\s*\{[^}]*display:\s*grid/s, "mobile.css notch has grid display");
-  assert.match(mobileCss, /\.mode-tabs--notch\s*\{[^}]*width:\s*min\(100%,\s*180px\)/s, "mobile.css notch has constrained width");
-  assert.match(mobileCss, /\.mode-tabs--notch\s*\{[^}]*border-radius:\s*var\(--r-pill[^}]*\)/s, "mobile.css notch has pill border-radius");
-  assert.match(mobileCss, /\.mode-tabs--notch::before\s*\{[^}]*transform:\s*translateX\(calc\(100%\s*\*\s*var\(--tab-index\)\)\)/s, "mobile.css notch has translateX sliding thumb");
-  assert.match(mobileCss, /\.mode-tabs--notch\s+\.mode-tabs__tab\s*\{[^}]*height:\s*32px/s, "mobile.css notch tab height 32px");
-  assert.match(mobileCss, /\.mode-tabs--notch\s+\.mode-tabs__tab\s*\{[^}]*font-weight:\s*600/s, "mobile.css notch tab font-weight 600");
-
-  // Chat-reference CSS: Desktop workspace header notch
-  assert.match(chatRefCss, /\.workspace\s+\.mode-tabs--notch\s*\{[^}]*display:\s*grid/s, "chat-reference.css workspace notch has grid display");
-  assert.match(chatRefCss, /\.workspace\s+\.mode-tabs--notch\s*\{[^}]*width:\s*min\(100%,\s*180px\)/s, "chat-reference.css workspace notch has constrained width");
-  assert.match(chatRefCss, /\.workspace\s+\.mode-tabs--notch::before\s*\{[^}]*transform:\s*translateX\(calc\(100%\s*\*\s*var\(--tab-index\)\)\)/s, "chat-reference.css workspace notch has translateX sliding thumb");
-});
-
-test("mode tabs variants: Chat | Study is a white segmented control with a sliding selected thumb", () => {
-  assert.match(mobileCss, /\.mode-tabs--study\s*\{[^}]*--seg-surface:\s*#fff/s, "light study surface is true white");
-  assert.match(mobileCss, /\.mode-tabs--study\s*\{[^}]*background:\s*var\(--seg-surface\)/s, "container paints the segment surface");
-  assert.match(mobileCss, /\.mode-tabs--study\s*\{[^}]*padding:\s*var\(--seg-pad\)/s, "container pads its segments evenly");
-  assert.match(mobileCss, /\.mode-tabs--study::before\s*\{[^}]*transform:\s*translateX\(calc\(var\(--tab-index/s, "selected thumb slides, so switching never reflows");
-  assert.match(mobileCss, /\.mode-tabs--study\s+\.mode-tabs__tab\s*\{[^}]*min-height:\s*44px/s, "each segment is a 44px touch target");
-  assert.match(mobileCss, /\.mode-tabs--study\s+\.mode-tabs__tab\[aria-selected="true"\]\s*\{[^}]*font-weight:\s*650/s, "selection is also carried by weight, not colour alone");
-  assert.match(mobileCss, /prefers-reduced-motion:\s*reduce\)\s*\{\s*\.mode-tabs--study::before\s*\{\s*transition:\s*none/s, "thumb motion respects reduced motion");
-  assert.doesNotMatch(chatRefCss, /\.workspace\s+\.start-below\s+\.mode-tabs[^{]*\{[^}]*background:\s*transparent/s, "below-composer rules never revert it to transparent text");
-  assert.match(chatRefCss, /\.workspace\s+\.start-below__tabs\s*\{[^}]*min-height:\s*50px/s, "reserved height keeps the page from jumping");
+test("mode tabs variants: Chat | Study is a segmented control on the notch's own track, with a sliding thumb and 44px segments", () => {
+  const study = declarations(mobileCss, ".mode-tabs--study");
+  assert.equal(study["--seg-surface"], "var(--surface-2)", "the same track as the workspace notch");
+  assert.equal(study.background, "var(--seg-surface)", "the container paints the segment surface");
+  assert.equal(study.padding, "var(--seg-pad)", "segments are padded evenly");
+  assert.equal(study["border-radius"], "var(--r-pill, 9999px)");
+  assert.equal(declarations(mobileCss, ".mode-tabs--study::before").transform, "translateX(calc(var(--tab-index, 0) * 100%))", "the thumb slides, so switching never reflows");
+  assert.equal(declarations(mobileCss, ".mode-tabs--study .mode-tabs__tab")["min-height"], "44px", "each segment is a 44px touch target");
+  assert.equal(declarations(mobileCss, '.mode-tabs--study .mode-tabs__tab[aria-selected="true"]')["font-weight"], "650", "selection is also carried by weight, not colour alone");
+  assert.equal(declarations(mobileCss, ".mode-tabs--study::before", { media: "(prefers-reduced-motion: reduce)" }).transition, "none", "thumb motion respects reduced motion");
+  // Under the composer: the container keeps its surface (only the tabs inside are transparent, so the thumb shows), and its row reserves
+  // its height so the page does not jump.
+  assert.notEqual(declarations(chatRefCss, ".workspace .start-below .mode-tabs--study").background, "transparent");
+  assert.equal(declarations(chatRefCss, ".workspace .start-below__tabs")["min-height"], "50px");
 });
 
 test("mode tabs variants: Chat | Image keeps its original pre-6.1 pill, and Chat | Study wears the same treatment in both skies", () => {

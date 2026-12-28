@@ -1,0 +1,44 @@
+P0 PRODUCTION BUG — web-search conversation content disappears.
+
+Production commit: fa22d6c.
+
+The user message is replaced with:
+"Temporary web-search request (not saved)."
+
+The assistant response is replaced with:
+"This web-search response was temporary and was not saved."
+
+This is unacceptable.
+
+Required behavior:
+- Preserve the user's original message.
+- Display the complete generated answer.
+- Preserve conversational context for follow-up questions.
+- Do not replace visible messages with persistence placeholders.
+- Web search must behave like normal native chat.
+- No unnecessary warnings, toggles or permission prompts.
+- Keep raw search-result storage compliant with provider terms.
+
+Investigate:
+- Transient message persistence.
+- Streaming response reconciliation.
+- Conversation hydration.
+- Background reply synchronization.
+- Page refresh and conversation reopening.
+- Whether persisted placeholders overwrite valid client-side content.
+- BRAVE_SEARCH_STORAGE_RIGHTS behavior.
+
+Test actual signed-in production behavior, not just mocked responses.
+
+Verify the original question and answer remain visible after:
+- Streaming completes.
+- Asking a follow-up.
+- Switching conversations.
+- Refreshing the page.
+- Reopening the conversation.
+
+Where provider terms restrict persistence, implement a compliant solution and clearly identify any unavoidable limitations.
+
+Prioritize this hotfix immediately. No unrelated refactoring, infrastructure changes or scope expansion.
+
+Run the relevant regression tests and required CI checks, then deploy the verified fix.

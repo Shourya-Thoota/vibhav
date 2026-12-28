@@ -16,7 +16,7 @@ const storage = (initial = {}) => {
 
 test("the migration: Study starts as a copy of whatever Chat is, so nobody's look changes", () => {
   for (const [stored, expected] of [["light", "light"], ["dark", "dark"]]) {
-    const s = storage({ [THEME_KEYS.chat]: stored });
+    const s = storage({ [THEME_KEYS.chat]: stored, [THEME_CHOSEN_KEY]: "1" });
     assert.deepEqual(readSurfaceThemes(s), { chat: expected, study: expected }, stored);
     assert.equal(s.getItem(THEME_KEYS.study), expected, "and it is written down, so this runs once");
     assert.equal(s.getItem(THEME_KEYS.chat), stored, "Chat's own value is untouched");
@@ -24,10 +24,13 @@ test("the migration: Study starts as a copy of whatever Chat is, so nobody's loo
   // "Match system" counts only when the reader chose it; both follow the same rule.
   const chosen = storage({ [THEME_KEYS.chat]: "system", [THEME_CHOSEN_KEY]: "1" });
   assert.deepEqual(readSurfaceThemes(chosen), { chat: "system", study: "system" });
-  const notChosen = storage({ [THEME_KEYS.chat]: "system" });
-  assert.deepEqual(readSurfaceThemes(notChosen), { chat: "dark", study: "dark" }, "an old unchosen \"system\" is Deep Space, as before, in both");
+  // The app saved "system", later "dark", for everyone who never opened the setting: neither is a choice, so both get the light default.
+  for (const stored of ["system", "dark"]) {
+    const notChosen = storage({ [THEME_KEYS.chat]: stored, [THEME_KEYS.study]: stored });
+    assert.deepEqual(readSurfaceThemes(notChosen), { chat: "light", study: "light" }, `an unchosen "${stored}" is Daybreak in both`);
+  }
   // Nothing stored at all: the default sky, in both.
-  assert.deepEqual(readSurfaceThemes(storage()), { chat: "dark", study: "dark" });
+  assert.deepEqual(readSurfaceThemes(storage()), { chat: "light", study: "light" });
   // A garbage value for Study is replaced by Chat's.
   const bad = storage({ [THEME_KEYS.chat]: "light", [THEME_KEYS.study]: "neon" });
   assert.deepEqual(readSurfaceThemes(bad), { chat: "light", study: "light" });
@@ -41,12 +44,12 @@ test("once they differ, each keeps its own, and reading does not undo a choice",
   assert.equal(s.getItem(THEME_KEYS.study), "light");
   const system = storage({ [THEME_KEYS.chat]: "dark", [THEME_KEYS.study]: "system", [THEME_CHOSEN_KEY]: "1" });
   assert.equal(readSurfaceThemes(system).study, "system");
-  assert.equal(savedTheme(storage({ [THEME_KEYS.study]: "system" }), THEME_KEYS.study), "dark", "unchosen system is dark");
+  assert.equal(savedTheme(storage({ [THEME_KEYS.study]: "system" }), THEME_KEYS.study), "light", "unchosen system is the default");
 });
 
 test("blocked storage never throws: both are the default sky", () => {
   const blocked = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
-  assert.deepEqual(readSurfaceThemes(blocked), { chat: "dark", study: "dark" });
+  assert.deepEqual(readSurfaceThemes(blocked), { chat: "light", study: "light" });
 });
 
 test("the screen on show decides which background applies: Study's only on the Study chat", () => {
@@ -97,7 +100,8 @@ test("before first paint, the Study route gets Study's sky and every other route
   assert.equal(boot({ path: "/app/studyx", stored }), "dark", "only the Study route");
   // Not migrated yet: Study is Chat's, as before.
   assert.equal(boot({ path: "/app/study", stored: { [THEME_KEYS.chat]: "light" } }), "light");
-  assert.equal(boot({ path: "/app/study", stored: {} }), "dark");
+  assert.equal(boot({ path: "/app/study", stored: {} }), "light");
+  assert.equal(boot({ path: "/app/chat", stored: { [THEME_KEYS.chat]: "dark" } }), "light", "an unchosen dark is not a choice");
   // "Match system" follows the device, for Study too.
   assert.equal(boot({ path: "/app/study", stored: { [THEME_KEYS.study]: "system", [THEME_CHOSEN_KEY]: "1" }, light: true }), "light");
 });

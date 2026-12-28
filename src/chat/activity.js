@@ -4,7 +4,7 @@ function taskLabel(query) {
   if (/\b(geometry|triangle|polygon|angle|radius|diameter|circumference|coordinate plane)\b/i.test(text)) return "Reviewed your geometry problem";
   if (/\b(calculate|compute|work out|solve|equation|percent(?:age)?|area of|perimeter|sum|multiply|divide)\b|[0-9]\s*[+*/=×÷-]\s*[0-9]/i.test(text)) return "Worked through the calculation";
   if (/\b(code|program|javascript|typescript|python|sql|debug|error message|stack trace)\b/i.test(text)) return "Reviewed your coding question";
-  if (/\bvibhavgpt\b/i.test(text)) return "Answered a VibhavGPT question";
+  if (/\b(?:vibhavgpt|vibhavos)\b/i.test(text)) return "Answered a VibhavOS question";
   if (/\b(summarize|summary|key points|main ideas)\b/i.test(text)) return "Summarized the information you provided";
   if (/\b(draft|write|rewrite|edit|compose|wording)\b/i.test(text)) return "Prepared a draft for your request";
   if (/\b(explain|what is|what are|how does|how do|why does|why is)\b/i.test(text)) return "Explained the topic you asked about";
@@ -13,8 +13,15 @@ function taskLabel(query) {
 
 /** Build concise disclosure labels from observed execution facts only. */
 export function buildActivitySummary({ query = "", actions = {} } = {}) {
+  // Skills actually loaded for this reply (skills/selection.js), first: never one that was only installed.
+  const skillSteps = (Array.isArray(actions.skills) ? actions.skills.slice(0, 13) : []).map((name) => `Loaded the ${String(name).slice(0, 80)} skill`);
+  const reads = (actions.connectors || []).map(name => "Read from " + name);
+  return [...skillSteps, ...reads, ...taskSteps(query, actions)];
+}
+
+function taskSteps(query, actions) {
   const steps = [];
-  if (actions.productContext) steps.push("Reviewed VibhavGPT product information");
+  if (actions.productContext) steps.push("Reviewed VibhavOS product information");
   if (actions.memory) steps.push("Reviewed saved memory");
   if (actions.memorySaved) steps.push("Saved to memory");
   if (actions.history) steps.push("Reviewed previous conversation context");
@@ -23,6 +30,7 @@ export function buildActivitySummary({ query = "", actions = {} } = {}) {
   if (actions.savedDocuments) steps.push("Reviewed saved conversation documents");
   if (actions.webSearch) steps.push("Searched the web");
   if (actions.currentSources) steps.push("Reviewed current sources");
+  if (actions.savedLocation) steps.push("Used your saved location");
   if (actions.weather) steps.push("Checked the requested weather information");
   if (actions.currentTime) steps.push("Checked the current date and time");
   if (actions.imageGenerated) steps.push("Created the requested image");

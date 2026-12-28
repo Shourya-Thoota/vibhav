@@ -40,7 +40,13 @@ const send = (url, user, method, body) => fetch(url, { method, headers: { ...(us
 test("the migration adds one new table and changes nothing that exists", async (t) => {
   const { client } = await createDatabase(t);
   const columns = (await client.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'account_preferences' ORDER BY ordinal_position`)).rows.map((r) => r.column_name);
-  assert.deepEqual(columns, ["user_id", "accent", "watermark_enabled", "location_mode", "location_city", "location_region", "location_country", "location_timezone", "created_at", "updated_at", "sidebar_hidden", "image_watermark"]);
+  assert.deepEqual(columns, ["user_id", "accent", "watermark_enabled", "location_mode", "location_city", "location_region", "location_country", "location_timezone", "created_at", "updated_at", "sidebar_hidden", "image_watermark", "mature_content", "image_context", "buddy", "buddy_profile"]);
+  // 0059 adds the buddy (test/buddy.test.js): one nullable jsonb column, nothing else.
+  // 0058 adds the image-context switch: one column, on by default (test/image-context-redaction.test.js checks it is additive).
+  // 0055 adds the mature-content setting: one column, off by default, nothing else.
+  const matureSql = await readFile(new URL("../drizzle/0055_mature_content_setting.sql", import.meta.url), "utf8");
+  assert.match(matureSql, /ADD COLUMN IF NOT EXISTS "mature_content" boolean DEFAULT false NOT NULL/);
+  assert.doesNotMatch(matureSql.replace(/--.*$/gm, ""), /\b(DROP|DELETE|TRUNCATE|UPDATE)\b/i, "additive only");
   // 0053 adds the paid plans' watermark opt-in: one column, off by default, nothing else.
   const watermarkSql = await readFile(new URL("../drizzle/0053_image_watermark_opt_in.sql", import.meta.url), "utf8");
   assert.match(watermarkSql, /ADD COLUMN IF NOT EXISTS "image_watermark" boolean DEFAULT false NOT NULL/);

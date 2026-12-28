@@ -12,6 +12,7 @@ import {
   ORBIT_ACTIONS,
   ORBIT_BEST_FOR,
   ORBIT_COMPUTE,
+  ORBIT_HOUSE_MODEL_IDS,
   ORBIT_MODEL_IDS,
   ORBIT_SCROLL_PER_SLIDE,
   ORBIT_STICKY_TOP,
@@ -36,19 +37,25 @@ const MODES = [null, "expiry", "carry"];
 // ---- Content: only what the product already says -------------------------------------------------------
 
 // Six slides: Nova and Nebula were retired on 2026-11-14, and Tecton (Build) and Prism (images) were added the same day.
-test("seven slides, in the product's own order: Lumen, Vulcan, Zenith, Tecton, Study, Prism, Aura", () => {
+test("eight slides: seven house models then External models", () => {
   const slides = orbitSlides();
-  assert.deepEqual(slides.map((s) => s.subtitle), ["Lumen", "Vulcan", "Zenith", "Tecton", "Study", "Prism", "Aura"]);
+  assert.deepEqual(slides.map((s) => s.subtitle), ["Lumen", "Vulcan", "Zenith", "Tecton", "Study", "Prism", "Aura", "External models"]);
   assert.deepEqual(slides.map((s) => s.id), ORBIT_MODEL_IDS);
-  // Every one of them is a model the product lists.
-  assert.deepEqual([...PRODUCT_KNOWLEDGE.models.map(([name]) => name)].sort(), slides.map((s) => s.subtitle).sort());
+  assert.equal(slides.length, 8);
+  assert.deepEqual(slides.at(-1).id, "external");
+  const houseSlides = slides.filter((slide) => slide.id !== "external");
+  assert.deepEqual([...PRODUCT_KNOWLEDGE.models.map(([name]) => name)].sort(), houseSlides.map((s) => s.subtitle).sort());
 });
 
 test("what each model is for is the product's own sentence, word for word", () => {
-  for (const slide of orbitSlides()) {
+  for (const slide of orbitSlides().filter((s) => s.id !== "external")) {
     const own = PRODUCT_KNOWLEDGE.models.find(([name]) => name === slide.subtitle)[1];
     assert.equal(slide.overview, `${own.charAt(0).toUpperCase()}${own.slice(1)}.`, `${slide.subtitle}: overview`);
   }
+  const external = orbitSlides().find((s) => s.id === "external");
+  // Owner copy (2026-11-22): no markup figure on the homepage; the billing terms stay on Pricing, in the credits copy and the Terms.
+  assert.equal(external.overview, "Explore additional models from leading AI providers, including Astra 6.3 for reasoning with documents and images. Availability varies by plan.");
+  assert.doesNotMatch(`${external.overview} ${external.allowance}`, /markup|10%/i);
 });
 
 test("which plans include each model is read from the plan table, and agrees with what the product says", () => {
@@ -68,10 +75,12 @@ test("which plans include each model is read from the plan table, and agrees wit
     prism: "Included in Free, Plus, Pro and Max",
     // Aura is the second image model, on every plan, from the same image allowance.
     aura: "Included in Free, Plus, Pro and Max",
+    // Read from each external model's own plan floor (model-marketplace.js), not assumed to be every paid plan.
+    external: "Available from Plus; some models need Pro or Max",
   });
   const max = PRODUCT_KNOWLEDGE.plans.find((plan) => plan.id === "max").features.join(" ");
   assert.match(max, /Zenith, the flagship model, is included only with Max/);
-  for (const model of ORBIT_MODEL_IDS.filter((id) => id !== "prism" && id !== "aura")) {
+  for (const model of ORBIT_HOUSE_MODEL_IDS.filter((id) => id !== "prism" && id !== "aura")) {
     // Every plan the comparison table has (Max included), so a plan cannot be left out of the showcase by hand.
     const inTable = Object.keys(TOKEN_QUOTAS).filter((plan) => TOKEN_QUOTAS[plan][model].monthly > 0);
     assert.equal(plansIncluding(model).replace(/ and /g, ", ").split(", ").join(","), inTable.map((p) => p[0].toUpperCase() + p.slice(1)).join(","), `${model}: plans`);
@@ -101,7 +110,11 @@ test("'Best for' is made only of words from each model's own description", () =>
   const words = (text) => text.toLowerCase().match(/[a-z]+(?:-[a-z]+)*/g) ?? [];
   const skip = new Set(["a", "the", "of", "for", "and"]);
   for (const slide of orbitSlides()) {
-    const own = new Set(words(PRODUCT_KNOWLEDGE.models.find(([name]) => name === slide.subtitle)[1]));
+    const own = new Set(words(
+      slide.id === "external"
+        ? slide.overview
+        : PRODUCT_KNOWLEDGE.models.find(([name]) => name === slide.subtitle)[1],
+    ));
     for (const item of ORBIT_BEST_FOR[slide.id]) {
       for (const word of words(item).filter((w) => !skip.has(w))) {
         // Simple inflections of the same word ("tasks"/"task", "demanding"/"demanding") are the same word.
@@ -120,6 +133,12 @@ test("the allowance wording is the pricing page's, for every credits mode", () =
       if (slide.id === "prism" || slide.id === "aura") {
         // The image models' allowance is images (one, shared), the same numbers in every credits mode.
         assert.match(slide.allowance, /^Free: 2 images a week\. Plus 100, Pro 400 and Max 1,500 images a month\.$/);
+        continue;
+      }
+      if (slide.id === "external") {
+        // One line in every credits mode (2026-11-27), so the interactive card and the prerendered page cannot differ.
+        assert.equal(slide.allowance, "Uses AI credits. Credit usage varies by model.");
+        assert.doesNotMatch(slide.allowance, /markup|10%/i);
         continue;
       }
       if (mode) {
@@ -158,11 +177,25 @@ test("nothing invented: no rating, count, review, person, ranking or statistic, 
 });
 
 test("no underlying AI vendor, upstream model ID or routing detail anywhere in the section", () => {
-  const VENDOR = /openrouter|openai|anthropic|gemini|claude|groq|composio|deepseek|qwen|moonshot|kimi|mistral|llama|\bgrok\b|\bglm\b|minimax|cohere|\bgoogle\b(?! sans)|fireworks|together\.ai|azure|bedrock|vertex|\bgpt-\d|\bo[134]-(?:mini|preview)|\b[a-z][a-z0-9-]*\/[a-z][a-z0-9.-]*\d[a-z0-9.-]*\b|provider|upstream|\brouting\b/i;
-  for (const mode of MODES) for (const slide of orbitSlides(mode)) assert.doesNotMatch(JSON.stringify(slide), VENDOR, `${slide.id}: ${mode}`);
+  const VENDOR = /openrouter|openai|anthropic|gemini|claude|groq|composio|deepseek|qwen|moonshot|kimi|mistral|llama|\bgrok\b|\bglm\b|minimax|cohere|\bgoogle\b(?! sans)|fireworks|together\.ai|azure|bedrock|vertex|\bgpt-\d|\bo[134]-(?:mini|preview)|\b[a-z][a-z0-9-]*\/[a-z][a-z0-9.-]*\d[a-z0-9.-]*\b|upstream|\brouting\b/i;
+  // No slide names a company (the External models "Available providers" line was removed, 2026-11-27). Only the External models
+  // description may use the word "provider", in "leading AI providers"; every house slide is held to the whole rule.
+  const APPROVED_PROVIDER_WORDING = /\b(?:leading AI providers|Leading AI providers)\b/g;
+  for (const mode of MODES) for (const slide of orbitSlides(mode)) {
+    const { providers, ...rest } = slide;
+    const text = JSON.stringify(rest);
+    assert.doesNotMatch(text, VENDOR, `${slide.id}: ${mode}`);
+    if (slide.id === "external") {
+      assert.equal(providers, undefined, "external: no provider list");
+      assert.doesNotMatch(text.replace(APPROVED_PROVIDER_WORDING, ""), /provider/i, "external: 'provider' only in the approved wording");
+    } else {
+      assert.equal(providers, undefined, `${slide.id}: a house slide has no provider list`);
+      assert.doesNotMatch(text, /provider/i, `${slide.id}: a house slide never mentions a provider`);
+    }
+  }
   for (const file of OWN_SOURCES) assert.doesNotMatch(stripComments(read(file)), VENDOR, `${file}`);
   const home = read("public/home/index.html");
-  const section = home.slice(home.indexOf('<section class="orbits"'), home.indexOf('<section class="showcase"'));
+  const section = home.slice(home.indexOf('<section class="orbits"'), home.indexOf('<section class="story" id="study"'));
   assert.doesNotMatch(section, VENDOR, "the homepage section");
   for (const model of ORBIT_MODEL_IDS) assert.doesNotMatch(read(`public/home/models/${model}.svg`), VENDOR, `${model}.svg`);
 });
@@ -173,7 +206,7 @@ test("the two actions are real: Try it goes where the page's sign-up goes, See p
     { label: "See plans", href: "/pricing" },
   ]);
   const home = read("public/home/index.html");
-  assert.ok(home.includes('<a class="btn btn-primary" href="/signup" id="hero-start">'), "the hero's own sign-up link is /signup");
+  assert.ok(home.includes('<a class="hero__cta" href="/signup" id="hero-start">'), "the hero's own sign-up link is /signup");
   assert.ok(PUBLIC_PAGES["/pricing"], "/pricing is a real public page");
 });
 
@@ -239,7 +272,7 @@ test("no stock photo, no external image, no embedded font or image in the sectio
     assert.doesNotMatch(code, /data:(?:font|image)|base64|FONT_DATA|@font-face|\.woff2?/i, `${file}: nothing embedded`);
   }
   const home = read("public/home/index.html");
-  const section = home.slice(home.indexOf('<section class="orbits"'), home.indexOf('<section class="showcase"'));
+  const section = home.slice(home.indexOf('<section class="orbits"'), home.indexOf('<section class="story" id="study"'));
   assert.doesNotMatch(section, /https?:\/\/|\.(?:jpe?g|png)\b|unsplash|pexels|stock/i);
 });
 
@@ -333,19 +366,22 @@ test("the GSAP licence is on file: what it says, and the question it leaves open
   assert.match(licences, /visual animation/);
   assert.match(licences, /AGPL-3\.0-only/);
   assert.match(licences, /decision for the owner/);
-  // The existing notices are kept.
-  assert.match(licences, /zanwei\/glass-icon-reveal/);
+  // The removed homepage components' notices are gone, and the file says why.
+  assert.match(licences, /were removed with the homepage redesign of 2026-11-20/);
 });
 
-test("the homepage section sits below the hero and above the features, with a heading and a place for the stage", () => {
+test("the homepage section sits directly below the hero and above the Study story, with a heading and a place for the stage", () => {
   const home = read("public/home/index.html");
   const at = (re) => { const m = home.match(re); assert.ok(m, `${re} is on the page`); return m.index; };
-  const order = [at(/<section class="hero"/), at(/<section class="orbits" id="models"/), at(/<section class="showcase" id="showcase"/), at(/<footer class="site-footer"/)];
+  const order = [at(/<section class="hero"/), at(/<section class="orbits" id="models"/), at(/<section class="story" id="study"/), at(/<footer class="site-footer"/)];
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  // Directly under the hero: nothing between the hero's end and the showcase.
+  assert.match(home, /<\/section>\s*<section class="orbits" id="models"/, "the showcase is the hero's next section");
+  assert.ok(home.indexOf("</section>", order[0]) < order[1]);
   const section = home.match(/<section class="orbits"[\s\S]*?<\/section>/)[0];
   assert.match(section, /<h2 id="models-title">Models<\/h2>/);
   assert.equal((section.match(/<h[1-6]\b/g) ?? []).length, 1, "one heading in the source; the five tiers' headings are written at build time");
-  assert.match(section, /<div class="orbits__stage" data-home-effect="orbit-showcase" style="--orbit-track:5\.2"><!-- orbit-showcase --><\/div>/);
+  assert.match(section, /<div class="orbits__stage" data-home-effect="orbit-showcase" style="--orbit-track:5\.9"><!-- orbit-showcase --><\/div>/);
   assert.equal((home.match(/<!-- orbit-showcase -->/g) ?? []).length, 1, "the build writes the plain list here");
   // The reserved length is the component's own track length, for however many slides there are (four since 2026-11-14), to the
   // precision the page writes it.
@@ -360,26 +396,24 @@ test("the homepage section sits below the hero and above the features, with a he
   assert.doesNotMatch(home, /\.orbits__stage[^{]*\{min-height/, "a height, not a minimum: the list is taller than a stage on a phone");
 });
 
-test("the hero, the five features and the Guarantee are as they were", () => {
+test("the showcase's neighbours: the redesigned hero above it, the Study and Build stories below, and the Guarantee still linked", () => {
   const home = read("public/home/index.html");
   const hero = home.match(/<section class="hero"[\s\S]*?<\/section>/)[0];
-  assert.match(hero, /<h1 id="hero-title">AI chat, study tools and image creation\.<\/h1>/);
-  assert.match(hero, /<a class="btn btn-quiet" href="#showcase" id="hero-explore">Explore features<\/a>/);
-  const showcase = home.match(/<section class="showcase"[\s\S]*?<\/section>/)[0];
-  assert.equal((showcase.match(/<article class="slide"/g) ?? []).length, 5);
-  assert.match(showcase, /<article class="slide" id="slide-guarantee" data-i="4">/);
-  assert.match(showcase, /<h3><a href="\/guarantee">The VibhavGPT Guarantee<\/a><\/h3><p>We never train on your chats, sell your data, or show ads\.<\/p>/);
+  assert.match(hero, /<h1 id="hero-title">Think, study, and build with AI that respects your privacy\.<\/h1>/);
+  assert.match(hero, /<a class="hero__cta" href="\/signup" id="hero-start">Get started free<\/a>/);
+  assert.match(home, /<section class="story" id="study"[\s\S]*<section class="story story--flip" id="build"/);
+  assert.match(home, /<a href="\/guarantee">the VibhavOS Guarantee<\/a>/);
 });
 
 // ---- The built page -------------------------------------------------------------------------------------
 
-test("built: the home HTML already holds the six models as real text, and still has exactly one h1", { skip: !built && "frontend/dist is not built" }, () => {
+test("built: the home HTML already holds every showcase model as real text, and still has exactly one h1", { skip: !built && "frontend/dist is not built" }, () => {
   const html = fs.readFileSync(path.join(dist, "home/index.html"), "utf8");
   assert.equal((html.match(/<h1[\s>]/g) ?? []).length, 1);
   assert.equal((html.match(/<!-- orbit-showcase -->/g) ?? []).length, 0, "the marker is replaced");
   const stage = html.match(/<div class="orbits__stage"[^>]*>([\s\S]*?)<\/div>\s*<\/section>/)[1];
   const headings = [...stage.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1]);
-  assert.deepEqual(headings, ["VibhavGPT Lumen", "VibhavGPT Vulcan", "VibhavGPT Zenith", "VibhavGPT Tecton", "VibhavGPT Study", "VibhavGPT Prism"]);
+  assert.deepEqual(headings, ["VibhavOS Lumen", "VibhavOS Vulcan", "VibhavOS Zenith", "VibhavOS Tecton", "VibhavOS Study", "VibhavOS Prism", "VibhavOS Aura", "VibhavOS External models"]);
   const mode = ["expiry", "carry"].includes(process.env.VITE_CREDITS_PUBLIC_COPY) ? process.env.VITE_CREDITS_PUBLIC_COPY : null;
   const text = stage.replace(/<[^>]*>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
   for (const slide of orbitSlides(mode)) {
@@ -396,7 +430,7 @@ test("built: GSAP is in one lazy chunk, and neither the page's first script nor 
   const assets = fs.readdirSync(path.join(dist, "assets")).filter((f) => f.endsWith(".js"));
   const withGsap = assets.filter((f) => /ScrollTrigger/.test(fs.readFileSync(path.join(dist, "assets", f), "utf8")));
   assert.equal(withGsap.length, 1, `exactly one chunk contains GSAP (${withGsap})`);
-  assert.match(withGsap[0], /^orbit-showcase-island-/);
+  assert.match(withGsap[0], /^orbit-showcase-(island|data)-/);
   const html = fs.readFileSync(path.join(dist, "home/index.html"), "utf8");
   const scripts = [...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]);
   assert.ok(scripts.every((src) => !src.includes("orbit-showcase")), "the page does not name the chunk");

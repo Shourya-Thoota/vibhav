@@ -1,0 +1,26 @@
+P0: Document generation fails instead of correcting invalid drafts.
+
+Exact production reproduction:
+"Create a biology review DOCX with two original images and a separate answer key."
+
+Response:
+"The student draft included answers that were meant to be separate. No document was delivered."
+
+Required fixes:
+- Generate the student document and answer key separately using a shared structured question set.
+- Validate generated content before delivering files.
+- If validation fails, automatically correct or regenerate the invalid portion.
+- Use bounded retries with appropriate corrective instructions.
+- Reuse successfully generated images instead of generating them again.
+- Prevent duplicate credit charges during internal retries.
+- Preserve successfully completed artifacts.
+- Do not remove validation merely to make generation pass.
+- Generalize recovery to all supported artifact types.
+
+Test the exact production prompt using real inference and real image generation.
+
+Inspect both completed DOCX files and verify that the student packet contains no answer key, both original images are embedded, and the separate answer key matches the questions.
+
+Investigate why the previous acceptance tests passed while actual production generation fails.
+
+Do not claim this is fixed based solely on mocked model outputs.

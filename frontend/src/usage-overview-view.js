@@ -5,7 +5,7 @@
 // A figure that is not known is "unavailable", never zero. A balance is never shown as bigger than it can spend: credits round down.
 
 import { CARRY_MODES, CREDIT_MICROS, creditsPhrase, wholeCreditsPhrase } from "./credits-policy.js";
-import { FLEX_FORMER_NAME, FLEX_NAME, creditUnits } from "./flex-credits.js";
+import { USAGE_CREDITS_FORMER_NAME as FLEX_FORMER_NAME, USAGE_CREDITS_NAME as FLEX_NAME, creditUnits } from "./flex-credits.js";
 import { creditsView } from "./credits-view.js";
 import { countText } from "./plan-entitlements.js";
 
@@ -92,7 +92,7 @@ function documentsSection(usage, when) {
   if (!overview.included) return { available: true, included: false, title: "Documents", message: `Document creation is not included on ${plan}.`, runOut: "Documents come with Plus and above." };
   if (overview.unlimited) return { available: true, included: true, unlimited: true, title: "Documents", headline: { label: "Documents", value: "Unlimited" }, runOut: `${plan} has no monthly limit on documents.` };
   const renew = when.full(overview.renewsAt);
-  const balance = usage.overview?.flex?.balance ?? 0;
+  const balance = (usage.overview?.usageCredits ?? usage.overview?.flex)?.balance ?? 0;
   return {
     available: true,
     included: true,
@@ -108,7 +108,8 @@ function documentsSection(usage, when) {
 }
 
 function extraSection(usage) {
-  const flex = usage.overview?.flex;
+  // The server's new field, or the legacy one from a server not yet updated during a deploy.
+  const flex = usage.overview?.usageCredits ?? usage.overview?.flex;
   if (!flex) return { available: false, title: FLEX_NAME, message: "Your extra balance is unavailable right now." };
   return {
     available: true,

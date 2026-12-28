@@ -29,6 +29,7 @@ import Sentry from "./sentry.js";
 import ErrorFallback from "./components/ErrorFallback.jsx";
 import { PUBLIC_PAGES, publicPagePath } from "./public-pages.js";
 import { startCreditsPolicySync } from "./credits-guard.js";
+import { preloadLegal } from "./legal-page.jsx";
 // Direct .html and trailing-slash visits must render the same public view.
 // The bare root retains its billing/auth callback handling.
 const publicPath = publicPagePath(window.location.pathname);
@@ -40,4 +41,12 @@ markDesktopApp();
 // The credits wording follows the server's policy (now, on focus, and every few minutes), and a
 // mismatch with what this build's static pages say is recorded for operators.
 startCreditsPolicySync();
-createRoot(document.getElementById("root")).render(<StrictMode><Sentry.ErrorBoundary fallback={<ErrorFallback />}><App /></Sentry.ErrorBoundary></StrictMode>);
+const root = document.getElementById("root");
+const start = () => createRoot(root).render(<StrictMode><Sentry.ErrorBoundary fallback={<ErrorFallback />}><App /></Sentry.ErrorBoundary></StrictMode>);
+// A prerendered legal page is already on screen: it stays until the code that replaces it has arrived, so the page never blanks.
+if (root.hasAttribute("data-prerendered") && ["/terms", "/privacy", "/guarantee"].includes(publicPagePath(window.location.pathname))) preloadLegal().then(start, start);
+else start();
+
+import "./workspace-controls.css";
+// The navigation column and the extensions surfaces: last, so the design overhaul wins over earlier layers without !important.
+import "./nav.css";

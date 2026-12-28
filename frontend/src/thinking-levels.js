@@ -3,7 +3,7 @@
 //
 //   Low    -> the model's "low" (its lowest level when it has no "low")
 //   Medium -> the model's "medium" (the next level above when it has none: GLM's "high")
-//   High   -> the model's highest level ("max" for GPT-6, "xhigh" for Gemini 4 Hydrogen, "high" for Gemini 4 Carbon)
+//   High   -> the model's highest level ("max" for GPT-6, "xhigh" for Gemini Helium, "high" for Gemini 4 Carbon)
 //
 // Provider-specific levels ("none", "minimal", "xhigh", "max") are never shown, but they stay fully supported underneath: the server
 // still accepts an exact provider level from an older client, and a stored one is read as the nearest of the three.

@@ -166,3 +166,117 @@ test("sports result retrieval rejects international pronostics and preview domai
     config.searchApiKey = originalKey;
   }
 });
+
+test("academic scores and schedules stay out of sports, news, and market filters", async t => {
+  const originalKey = config.searchApiKey;
+  config.searchApiKey = "fixture";
+  t.after(() => { config.searchApiKey = originalKey; });
+  const source = { title: "How to prepare", url: "https://satsuite.collegeboard.org/practice", content: "Practice guide" };
+  for (const message of [
+    "How to plan my time before SAT",
+    "My current SAT score is 1200. How can I improve my target score?",
+    "Make a study schedule for today. I take the SAT tomorrow.",
+    "Help me plan my study time before the exam. My latest practice test was yesterday.",
+    "I need a study plan for my ACT test tonight.",
+  ]) {
+    const plan = buildConversationSearchPlan(message);
+    assert.equal(plan.sports, false, message);
+    assert.equal(plan.current, false, message);
+    assert.equal(plan.query, message);
+  }
+  for (const query of ["Current SAT score release dates", "SAT target score study schedule", "PSAT scores today"]) {
+    const result = await searchWeb(query, {
+      fetchImpl: async (_url, options) => {
+        const body = JSON.parse(options.body);
+        assert.equal(body.query, query);
+        assert.equal(body.include_domains, undefined);
+        assert.equal(body.time_range, undefined);
+        return Response.json({ results: [source] });
+      },
+      validateSports: () => assert.fail("Exam queries must never use the sports validator"),
+    });
+    assert.equal(result.results[0].url, source.url);
+  }
+});
+
+test("exam logistics, explicit lookups, and sports on Saturday retain their own routes", () => {
+  for (const prompt of ["When is the next SAT?", "SAT registration deadline", "Search online for SAT study tips"]) {
+    const plan = buildConversationSearchPlan(prompt);
+    assert.equal(plan.sports, false);
+    assert.equal(plan.current, true);
+  }
+  assert.equal(buildConversationSearchPlan("Lakers vs Celtics score on Sat").sports, true);
+  assert.equal(buildConversationSearchPlan("NBA finals schedule today").sports, true);
+  const followUp = buildConversationSearchPlan("Look it up", [{role:"user",content:"SAT scoring rules"}]);
+  assert.equal(followUp.continuationNeedsSearch, true);
+  assert.equal(followUp.query, "SAT scoring rules");
+});
+
+test("general lookups retain their topic, dates and usable evidence across the provider boundary", async t => {
+  const original = config.searchApiKey;
+  config.searchApiKey = "fixture";
+  t.after(() => { config.searchApiKey = original; });
+  for (const question of ["Train schedule today", "Who won the Oscars?", "latest game releases on Steam", "latest AI models", "Who is the current CEO of Apple?", "Search for target audience examples", "Search for market research techniques"]) {
+    const plan = buildConversationSearchPlan(question);
+    assert.equal(plan.sports, false, question);
+    assert.equal(plan.current, true, question);
+    const found = await searchWeb(plan.query, { fetchImpl: async (_, init) => {
+      const request = JSON.parse(init.body);
+      assert.equal(request.query.toLowerCase(), question.toLowerCase());
+      assert.equal(request.include_domains, undefined);
+      return Response.json({ results: [null, {url:"https://example.org/bad", content:{}},
+        {url:"https://example.org/source", raw_content:"An archive covering 2018-01-01 through today."}] });
+    }});
+    assert.equal(found.results.length, 1);
+    assert.match(found.results[0].content, /2018/);
+  }
+});
+
+test("follow-up lookups resolve a public topic and withhold private history", () => {
+  const plan = content => buildConversationSearchPlan("Look it up", [{role:"user",content}]);
+  assert.equal(plan("Eiffel Tower height").query, "Eiffel Tower height");
+  assert.equal(plan("Eiffel Tower height").continuationNeedsSearch, true);
+  assert.equal(plan("My inbox contains a private address").query, "");
+});
+
+test("current public questions dispatch without the intent model and preserve wording", () => {
+  for (const question of ["Who is president of France?", "current world population", "what happened today in Paris",
+    "current mortgage rates", "what is happening right now in Brazil", "when is the next eclipse", "how much is gold today",
+    "Search for a movie ticket in New York", "Search for whether a feather floats", "latest matcha recipe",
+    "compare the latest laptop prices", "current research on whether exercise works"]) {
+    const plan = buildConversationSearchPlan(question);
+    assert.equal(plan.current, true, question);
+    assert.equal(plan.subject, question);
+    assert.equal(plan.sports, false);
+  }
+  for (const question of ["my current inbox","Rewrite this current notice","Explain current flow in a circuit"]) {
+    assert.equal(buildConversationSearchPlan(question).current,false,question);
+  }
+});
+
+test("official search endpoint uses bearer auth, preserves local sources and honors date scope", async t => {
+  const original = {searchApiUrl:config.searchApiUrl, searchApiKey:config.searchApiKey};
+  t.after(()=>Object.assign(config,original));
+  config.searchApiUrl="https://api.tavily.com/search";
+  config.searchApiKey="synthetic-test";
+  for (const [query,range] of [["latest local news","day"],["news from this week","week"],["local news in 2024",undefined],["yesterday's news",undefined]]) {
+    const result=await searchWeb(query,{fetchImpl:async(url,init)=>{
+      const body=JSON.parse(init.body);
+      assert.equal(init.headers.Authorization,"Bearer synthetic-test");
+      assert.equal(init.redirect,"error");
+      assert.equal(init.body.includes("synthetic-test"),false);
+      assert.equal(body.time_range,range);
+      assert.equal(body.include_domains,undefined);
+      return Response.json({results:[{url:"https://county.example/report",content:"County report",published_date:range?new Date().toISOString():"2024-11-05"}]});
+    }});
+    assert.equal(result.results.length,1,query);
+  }
+  await assert.rejects(searchWeb("current events",{fetchImpl:async()=>Response.json({error:"private",results:[{url:"https://bad.example",content:"wrong"}]})}), e=>e.code==="provider" && !e.message.includes("private"));
+});
+
+test("historical election results and in-progress matches preserve the requested timeframe", () => {
+  assert.equal(searchOptionsFor("who won the election in 2024").timeRange, undefined);
+  const live = buildConversationSearchPlan("Official NBA live score right now");
+  assert.equal(live.sports, true);
+  assert.doesNotMatch(live.query, /final|completed/);
+});

@@ -1,0 +1,1312 @@
+{
+ "1password": {
+  "file": "1password.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://1password.com/favicon/icon-v2.svg",
+  "via": "declared by https://1password.com/"
+ },
+ "active_campaign": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "affinity": {
+  "file": "affinity.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.prod.website-files.com/69e63af550c7ba21cdac9029/6a4bc0bbe2da41cae3637d8a_Dark.png",
+  "via": "declared by https://www.affinity.co/"
+ },
+ "ahrefs": {
+  "file": "ahrefs.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://static.ahrefs.com/favicon.svg?v=2",
+  "via": "declared by https://ahrefs.com/"
+ },
+ "airtable": {
+  "file": "airtable.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.airtable.com/images/favicon/baymax/apple-touch-icon.png",
+  "guidelines": "https://www.airtable.com/brand"
+ },
+ "algolia": {
+  "file": "algolia.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.algolia.com/files/live/sites/algolia-assets/files/icons/algolia-logo-for-favicon.svg",
+  "via": "declared by https://www.algolia.com/"
+ },
+ "amazon": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "amplitude": {
+  "file": "amplitude.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://amplitude.com/nextjs-public/favicon/android-chrome-512x512.png",
+  "via": "declared by https://amplitude.com/"
+ },
+ "apollo": {
+  "status": "fallback",
+  "reason": "the mark is white on a clear ground and disappears on the logo tile"
+ },
+ "asana": {
+  "file": "asana.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://asana.com/assets/img/brand/asana-logo-favicon.ico",
+  "guidelines": "https://asana.com/brand",
+  "note": "Taken from the 100px icon asana.com declares; Asana's brand CDN refused automated requests."
+ },
+ "ashby": {
+  "file": "ashby.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.ashbyhq.com/icon.png",
+  "via": "declared by https://www.ashbyhq.com/"
+ },
+ "attio": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "azure_blob_storage": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "azure_devops": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "bamboohr": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "basecamp": {
+  "file": "basecamp.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://basecamp.com/assets/images/general/favicon.svg?v=1.6.50",
+  "via": "declared by https://basecamp.com/"
+ },
+ "baserow": {
+  "file": "baserow.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://baserow.io/img/favicon_192.png",
+  "via": "declared by https://baserow.io/"
+ },
+ "beehiiv": {
+  "file": "beehiiv.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://beehiiv-marketing-images.s3.amazonaws.com/Redesign2023/favicon.png",
+  "via": "declared by https://www.beehiiv.com/"
+ },
+ "bigcommerce": {
+  "file": "bigcommerce.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://storage.googleapis.com/s.mkswft.com/RmlsZTozYTVlNmQwZi00OWUzLTRlY2YtOTVhZC0zZTVmNTAwMDJkNmY=/BigCommerce-logomark-whitebg.svg",
+  "via": "declared by https://www.bigcommerce.com/"
+ },
+ "bitbucket": {
+  "file": "bitbucket.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.npmjs.com/package/@atlaskit/logo (23.4.1, bitbucket/icon)",
+  "guidelines": "https://atlassian.design/foundations/logos"
+ },
+ "bitwarden": {
+  "file": "bitwarden.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://bitwarden.com/icons/icon-512x512.png",
+  "via": "declared by https://bitwarden.com/"
+ },
+ "box": {
+  "file": "box.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.box.com/apple-touch-icon.png?tpswul",
+  "via": "declared by https://www.box.com/"
+ },
+ "brevo": {
+  "file": "brevo.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://corp-backend.brevo.com/wp-content/uploads/2025/07/Brevo_logo.svg",
+  "via": "declared by https://www.brevo.com/"
+ },
+ "brex": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "buffer": {
+  "file": "buffer.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://buffer.com/icons/favicon.svg",
+  "via": "declared by https://buffer.com/"
+ },
+ "cal": {
+  "file": "cal.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cal.com/icon.png?cee0b79088731b46",
+  "via": "declared by https://cal.com/"
+ },
+ "calendly": {
+  "file": "calendly.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://calendly.com/media/favicon/icon.svg",
+  "guidelines": "https://calendly.com/pages/brand"
+ },
+ "canva": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "capsule_crm": {
+  "file": "capsule_crm.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://capsulecrm.com/icons/icon-512x512.png?v=e4ae038e61887946989263ab00faf7dd",
+  "via": "declared by https://capsulecrm.com/"
+ },
+ "circleci": {
+  "file": "circleci.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://d2qm0z2kzhiwa.cloudfront.net/assets/android-chrome-512x512-b0a3962c7ec90ae60cb31f99a3fc37b5.png",
+  "via": "declared by https://circleci.com/"
+ },
+ "clickup": {
+  "file": "clickup.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://clickup.com/favicons/icon-512x512.png",
+  "guidelines": "https://clickup.com/brand"
+ },
+ "clockify": {
+  "file": "clockify.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://clockify.me/apple-touch-icon.png",
+  "guidelines": "https://clockify.me/brand-assets"
+ },
+ "close": {
+  "file": "close.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://close.com/apple-touch-icon.png",
+  "via": "declared by https://close.com/"
+ },
+ "cloudflare": {
+  "file": "cloudflare.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.cloudflare.com/favicon.ico",
+  "via": "declared by https://www.cloudflare.com/"
+ },
+ "coda": {
+  "file": "coda.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.coda.io/icons/png/color/coda-512.png",
+  "guidelines": "https://coda.io/brand"
+ },
+ "confluence": {
+  "file": "confluence.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.npmjs.com/package/@atlaskit/logo (23.4.1, confluence/icon)",
+  "guidelines": "https://atlassian.design/foundations/logos"
+ },
+ "constant_contact": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "contentful": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "copper": {
+  "file": "copper.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.prod.website-files.com/69bdc11d6d8dca48c8a32ff4/6a68a40aeb4851e2572f03e7_copper-logo-icon.png",
+  "via": "declared by https://www.copper.com/"
+ },
+ "crisp": {
+  "file": "crisp.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://crisp.chat/favicons/favicon-512x512.png",
+  "via": "declared by https://crisp.chat/en/"
+ },
+ "customerio": {
+  "file": "customerio.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://customer.io/favicon.svg",
+  "via": "declared by https://customer.io/"
+ },
+ "databricks": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "datadog": {
+  "file": "datadog.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://corp.dd-static.net/img/favicons/apple-touch-icon.png",
+  "via": "declared by https://www.datadoghq.com/"
+ },
+ "deel": {
+  "file": "deel.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.deel.com/apple-icon.png?apple-icon.2wthf3hgqrqps.png",
+  "via": "declared by https://www.deel.com/"
+ },
+ "digital_ocean": {
+  "file": "digital_ocean.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.digitalocean.com/_do-www-marketing/32ac1bb0/_next/static/media/favicon.91372345.svg",
+  "via": "declared by https://www.digitalocean.com/"
+ },
+ "discord": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "docker_hub": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "docusign": {
+  "file": "docusign.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.docusign.com/assets/images/android-chrome-192x192.png",
+  "via": "declared by https://www.docusign.com/"
+ },
+ "dribbble": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "dropbox": {
+  "file": "dropbox.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cfl.dropboxstatic.com/static/metaserver/static/images/logo_catalog/dropbox_logo_glyph_2015_m1.svg",
+  "guidelines": "https://brand.dropbox.com/"
+ },
+ "dropbox_sign": {
+  "file": "dropbox_sign.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.prod.website-files.com/64412cfef2e5476af2f044bd/6441320df020d65e5a8250be_webclip.png",
+  "via": "declared by https://sign.dropbox.com/"
+ },
+ "dynamics365": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "ebay": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "egnyte": {
+  "file": "egnyte.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.egnyte.com/sites/default/files/2020-03/iPhone-6-Plus.png",
+  "via": "declared by https://www.egnyte.com/"
+ },
+ "elasticsearch": {
+  "file": "elasticsearch.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.elastic.co/favicon.svg",
+  "via": "declared by https://www.elastic.co/"
+ },
+ "eventbrite": {
+  "file": "eventbrite.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.evbstatic.com/s3-build/perm_001/317aa1/django/images/favicons/favicon-194x194.png",
+  "via": "declared by https://www.eventbrite.com/"
+ },
+ "excel": {
+  "file": "excel.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://res-1.cdn.office.net/files/fabric-cdn-prod_20240129.001/assets/brand-icons/product/svg/excel_48x1.svg",
+  "via": "microsoft-cdn"
+ },
+ "facebook": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "figma": {
+  "file": "figma.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://static.figma.com/app/icon/2/favicon.svg",
+  "guidelines": "https://www.figma.com/using-the-figma-brand/"
+ },
+ "fillout_forms": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "firebase": {
+  "file": "firebase.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://firebase.google.com/_pwa/firebase/icons/icon-512x512.png",
+  "via": "declared by https://firebase.google.com/"
+ },
+ "framer": {
+  "file": "framer.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://framerusercontent.com/images/aXvo6HfUhqvR7oFjFL8b4AcyGfg.png",
+  "via": "declared by https://www.framer.com/"
+ },
+ "freshbooks": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "freshdesk": {
+  "status": "fallback",
+  "reason": "the site declares the parent company's mark (Freshworks) not the product's own"
+ },
+ "freshsales": {
+  "status": "fallback",
+  "reason": "the site declares the parent company's mark (Freshworks) not the product's own"
+ },
+ "front": {
+  "file": "front.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://front.com/android-icon-192x192.png",
+  "via": "declared by https://front.com/"
+ },
+ "giphy": {
+  "file": "giphy.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://giphy.com/static/img/icons/apple-touch-icon-180px.png",
+  "via": "declared by https://giphy.com/"
+ },
+ "gitea": {
+  "file": "gitea.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://about.gitea.com/gitea.svg",
+  "via": "declared by https://about.gitea.com/"
+ },
+ "github": {
+  "file": "github.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://github.githubassets.com/favicons/favicon.svg",
+  "guidelines": "https://github.com/logos"
+ },
+ "gitlab": {
+  "file": "gitlab.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://about.gitlab.com/images/ico/favicon-192x192.png",
+  "guidelines": "https://design.gitlab.com/brand-logo/"
+ },
+ "gmail": {
+  "file": "gmail.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/gmail_2020q4_96dp.png",
+  "guidelines": "https://about.google/brand-resource-center/"
+ },
+ "google_admin": {
+  "file": "google_admin.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/admin_2020q4_96dp.png",
+  "via": "google-cdn"
+ },
+ "google_analytics": {
+  "file": "google_analytics.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/analytics_96dp.png",
+  "via": "google-cdn"
+ },
+ "google_business_profile": {
+  "status": "fallback",
+  "reason": "the page declares the Google mark not Business Profile's own"
+ },
+ "google_chat": {
+  "file": "google_chat.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/chat_2020q4_96dp.png",
+  "via": "google-cdn"
+ },
+ "google_classroom": {
+  "file": "google_classroom.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/classroom_96dp.png",
+  "via": "google-cdn"
+ },
+ "google_data_studio": {
+  "file": "google_data_studio.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/data_studio_96dp.png",
+  "via": "google-cdn"
+ },
+ "google_maps": {
+  "file": "google_maps.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/maps_96dp.png",
+  "via": "google-cdn"
+ },
+ "google_merchant": {
+  "status": "fallback",
+  "reason": "the page declares the Google mark not Merchant Center's own"
+ },
+ "google_search_console": {
+  "file": "google_search_console.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/search_console_96dp.png",
+  "via": "google-cdn"
+ },
+ "google_workspace": {
+  "status": "fallback",
+  "reason": "Google's product icon CDN has no Google Workspace icon; the entry is hidden from the directory."
+ },
+ "googleads": {
+  "file": "googleads.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/ads_96dp.png",
+  "via": "google-cdn"
+ },
+ "googlebigquery": {
+  "status": "fallback",
+  "reason": "the page declares the Google Cloud mark not BigQuery's own"
+ },
+ "googlecalendar": {
+  "file": "googlecalendar.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/calendar_2020q4_96dp.png",
+  "guidelines": "https://about.google/brand-resource-center/"
+ },
+ "googlecontacts": {
+  "file": "googlecontacts.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/contacts_2022_96dp.png",
+  "via": "google-cdn"
+ },
+ "googledocs": {
+  "file": "googledocs.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/docs_2020q4_96dp.png",
+  "guidelines": "https://about.google/brand-resource-center/"
+ },
+ "googledrive": {
+  "file": "googledrive.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/drive_2020q4_96dp.png",
+  "guidelines": "https://about.google/brand-resource-center/"
+ },
+ "googleforms": {
+  "file": "googleforms.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/forms_2020q4_96dp.png",
+  "via": "google-cdn"
+ },
+ "googlemeet": {
+  "file": "googlemeet.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/meet_2020q4_96dp.png",
+  "via": "google-cdn"
+ },
+ "googlephotos": {
+  "file": "googlephotos.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/photos_96dp.png",
+  "via": "google-cdn"
+ },
+ "googlesheets": {
+  "file": "googlesheets.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/sheets_2020q4_96dp.png",
+  "guidelines": "https://about.google/brand-resource-center/"
+ },
+ "googleslides": {
+  "file": "googleslides.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/slides_2020q4_96dp.png",
+  "guidelines": "https://about.google/brand-resource-center/"
+ },
+ "googletasks": {
+  "file": "googletasks.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ssl.gstatic.com/images/branding/product/2x/tasks_96dp.png",
+  "guidelines": "https://about.google/brand-resource-center/",
+  "note": "Google's product icon CDN; Google Tasks has no 2020q4 icon there, so this is its current one."
+ },
+ "gorgias": {
+  "file": "gorgias.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.prod.website-files.com/5e4ff204e7b6f80e402d407a/655f0a311c75248c5ff9756b_Social%20Avatar.png",
+  "via": "declared by https://www.gorgias.com/"
+ },
+ "grafana": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "greenhouse": {
+  "file": "greenhouse.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.prod.website-files.com/6668a687e71e2722fccb8357/679a83f9b21b5caab0c682c9_GH-logo-web.png",
+  "via": "declared by https://www.greenhouse.com/"
+ },
+ "gumroad": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "gusto": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "harvest": {
+  "file": "harvest.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.getharvest.com/hubfs/Harvest_2026.svg",
+  "via": "declared by https://www.getharvest.com/"
+ },
+ "help_scout": {
+  "file": "help_scout.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.helpscout.com/images/favicon/favicon.svg",
+  "via": "declared by https://www.helpscout.com/"
+ },
+ "hibob": {
+  "file": "hibob.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://new.hibob.com/app/uploads/2026/05/cropped-HiBob-Logo-Icon-192x192.png",
+  "via": "declared by https://www.hibob.com/"
+ },
+ "hubspot": {
+  "file": "hubspot.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.hubspot.com/hubfs/HubSpot_Logos/HubSpot-Inversed-Favicon.png",
+  "via": "declared by https://www.hubspot.com/"
+ },
+ "instagram": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "intercom": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "jira": {
+  "file": "jira.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.npmjs.com/package/@atlaskit/logo (23.4.1, jira/icon)",
+  "guidelines": "https://atlassian.design/foundations/logos"
+ },
+ "jotform": {
+  "file": "jotform.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.jotfor.ms/assets/img/favicons/apple-touch-icon-180x180.png",
+  "via": "declared by https://www.jotform.com/"
+ },
+ "kit": {
+  "file": "kit.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://kit.com/android-chrome-512x512.png",
+  "via": "declared by https://kit.com/"
+ },
+ "klaviyo": {
+  "file": "klaviyo.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.klaviyo.com/icons/icon-512x512.png",
+  "via": "declared by https://www.klaviyo.com/"
+ },
+ "lemon_squeezy": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "lever": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "linear": {
+  "file": "linear.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://linear.app/static/favicon.svg?v=2",
+  "guidelines": "https://linear.app/brand"
+ },
+ "linkedin": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "mailchimp": {
+  "file": "mailchimp.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://digitalasset.intuit.com/render/content/dam/intuit/mc-fe/en_us/images/mailchimp-favicons/apple-touch-icon.png",
+  "via": "declared by https://mailchimp.com/"
+ },
+ "make": {
+  "file": "make.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.prod.website-files.com/6a294495bc84130c6dd0c4fd/6a7b9441e295d2f297063147_favicon-32x32.png",
+  "via": "declared by https://www.make.com/"
+ },
+ "metabase": {
+  "file": "metabase.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.metabase.com/images/favicon.svg",
+  "via": "declared by https://www.metabase.com/"
+ },
+ "microsoft": {
+  "file": "microsoft.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://res-1.cdn.office.net/files/fabric-cdn-prod_20240129.001/assets/brand-icons/product/svg/m365_48x1.svg",
+  "guidelines": "https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/usage/general"
+ },
+ "microsoft_bookings": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "microsoft_planner": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "microsoft_power_bi": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "microsoft_powerpoint": {
+  "file": "microsoft_powerpoint.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://res-1.cdn.office.net/files/fabric-cdn-prod_20240129.001/assets/brand-icons/product/svg/powerpoint_48x1.svg",
+  "via": "microsoft-cdn"
+ },
+ "microsoft_teams": {
+  "file": "microsoft_teams.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://res-1.cdn.office.net/files/fabric-cdn-prod_20240129.001/assets/brand-icons/product/svg/teams_48x1.svg",
+  "via": "microsoft-cdn"
+ },
+ "microsoft_todo": {
+  "file": "microsoft_todo.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://res-1.cdn.office.net/files/fabric-cdn-prod_20240129.001/assets/brand-icons/product/svg/todo_48x1.svg",
+  "via": "microsoft-cdn"
+ },
+ "microsoft_viva_engage": {
+  "file": "microsoft_viva_engage.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://res-1.cdn.office.net/files/fabric-cdn-prod_20240129.001/assets/brand-icons/product/svg/vivaengage_48x1.svg",
+  "via": "microsoft-cdn"
+ },
+ "microsoft_word": {
+  "file": "microsoft_word.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://res-1.cdn.office.net/files/fabric-cdn-prod_20240129.001/assets/brand-icons/product/svg/word_48x1.svg",
+  "via": "microsoft-cdn"
+ },
+ "miro": {
+  "file": "miro.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://framerusercontent.com/images/6FBG66PBxjV2QFaDfIdUi5mi9A.png",
+  "via": "declared by https://miro.com/"
+ },
+ "missive": {
+  "file": "missive.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.prod.website-files.com/66c7823b4706f4a0a95d2d31/67100e63f9a272804370b0ac_missive-webclip.png",
+  "via": "declared by https://missiveapp.com/"
+ },
+ "mixpanel": {
+  "status": "fallback",
+  "reason": "the mark is white on a clear ground and disappears on the logo tile"
+ },
+ "monday": {
+  "file": "monday.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.prod.website-files.com/656da6fea306219773d04208/65af6bd6e742d497b5f23f69_645898132bbaac20f1963919_256x256.png",
+  "via": "declared by https://monday.com/"
+ },
+ "mongodb": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "motion": {
+  "file": "motion.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.usemotion.com/favicon.svg",
+  "via": "declared by https://www.usemotion.com/"
+ },
+ "mural": {
+  "file": "mural.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.prod.website-files.com/62e11362da2667ac3d0e6ed5/638f8a64c53eead78bc582a7_Favicon_256x.png",
+  "via": "declared by https://www.mural.co/"
+ },
+ "neon": {
+  "status": "fallback",
+  "reason": "the mark is white on a clear ground and disappears on the logo tile"
+ },
+ "new_relic": {
+  "file": "new_relic.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://newrelic.com/themes/custom/erno/assets/images/metadata/android-chrome-512x512.png",
+  "via": "declared by https://newrelic.com/"
+ },
+ "nocodb": {
+  "file": "nocodb.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.nocodb.com/marketing-site/20261212133226/images/webclip.png",
+  "via": "declared by https://nocodb.com/"
+ },
+ "notion": {
+  "file": "notion.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.notion.com/front-static/shared/logos/block-sticker.svg",
+  "guidelines": "https://www.notion.com/brand"
+ },
+ "npm": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "one_drive": {
+  "file": "one_drive.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://res-1.cdn.office.net/files/fabric-cdn-prod_20230815.002/assets/brand-icons/product/svg/onedrive_48x1.svg",
+  "guidelines": "https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/usage/general"
+ },
+ "onenote": {
+  "file": "onenote.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://res-1.cdn.office.net/files/fabric-cdn-prod_20240129.001/assets/brand-icons/product/svg/onenote_48x1.svg",
+  "via": "microsoft-cdn"
+ },
+ "outlook": {
+  "file": "outlook.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://res.public.onecdn.static.microsoft/assets/mail/pwa/v4/pngs/apple-touch-icon.png",
+  "guidelines": "https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/usage/general",
+  "note": "The app icon Microsoft serves for outlook.live.com."
+ },
+ "pagerduty": {
+  "file": "pagerduty.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.pagerduty.com/favicon/prod/icon.svg",
+  "via": "declared by https://www.pagerduty.com/"
+ },
+ "pandadoc": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "paypal": {
+  "file": "paypal.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.paypalobjects.com/marketing/web/icons/monogram/pp258.png",
+  "via": "declared by https://www.paypal.com/us/home"
+ },
+ "personio": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "pinterest": {
+  "file": "pinterest.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://s.pinimg.com/images/favicon_red_192.png",
+  "via": "declared by https://www.pinterest.com/"
+ },
+ "pipedrive": {
+  "file": "pipedrive.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.was-1.pipedriveassets.com/www-main-renderer/_next/static/media/favicon-196x196.98c71512.png",
+  "via": "declared by https://www.pipedrive.com/"
+ },
+ "plaid": {
+  "file": "plaid.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://plaid.com/assets/img/favicons/apple-touch-icon.png",
+  "via": "declared by https://plaid.com/"
+ },
+ "posthog": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "postman": {
+  "file": "postman.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.postman.com/_mk-www-next/icons/android-chrome-512x512.png",
+  "via": "declared by https://www.postman.com/"
+ },
+ "productboard": {
+  "file": "productboard.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.productboard.com/favicon.svg",
+  "via": "declared by https://www.productboard.com/"
+ },
+ "quickbooks": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "railway": {
+  "file": "railway.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://railway.com/android-chrome-512x512.png",
+  "via": "declared by https://railway.com/"
+ },
+ "raindrop": {
+  "file": "raindrop.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://raindrop.io/_next/static/media/icon_128.6bddf89e.png",
+  "guidelines": "https://raindrop.io/"
+ },
+ "ramp": {
+  "file": "ramp.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://ramp.com/apple-touch-icon.png",
+  "via": "declared by https://ramp.com/"
+ },
+ "recurly": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "reddit": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "render": {
+  "file": "render.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://render.com/icon.svg?icon.00d01gt742wgb.svg?dpl=5e88ff0457ae",
+  "via": "declared by https://render.com/"
+ },
+ "rippling": {
+  "file": "rippling.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.rippling.com/favicons/favicon.svg",
+  "via": "declared by https://www.rippling.com/"
+ },
+ "roam": {
+  "file": "roam.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://roamresearch.com/assets/astro-512-maskable.png",
+  "via": "declared by https://roamresearch.com/"
+ },
+ "salesforce": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "sanity": {
+  "file": "sanity.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.sanity.io/_astro/android-icon-192x192.BtdmbFTD.png",
+  "via": "declared by https://www.sanity.io/"
+ },
+ "savvycal": {
+  "file": "savvycal.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://savvycal.com/android-chrome-512x512.png",
+  "via": "declared by https://savvycal.com/"
+ },
+ "segment": {
+  "status": "fallback",
+  "reason": "the site declares its parent company's mark (Twilio) not Segment's own"
+ },
+ "semrush": {
+  "file": "semrush.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.semrush.com/__static__/favicon.37cab19e6995.svg",
+  "via": "declared by https://www.semrush.com/"
+ },
+ "sendgrid": {
+  "status": "fallback",
+  "reason": "the site declares its parent company's mark (Twilio) not SendGrid's own"
+ },
+ "sentry": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "share_point": {
+  "file": "share_point.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://res-1.cdn.office.net/files/fabric-cdn-prod_20240129.001/assets/brand-icons/product/svg/sharepoint_48x1.svg",
+  "via": "microsoft-cdn"
+ },
+ "shopify": {
+  "file": "shopify.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://shopify-assets.shopifycdn.com/b/shopify-brochure2-assets/c97c60ca19c64a8b5378d9f9e971f7bd.png",
+  "via": "declared by https://www.shopify.com/"
+ },
+ "shortcut": {
+  "file": "shortcut.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.shortcut.com/favicons/production/favicon.svg",
+  "guidelines": "https://www.shortcut.com/brand"
+ },
+ "slack": {
+  "file": "slack.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://a.slack-edge.com/80588/marketing/img/icons/icon_slack_hash_colored.png",
+  "guidelines": "https://slack.com/media-kit"
+ },
+ "smartsheet": {
+  "file": "smartsheet.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.smartsheet.com/sites/default/files/favicons/android-chrome-192x192.png",
+  "via": "declared by https://www.smartsheet.com/"
+ },
+ "snowflake": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "soundcloud": {
+  "file": "soundcloud.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://soundcloud.com/pwa-round-icon-512x512.png",
+  "via": "declared by https://soundcloud.com/"
+ },
+ "splitwise": {
+  "file": "splitwise.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.splitwise.com/apple-touch-icon-precomposed.png",
+  "via": "declared by https://www.splitwise.com/"
+ },
+ "spotify": {
+  "file": "spotify.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://open.spotifycdn.com/cdn/images/icons/Spotify_1024.31b25879.png",
+  "via": "declared by https://open.spotify.com/"
+ },
+ "square": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "stripe": {
+  "file": "stripe.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://images.stripeassets.com/fzn2n1nzq965/1hgcBNd12BfT9VLgbId7By/01d91920114b124fb4cf6d448f9f06eb/favicon.svg",
+  "via": "declared by https://stripe.com/"
+ },
+ "supabase": {
+  "file": "supabase.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://supabase.com/favicon/android-icon-512x512.png",
+  "via": "declared by https://supabase.com/"
+ },
+ "survey_monkey": {
+  "file": "survey_monkey.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://prod.smassets.net/assets/static/images/surveymonkey/favicon.svg",
+  "via": "declared by https://www.surveymonkey.com/"
+ },
+ "tableau": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "tally": {
+  "file": "tally.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://tally.so/favicon.svg",
+  "via": "declared by https://tally.so/"
+ },
+ "teamwork": {
+  "file": "teamwork.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn-website.teamwork.com/offload/app/uploads/2019/03/04183535/cropped-favicon-192x192.png",
+  "via": "declared by https://www.teamwork.com/"
+ },
+ "telegram": {
+  "file": "telegram.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://telegram.org/img/website_icon.svg?4",
+  "via": "declared by https://telegram.org/"
+ },
+ "ticktick": {
+  "file": "ticktick.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://d107mjio2rjf74.cloudfront.net/web/static/img/apple-touch-icon-180x180.png",
+  "via": "declared by https://ticktick.com/"
+ },
+ "tiktok": {
+  "file": "tiktok.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://sf16-sg.tiktokcdn.com/obj/eden-sg/uvkuhyieh7lpqpbj/pwa/512x512-1.png",
+  "via": "declared by https://www.tiktok.com/"
+ },
+ "todoist": {
+  "file": "todoist.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.todoist.com/static/android-chrome-256x256.png",
+  "guidelines": "https://doist.com/press"
+ },
+ "toggl_track": {
+  "file": "toggl_track.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.prod.website-files.com/69d5a66e796fcbe57f498e94/69f33041c3cd5f4319432537_webClip.png",
+  "guidelines": "https://toggl.com/media-toolkit/"
+ },
+ "trello": {
+  "file": "trello.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.npmjs.com/package/@atlaskit/logo (23.4.1, trello/icon)",
+  "guidelines": "https://atlassian.design/foundations/logos"
+ },
+ "twilio": {
+  "file": "twilio.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.twilio.com/content/dam/twilio-com/core-assets/social/android-chrome-512x512.png",
+  "via": "declared by https://www.twilio.com/en-us"
+ },
+ "twitch": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "twitter": {
+  "file": "twitter.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://abs.twimg.com/responsive-web/client-web/icon-default-large.9ab12c3ecc9e8133a.png",
+  "via": "declared by x.com (homepage)"
+ },
+ "typeform": {
+  "file": "typeform.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.prod.website-files.com/66ffe2174aa8e8d5661c2708/68b6f00951eb33cd19b77288_Frame%201867174.png",
+  "via": "declared by https://www.typeform.com/"
+ },
+ "unsplash": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "vercel": {
+  "file": "vercel.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://py8fhxnkzwtsqdo9.public.blob.vercel-storage.com/front/favicon/vercel/android-chrome-512x512.png",
+  "via": "declared by https://vercel.com/"
+ },
+ "vimeo": {
+  "file": "vimeo.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://f.vimeocdn.com/cms/images/apple-icon.png",
+  "via": "declared by https://vimeo.com/watch-home?lohp=1"
+ },
+ "weather": {
+  "status": "product",
+  "note": "VibhavGPT's own built-in service: its own icon, drawn in ServiceLogo.jsx."
+ },
+ "web_search": {
+  "status": "product",
+  "note": "VibhavGPT's own built-in service: its own icon, drawn in ServiceLogo.jsx."
+ },
+ "webex": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "webflow": {
+  "file": "webflow.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://cdn.prod.website-files.com/686294e263eb7e215bd232f7/686d53d0446d4237b2f38c5f_webclip.png",
+  "via": "declared by https://webflow.com/"
+ },
+ "whatsapp": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "wise": {
+  "file": "wise.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://wise.com/public-resources/assets/icons/wise-personal/apple_touch_icon.png",
+  "via": "declared by https://wise.com/"
+ },
+ "wistia": {
+  "file": "wistia.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://wistia.com/static/favicon.svg",
+  "via": "declared by https://wistia.com/"
+ },
+ "wix": {
+  "file": "wix.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.wix.com/favicon.ico",
+  "via": "declared by https://www.wix.com/"
+ },
+ "wordpress_com": {
+  "file": "wordpress_com.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://0.gravatar.com/blavatar/653166773dc88127bd3afe0b6dfe5ea7?s=114&d=https%3A%2F%2Fs1.wp.com%2Fi%2Fwebclip.png",
+  "via": "declared by https://wordpress.com/"
+ },
+ "workable": {
+  "file": "workable.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.workable.com/static/favicon.svg",
+  "via": "declared by https://www.workable.com/"
+ },
+ "wrike": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "xero": {
+  "file": "xero.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.xero.com/content/dam/xero/pilot-images/admin/icons/favicon/favicon.svg",
+  "via": "declared by https://www.xero.com/us/"
+ },
+ "yelp": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "youtube": {
+  "file": "youtube.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.youtube.com/s/desktop/a7eea984/img/favicon_144x144.png",
+  "guidelines": "https://www.youtube.com/howyoutubeworks/resources/brand-resources/"
+ },
+ "zendesk": {
+  "file": "zendesk.svg",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://d1eipm3vz40hy0.cloudfront.net/images/logos/favicons/zendesk-icon.svg",
+  "via": "declared by https://www.zendesk.com/"
+ },
+ "zeplin": {
+  "file": "zeplin.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://zeplin.io/static/android-chrome-512x512.png",
+  "via": "declared by https://zeplin.io/"
+ },
+ "zoho": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "zoho_books": {
+  "file": "zoho_books.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://www.zoho.com/books/books-app-logo.png",
+  "via": "declared by https://www.zoho.com/us/books/"
+ },
+ "zoho_desk": {
+  "status": "fallback",
+  "reason": "no SVG or PNG of at least 96px was declared or reachable"
+ },
+ "zoom": {
+  "file": "zoom.png",
+  "status": "official",
+  "retrieved": "2026-12-12",
+  "source": "https://zoom.us/apple-touch-icon.png",
+  "guidelines": "https://brand.zoom.com/",
+  "note": "zoom.us serves its mark at 72px only; it is drawn at 40px at most, so it is soft on a 2x screen. Replace with the SVG from the Zoom brand kit."
+ }
+}

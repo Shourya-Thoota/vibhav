@@ -8,6 +8,7 @@ import { COMPARISON_GROUPS } from "../frontend/src/plan-comparison.js";
 import { creditsAllowanceGroup } from "../frontend/src/credits-copy.js";
 import { productKnowledgeFor, buildProductKnowledgeSystemPrompt } from "../frontend/src/product-knowledge.js";
 import { assertModelPlanAccess } from "../src/usage/service.js";
+import { HOUSE_MIN_PLAN } from "../frontend/src/model-marketplace.js";
 
 // Vulcan is a Pro model (and Max's, when it launches). The picker, the profile router and the upgrade notice already say so; this keeps the
 // plan table, the server's table-driven check and every line of public copy saying the same, in the legacy wording and in credits mode.
@@ -77,9 +78,13 @@ test("the sources that write public copy do not name Vulcan beside Plus", () => 
 test("the picker, the profile router and the notice still say Pro, and the chat router still refuses Plus", () => {
   // Slice 7: the picker's least plan per model is the shared lineup's (HOUSE_MIN_PLAN): Vulcan is Pro, Zenith is Max.
   assert.match(read("frontend/src/App.jsx"), /minTier: HOUSE_MIN_PLAN\[entry\.value\]/);
-  assert.match(read("frontend/src/model-marketplace.js"), /vesper: "pro", zenith: "max"/);
+  // The lineup's least plans, as values (2026-11-26: these used to be matched as source text).
+  assert.equal(HOUSE_MIN_PLAN.vesper, "pro");
+  assert.equal(HOUSE_MIN_PLAN.zenith, "max");
   assert.match(read("src/profile/router.js"), /if \(tier === "plus"\) return canonical !== "vesper";/);
   assert.match(read("frontend/src/components/notice/WorkspaceNotice.jsx"), /feature === "Vulcan" \? "Pro"/);
-  assert.match(read("src/chat/router.js"), /plan === "plus" && \(calculatedMu > 7\.00/);
+  // Chat refuses Plus through the usage service's check (reserveUsage calls it before any model call); the chat router no longer has a
+  // rule of its own, so the refusal is checked where it happens.
+  assert.throws(() => assertModelPlanAccess("plus", "vesper"), (error) => error.reason === "plan" && error.requiredPlan === "Pro or Max");
   assert.match(read("src/usage/plan-throttle-policy.js"), /Plus tier profiles are strictly forbidden from executing Extra High tier models/);
 });

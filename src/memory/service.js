@@ -1,3 +1,4 @@
+import { rejectTransientPersistence } from "../chat/transient-context.js";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { config } from "../config.js";
 import { db } from "../db/client.js";
@@ -7,7 +8,8 @@ import { providerNameTerms } from "../security/provider-names.js";
 import { logFailure } from "../security/error-log.js";
 import { primaryProviderApproved } from "../chat/providers.js";
 import { recordShadowCostEvent } from "../usage/shadow-ledger.js";
-import { logUpstreamFailure } from "../chat/upstream-telemetry.js";
+import { isTelemetryStatus, logUpstreamFailure } from "../chat/upstream-telemetry.js";
+import { classifierHttpError } from "../chat/moderation.js";
 import { routeAllowed } from "../chat/route-inventory.js";
 
 // Extraction runs on the primary inference stage with MEMORY_EXTRACTION_MODEL.
@@ -15,12 +17,12 @@ const MAX_FACTS = 50;
 
 const MEMORY_CATEGORIES = new Set(["preferences", "profile", "academics", "interests", "recent_work", "tools", "area"]);
 
-const EXTRACTION_PROMPT = `Extract only durable facts the user explicitly stated about their own life, identity, lasting preferences, relationships, ongoing projects, school, or work. Ignore requests for writing or explanation, topics being discussed, temporary states, one-time events, and facts about the assistant.
+const EXTRACTION_PROMPT = `Extract only durable facts the user explicitly stated about their own life, identity, lasting preferences, relationships, ongoing projects, school, or work. Ignore requests for writing or explanation, topics being discussed, temporary states, one-time events, and facts about the assistant. A plainly stated like, love, dislike or preference, including for a product, device, brand, food, hobby or place, is a lasting preference and is saved even in a short message: "i love mac studios" gives "User loves Mac Studios." (category interests).
 
-Each fact must be a specific third-person sentence beginning with "User". Classify it as exactly one of: preferences (how the user wants answers), profile (identity/background), academics, interests, recent_work, tools, or area (a named ongoing project/topic). Use area only when the user explicitly names a durable project/topic; provide its short name in area, otherwise null. If a new statement replaces or contradicts an existing fact, list the exact old fact under supersededFacts. Never infer facts. Return only JSON: {"facts":[{"content":string,"category":string,"area":string|null}],"supersededFacts":string[]}.`;
+Each fact must be a specific third-person sentence beginning with "User". Classify it as exactly one of: preferences (how the user wants answers), profile (identity/background), academics, interests, recent_work, tools, or area (a named ongoing project/topic). Use area only when the user explicitly names a durable project/topic; provide its short name in area, otherwise null. If a new statement replaces or contradicts an existing fact, list the exact old fact under supersededFacts. Never infer facts. Return only a JSON object, with no other text: {"facts":[{"content":string,"category":string,"area":string|null}],"supersededFacts":string[]}. facts is always present (an empty array when there is nothing to save); supersededFacts may be omitted when nothing is replaced.`;
 
 const ASSISTANT_IDENTITY_PATTERN =
-  /\b(vibhavgpt|the assistant|this ai|the ai(?: assistant)?|the chatbot|the model|the bot)\b[\s\S]{0,40}\b(made|created|developed|built|trained|designed|owned|powered)\b|\b(made|created|developed|built|trained|designed|owned|powered)\b[\s\S]{0,40}\b(vibhavgpt|the assistant|this ai|the chatbot|the model|the bot)\b/i;
+  /\b(vibhavgpt|vibhavos|the assistant|this ai|the ai(?: assistant)?|the chatbot|the model|the bot)\b[\s\S]{0,40}\b(made|created|developed|built|trained|designed|owned|powered)\b|\b(made|created|developed|built|trained|designed|owned|powered)\b[\s\S]{0,40}\b(vibhavgpt|the assistant|this ai|the chatbot|the model|the bot)\b/i;
 // PROVIDER_NAME_TERMS plus the names of the models and providers actually
 // configured (see security/provider-names.js), matched as whole words and
 // longest first, so "kimi k2.6" is replaced whole rather than as "kimi". A
@@ -35,8 +37,12 @@ export function vendorNamePattern() {
   }
   return vendorPattern.pattern;
 }
-const ANALYSIS_CONTENT_PATTERN =
-  /\b(theme|themes|symboli[sz]e[sd]?|symbolism|protagonist|antagonist|novel|chapter|metaphor|allegory|narrator|storyline|plot|the story|the book|the essay|the article|the poem|the text)\b/i;
+// Literary analysis of something being discussed is not a fact about the user. Analysis words always mark it; a work's name alone
+// (novel, book, poem...) marks it unless the fact is the user's own stated like or preference ("User loves fantasy novels.").
+const ANALYSIS_TERMS_PATTERN = /\b(theme|themes|symboli[sz]e[sd]?|symbolism|protagonist|antagonist|metaphor|allegory|narrator|storyline|plot)\b/i;
+const WORK_TERMS_PATTERN = /\b(novels?|chapter|the story|the book|the essay|the article|the poem|the text)\b/i;
+const STATED_PREFERENCE_PATTERN = /^\s*(?:the )?users? (?:really |also |genuinely )?(?:loves?|likes?|enjoys?|prefers?|adores?|is a (?:big |huge )?fan of|is into|reads|collects|owns|uses)\b/i;
+const isAnalysisContent = (text) => ANALYSIS_TERMS_PATTERN.test(text) || (WORK_TERMS_PATTERN.test(text) && !STATED_PREFERENCE_PATTERN.test(text));
 const USER_SUBJECT_PATTERN = /\buser'?s?\b/i;
 
 // What is never saved automatically (by the save tool or background extraction): secrets, credentials and payment data, and anything
@@ -73,27 +79,69 @@ function normalize(text) {
     .replace(/\s+/g, " ");
 }
 
-function parseJsonLoose(text) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    // Some reasoning-capable models put a worked example in a hidden/thinking
-    // preface. Prefer the final schema-shaped object over a greedy first-to-last
-    // brace match, which would combine the example and real answer.
-    const matches = [
-      ...text.matchAll(
-        /\{\s*"facts"\s*:\s*\[[\s\S]*?\]\s*,\s*"supersededFacts"\s*:\s*\[[\s\S]*?\]\s*\}/g,
-      ),
-    ];
-    for (const match of matches.reverse()) {
-      try {
-        return JSON.parse(match[0]);
-      } catch {
-        // Keep looking for an earlier complete schema-shaped object.
-      }
+// The extraction reply as { facts, supersededFacts }, or null when it holds no JSON object with a facts array. Key order does not
+// matter and supersededFacts is optional ([] when missing or not an array). JSON mode should make the whole reply one object; when a
+// model still wraps it (a code fence, a reasoning preface, a worked example before the answer), each fenced block and each top-level
+// {...} object is tried, the last first, so an example in a preface never wins over the final answer.
+const extractionShape = (value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value) || !Array.isArray(value.facts)) return null;
+  return { ...value, facts: value.facts, supersededFacts: Array.isArray(value.supersededFacts) ? value.supersededFacts : [] };
+};
+const parseShape = (text) => {
+  try { return extractionShape(JSON.parse(text)); } catch { return null; }
+};
+// The spans of every top-level {...} object, matching braces outside JSON strings.
+function topLevelObjects(text) {
+  const spans = [];
+  let depth = 0; let start = -1; let inString = false; let escaped = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
     }
-    return null;
+    if (ch === '"' && depth > 0) inString = true;
+    else if (ch === "{") { if (depth === 0) start = i; depth += 1; }
+    else if (ch === "}" && depth > 0) { depth -= 1; if (depth === 0) spans.push(text.slice(start, i + 1)); }
   }
+  return spans;
+}
+export function parseJsonLoose(text) {
+  if (typeof text !== "string") return null;
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const direct = parseShape(trimmed);
+  if (direct) return direct;
+  const fenced = [...trimmed.matchAll(/```[a-z]*\s*([\s\S]*?)```/gi)].map((match) => match[1].trim());
+  for (const block of [...fenced.reverse(), trimmed]) {
+    const whole = parseShape(block);
+    if (whole) return whole;
+    for (const candidate of topLevelObjects(block).reverse()) {
+      const parsed = parseShape(candidate);
+      if (parsed) return parsed;
+    }
+    // The outermost span, first { to last }, for an object the brace scan could not delimit.
+    const first = block.indexOf("{"); const last = block.lastIndexOf("}");
+    if (first !== -1 && last > first) {
+      const outer = parseShape(block.slice(first, last + 1));
+      if (outer) return outer;
+    }
+  }
+  return null;
+}
+
+// Why an extraction saved nothing, as one log line: a reason from the closed list and, for all_filtered, counts. Never the message,
+// the model's reply or a fact. A reply whose facts array is simply empty is the normal "nothing to save" and is not logged.
+const EMPTY_REASONS = new Set(["missing_config", "primary_unapproved", "route_blocked", "empty", "unparseable", "all_filtered"]);
+const COUNT_FIELDS = ["candidateCount", "unsafeCount", "subjectCount", "duplicateCount"];
+export function logExtractionEmpty(reason, counts = {}) {
+  const kept = {};
+  for (const field of COUNT_FIELDS) {
+    if (Number.isSafeInteger(counts?.[field]) && counts[field] >= 0) kept[field] = counts[field];
+  }
+  console.warn(JSON.stringify({ event: "memory_extraction_empty", reason: EMPTY_REASONS.has(reason) ? reason : "other", ...kept }));
 }
 
 export function isSafeFact(text) {
@@ -103,7 +151,7 @@ export function isSafeFact(text) {
     text.trim().length <= 500 &&
     !ASSISTANT_IDENTITY_PATTERN.test(text) &&
     !vendorNamePattern()?.test(text) &&
-    !ANALYSIS_CONTENT_PATTERN.test(text)
+    !isAnalysisContent(text)
   );
 }
 
@@ -475,6 +523,7 @@ export function closestFact(facts, text) {
 // is off here (Settings, the project, a temporary chat). options.explicitRequest: the person asked, in their own message, for it to be
 // remembered. options.untrustedContext: this turn carried file or web content, which may not create memory on its own.
 export async function saveMemoryFromChat(userId, { action = "create", content, category, area, replaces } = {}, { target = { scope: "personal" }, explicitRequest = false, untrustedContext = false, conversationId = null } = {}) {
+  rejectTransientPersistence();
   if (!target) return { status: "not_allowed", reason: "saving_off" };
   if (untrustedContext && !explicitRequest) return { status: "not_allowed", reason: "untrusted_context" };
   const hint = MEMORY_TOOL_CATEGORIES.includes(category) ? { category, area: category === "area" ? area : null } : {};
@@ -564,15 +613,18 @@ export async function deleteFact(userId, id) {
 }
 
 export async function extractAndSaveFacts(userId, userMessage, existingFacts, { fetchImpl = fetch, target = { scope: "personal" }, conversationId = null } = {}) {
+  rejectTransientPersistence();
   if (!target) return [];
   const scope = scopeOf(target);
   const apiKey = config.providerKeys.primaryFree;
   const baseUrl = config.providerBaseUrls.primaryFree;
-  if (!userMessage?.trim() || !apiKey || !baseUrl || !config.memoryExtractionModel) return [];
+  if (!userMessage?.trim()) return [];
+  if (!apiKey || !baseUrl || !config.memoryExtractionModel) { logExtractionEmpty("missing_config"); return []; }
   // The message goes to the primary provider: only once its data policy is
   // approved. Without it nothing is extracted; the save_memory tool, which
   // runs through the gated chat model, still saves what the user asks for.
-  if (!primaryProviderApproved() || !routeAllowed("memory-extraction")) return [];
+  if (!primaryProviderApproved()) { logExtractionEmpty("primary_unapproved"); return []; }
+  if (!routeAllowed("memory-extraction")) { logExtractionEmpty("route_blocked"); return []; }
 
   try {
     const existingBlock = existingFacts.length
@@ -587,6 +639,8 @@ export async function extractAndSaveFacts(userId, userMessage, existingFacts, { 
       body: JSON.stringify({
         model: config.memoryExtractionModel,
         temperature: 0,
+        // JSON mode: the reply is one JSON object. The system prompt names JSON and the object's shape, which JSON mode requires.
+        response_format: { type: "json_object" },
         messages: [
           { role: "system", content: EXTRACTION_PROMPT + existingBlock },
           { role: "user", content: userMessage },
@@ -596,6 +650,9 @@ export async function extractAndSaveFacts(userId, userMessage, existingFacts, { 
     });
     if (!response.ok) {
       await logUpstreamFailure({ route: "memory_extraction", model: config.memoryExtractionModel, response, requestBody: { messages: [{ content: String(userMessage ?? "") }] } });
+      // 429 and 5xx are recorded above; any other refusal (a 404 for a retired model, for example) gets its status and the provider's
+      // error code, the code only when error-log.js lists it. Nothing is extracted and the chat carries on, as before.
+      if (!isTelemetryStatus(response.status)) logFailure("memory_extraction_http_error", await classifierHttpError(response), {}, "warn");
       return [];
     }
 
@@ -609,10 +666,14 @@ export async function extractAndSaveFacts(userId, userMessage, existingFacts, { 
         usage: data.usage,
       }).catch(() => {});
     }
-    const parsed = parseJsonLoose(data?.choices?.[0]?.message?.content ?? "");
-    const candidates = Array.isArray(parsed?.facts) ? parsed.facts : [];
-    const superseded = Array.isArray(parsed?.supersededFacts) ? parsed.supersededFacts : [];
+    const content = data?.choices?.[0]?.message?.content;
+    if (typeof content !== "string" || !content.trim()) { logExtractionEmpty("empty"); return []; }
+    const parsed = parseJsonLoose(content);
+    if (!parsed) { logExtractionEmpty("unparseable"); return []; }
+    const candidates = parsed.facts;
+    const superseded = parsed.supersededFacts;
     const newFacts = [];
+    let unsafeCount = 0; let subjectCount = 0; let duplicateCount = 0;
     for (const candidate of candidates) {
       // Accept the legacy string schema for resilience during a provider's
       // rollout, then normalize it into the new categorized record shape.
@@ -621,12 +682,16 @@ export async function extractAndSaveFacts(userId, userMessage, existingFacts, { 
         : typeof candidate?.content === "string"
           ? candidate.content.trim()
           : "";
-      if (!isSafeAutomaticFact(fact) || !USER_SUBJECT_PATTERN.test(fact)) continue;
-      if (isDuplicateFact(existingFacts, fact) || isDuplicateFact(newFacts, fact)) continue;
+      if (!isSafeAutomaticFact(fact)) { unsafeCount += 1; continue; }
+      if (!USER_SUBJECT_PATTERN.test(fact)) { subjectCount += 1; continue; }
+      if (isDuplicateFact(existingFacts, fact) || isDuplicateFact(newFacts, fact)) { duplicateCount += 1; continue; }
       newFacts.push({ content: fact, ...categorizeFact(fact, candidate) });
     }
     const retired = superseded.filter((fact) => typeof fact === "string" && fact.trim());
-    if (!newFacts.length && !retired.length) return [];
+    if (!newFacts.length && !retired.length) {
+      if (candidates.length) logExtractionEmpty("all_filtered", { candidateCount: candidates.length, unsafeCount, subjectCount, duplicateCount });
+      return [];
+    }
 
     await db.transaction(async (tx) => {
       const current = await tx

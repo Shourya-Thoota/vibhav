@@ -34,7 +34,7 @@ test("Image generation loops per variation and enforces the per-tier quota on ea
   const router = readFileSync(new URL("../src/generation/router.js", import.meta.url), "utf8");
   assert.match(router, /isFree \? 1 : Math\.min\(MAX_VARIATIONS, Math\.max\(1, Number\.parseInt\(req\.body\?\.variations, 10\) \|\| 1\)\)/, "Free is one image per request");
   assert.match(router, /const size = !isFree && typeof req\.body\?\.size === "string"/, "and no custom size");
-  assert.match(router, /await generateImage\(\{ userId, prompt: finalPrompt, aspectRatio, size, referenceImage, imageModel \}\)/, "the model chosen at Generate goes with every variation");
+  assert.match(router, /await brandedImage\(generateImage, \{ userId, prompt: finalPrompt, userPrompt: prompt, aspectRatio, size, referenceImage, imageModel \}, brandForImage\(prompt, referencePrompt\)\)/, "the model chosen at Generate goes with every variation");
   assert.match(router, /if \(images\.length\) break;/, "a later variation failing (e.g. quota exhausted) must keep the earlier successful ones instead of discarding them");
 });
 
@@ -172,7 +172,7 @@ test("Image prompts carry style direction and a quality brief while keeping the 
   const watercolor = composeImagePrompt("A lighthouse at dusk.  ", "watercolor");
   assert.ok(watercolor.startsWith("A lighthouse at dusk. Style: "));
   assert.ok(watercolor.includes(IMAGE_STYLES.watercolor));
-  assert.match(watercolor, /coherent anatomy, hands and perspective/);
+  assert.match(watercolor, /natural proportions, well-formed hands and coherent perspective/);
   assert.match(watercolor, /Do not add any text/);
   // Text is only suppressed when the request does not ask for any.
   assert.doesNotMatch(composeImagePrompt("A poster titled Night Swim"), /Do not add any text/);

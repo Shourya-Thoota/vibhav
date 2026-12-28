@@ -83,9 +83,9 @@ export function creditsView(credits, { locale, timeZone, now = Date.now() } = {}
     },
     schedule,
     flex: {
-      title: "Image & document credits",
+      title: "Usage credits",
       balance: credits.purchased.balance,
-      note: "Purchased separately (previously called Flex Credits). They pay for extra documents on Plus and do not add AI credits.",
+      note: "Purchased separately (previously called image & document credits). They pay for extra documents on Plus and do not add AI credits.",
     },
     resetsMonthly: when.stamp(credits.resetsAt),
     policyVersion: credits.policyVersion,

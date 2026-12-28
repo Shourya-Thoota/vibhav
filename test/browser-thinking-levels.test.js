@@ -30,7 +30,14 @@ async function open(model, plan) {
   const sent = [];
   await page.route("**/api/models/catalog", (route) => route.fulfill({ json: lineup(plan) }));
   await page.route("**/api/billing/subscription", (route) => route.fulfill({ json: { subscription: { tier: plan, status: "active", billingSource: "stripe", currentPeriodEndsAt: "2026-12-15T00:00:00.000Z", cancelAtPeriodEnd: false }, maxAvailable: true } }));
-  await page.route("**/api/usage", async (route) => { const response = await route.fetch(); route.fulfill({ response, json: { ...(await response.json()), tier: plan } }); });
+  // Await the fulfil and abort on failure: a request left unanswered keeps the page from ever going quiet, and page.goto below waits
+  // for that (it timed out after 30 seconds in CI).
+  await page.route("**/api/usage", async (route) => {
+    try {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), tier: plan } });
+    } catch { await route.abort().catch(() => {}); }
+  });
   await page.route("**/api/profile/preferences", async (route) => {
     if (route.request().method() === "PATCH") return route.fulfill({ json: JSON.parse(route.request().postData() || "{}") });
     return route.fulfill({ json: { responseStyle: "balanced", customInstructions: "", thinkingEffort: "xhigh", lastUsedModel: model, preferredModel: null } });
@@ -48,7 +55,7 @@ async function open(model, plan) {
       .map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join("");
     return route.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: events });
   });
-  await context.addInitScript(() => { localStorage.setItem("vibhavgpt-marketplace-thinking", JSON.stringify({ "gpt-6.2-sol": "max", "gemini-4-hydrogen": "xhigh" })); });
+  await context.addInitScript(() => { localStorage.setItem("vibhavgpt-marketplace-thinking", JSON.stringify({ "gpt-6.2-sol": "max", "gpt-6.2-astra": "low", "gpt-6.3-astra": "xhigh", "gemini-helium": "xhigh" })); });
   await page.goto(`${base}${CHAT}`, { waitUntil: "networkidle" });
   await page.waitForTimeout(500);
   return { context, page, sent };
@@ -64,7 +71,7 @@ async function options(page) {
   return { list, labels };
 }
 
-for (const [model, plan, field] of [["vesper", "pro", "thinkingEffort"], ["gpt-6.2-sol", "max", "thinkingLevel"], ["gemini-4-hydrogen", "max", "thinkingLevel"], ["glm-5.3", "max", "thinkingLevel"]]) {
+for (const [model, plan, field] of [["vesper", "pro", "thinkingEffort"], ["gpt-6.2-sol", "max", "thinkingLevel"], ["gpt-6.3-astra", "max", "thinkingLevel"], ["gemini-helium", "max", "thinkingLevel"], ["glm-5.3", "max", "thinkingLevel"]]) {
   test(`${model}: the control offers exactly Low, Medium and High, and the choice is sent as is`, { skip }, async () => {
     const { context, page, sent } = await open(model, plan);
     // An older stored level beyond High (Extra High, Max) shows as High.
@@ -92,6 +99,9 @@ test("a house model's older stored Extra High reads as High in the one control",
   await page.goto(`${base}${CHAT}`, { waitUntil: "networkidle" });
   await page.waitForTimeout(600);
   assert.match(await page.locator(".model-trigger").first().innerText(), /Vulcan/);
+  // The control shows its default until the saved preference has been applied; a slower CI machine can take longer than the pause above.
+  // Wait (bounded) for the stored level to reach it, then check it reads High, never Extra High.
+  await page.waitForFunction(() => document.querySelector(".composer__level")?.innerText.trim() === "High", null, { timeout: 10_000 }).catch(() => {});
   assert.equal((await page.locator(".composer__level").first().innerText()).trim(), "High");
   await context.close();
 });

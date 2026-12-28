@@ -13,7 +13,7 @@ const skip = fs.existsSync(path.resolve("frontend/dist/index.html")) ? false : "
 const REPLIES = [
   ["gpt-6-luna", "GPT-6 Luna", "openai"], ["gpt-6.1-terra", "GPT-6.1 Terra", "openai"], ["gpt-6-sol", "GPT-6 Sol", "openai"], ["gpt-6.1-sol", "GPT-6.1 Sol", "openai"], ["gpt-6-astra", "GPT-6 Astra", "openai"],
   ["glm-5.3", "GLM 5.3", "zai"], ["glm-5.3-flash", "GLM 5.3 Flash", "zai"],
-  ["lumen", "VibhavGPT Lumen", "vibhavgpt"], ["nova", "VibhavGPT Nova", "vibhavgpt"], ["nebula", "VibhavGPT Nebula", "vibhavgpt"], ["vesper", "VibhavGPT Vulcan", "vibhavgpt"], ["zenith", "VibhavGPT Zenith", "vibhavgpt"],
+  ["lumen", "VibhavOS Lumen", "vibhavgpt"], ["nova", "VibhavOS Nova", "vibhavgpt"], ["nebula", "VibhavOS Nebula", "vibhavgpt"], ["vesper", "VibhavOS Vulcan", "vibhavgpt"], ["zenith", "VibhavOS Zenith", "vibhavgpt"],
 ];
 const SRC = { openai: "/brand/providers/openai.png", zai: "/brand/providers/zai.png", vibhavgpt: "/brand/vibhavgpt-icon-64.png" };
 

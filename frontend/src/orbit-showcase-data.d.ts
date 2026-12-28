@@ -1,0 +1,10 @@
+export const ORBIT_HOUSE_MODEL_IDS: readonly string[];
+export const ORBIT_MODEL_IDS: readonly string[];
+export const ORBIT_ACTIONS: readonly { id: string; label: string; href: string }[];
+export const ORBIT_HEADING: string;
+export const ORBIT_STICKY_TOP: number;
+export const ORBIT_SCROLL_PER_SLIDE: number;
+export function orbitSlides(creditsMode?: string | null): readonly Record<string, unknown>[];
+export function orbitTrackFactor(slides?: number): number;
+export function externalAvailability(): string;
+export const EXTERNAL_MODELS_CREDITS_LINE: string;

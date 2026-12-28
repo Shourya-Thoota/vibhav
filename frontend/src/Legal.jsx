@@ -6,6 +6,7 @@ import { PublicFaq } from "./components/PublicPageDetails.jsx";
 import { resetPageScroll } from "./page-scroll.js";
 import { useLayoutEffect } from "react";
 import { PublicNav } from "./components/PublicNav.jsx";
+import { EmailText } from "./components/EmailText.jsx";
 import SiteFooter from "./components/SiteFooter.jsx";
 import { LEGAL_UPDATED } from "./legal-versions.js";
 import { SUBPROCESSORS_SECTION } from "./subprocessors.js";
@@ -23,12 +24,12 @@ const UPDATED = LEGAL_UPDATED;
 const DOCUMENTS = {
   terms: {
     title: "Terms of Service",
-    lede: "The agreement covering your use of VibhavGPT.",
+    lede: "The terms that apply when you use VibhavOS.",
     sections: (creditsMode) => productKnowledgeFor(creditsMode).terms,
   },
   privacy: {
     title: "Privacy Policy",
-    lede: "What we collect, why we collect it, who processes it, and the choices you have.",
+    lede: "What VibhavOS (formerly VibhavGPT) collects, why, who processes it, and the choices you have.",
     // The sub-processor list follows the section on service providers (subprocessors.js: named here only, never to the assistant).
     sections: () => PRODUCT_KNOWLEDGE.privacy.flatMap(([title, body]) => {
       const section = [title, PRIVACY_HISTORY[title] ? `${body} ${PRIVACY_HISTORY[title]}` : body];
@@ -42,9 +43,9 @@ const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(
 function Bar({ onBack, backLabel }) {
   return (
     <header className="legal-bar">
-      <a className="brand legal-bar__brand" href="/home" aria-label="VibhavGPT home">
+      <a className="brand legal-bar__brand" href="/" aria-label="VibhavOS home">
         <img src="/brand/vibhavgpt-icon-64.png" alt="" />
-        <span>VibhavGPT</span>
+        <span>VibhavOS</span>
       </a>
       <a className="btn btn--quiet" href="/app" onClick={(event) => { if (onBack) { event.preventDefault(); onBack(); } }}>{backLabel}</a>
     </header>
@@ -53,14 +54,14 @@ function Bar({ onBack, backLabel }) {
 
 function OtherDocuments({ current }) {
   const links = [
-    { page: "guarantee", href: "/guarantee", label: "The VibhavGPT Guarantee" },
+    { page: "guarantee", href: "/guarantee", label: "The VibhavOS Guarantee" },
     { page: "terms", href: "/terms", label: "Terms of Service" },
     { page: "privacy", href: "/privacy", label: "Privacy Policy" },
   ].filter((link) => link.page !== current);
   return (
     <nav className="legal-related" aria-label="Related documents">
       {links.map((link) => <a key={link.page} href={link.href}>{link.label}</a>)}
-      <a href="mailto:support@vibhavgpt.com">support@vibhavgpt.com</a>
+      <a href="mailto:support@vibhavgpt.com">Email support</a>
     </nav>
   );
 }
@@ -75,8 +76,8 @@ function Guarantee({ onBack, backLabel }) {
       <PublicNav current="guarantee" />
       <article className="guarantee__sheet">
         <header className="page-header guarantee__header">
-          <h1 className="page-header__title">The VibhavGPT Guarantee</h1>
-          <p className="page-header__lede">VibhavGPT promises no training on your chats, no data sales, no ads, and control to export or delete your data. These four promises are written into our Terms of Service and bind us.</p>
+          <h1 className="page-header__title">The VibhavOS Guarantee</h1>
+          <p className="page-header__lede">We never train on your chats, sell your data, or show you ads. You can export or delete your data. These four promises are written into our Terms of Service and bind us. VibhavOS was formerly called VibhavGPT, and the new name does not change them.</p>
         </header>
 
         <ul className="guarantee__promises">
@@ -85,7 +86,7 @@ function Guarantee({ onBack, backLabel }) {
               <span className="guarantee__mark" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
               <div>
                 <h2>{title}</h2>
-                <p>{body}</p>
+                <p><EmailText text={body} /></p>
               </div>
             </li>
           ))}
@@ -95,7 +96,7 @@ function Guarantee({ onBack, backLabel }) {
           <h2 id="guarantee-fine">What the Guarantee does not change</h2>
           <p>We still process what you send in order to answer you, keep your account secure, enforce plan limits, and meet legal obligations, exactly as the Privacy Policy describes. Deleted data leaves active systems right away; encrypted recovery backups roll off within 12 months. Payment records stay with the billing provider as the law requires.</p>
           <div className="guarantee__actions">
-            <a className="btn btn--primary" href="/app">Open VibhavGPT</a>
+            <a className="btn btn--primary" href="/app">Open VibhavOS</a>
             <a className="btn btn--secondary" href="/account-deletion">How account deletion works</a>
           </div>
         </section>
@@ -124,11 +125,10 @@ export default function Legal({ page, onBack, backLabel = "Back to sign in" }) {
         <header className="page-header legal-doc__header">
           <h1 className="page-header__title legal-doc__title">{doc.title}</h1>
           <p className="page-header__lede legal-doc__lede">{doc.lede}</p>
-          
           <p className="legal-updated">Last updated {UPDATED}</p>
           <a className="legal-doc__guarantee" href="/guarantee">
             <span className="legal-doc__guarantee-mark" aria-hidden="true" />
-            <span><strong>The short version is the VibhavGPT Guarantee.</strong> We never train on your chats, never sell your data and never show ads. Export or delete everything, any time.</span>
+            <span><strong>The short version is the VibhavOS Guarantee.</strong> We never train on your chats, never sell your data and never show ads. Export or delete everything, any time.</span>
           </a>
         </header>
 
@@ -142,7 +142,7 @@ export default function Legal({ page, onBack, backLabel = "Back to sign in" }) {
           {sections.map(([title, body], index) => (
             <section key={title} id={slug(title)}>
               <h2><span className="legal-doc__number">{index + 1}</span>{title}</h2>
-              <p>{body}</p>
+              <p><EmailText text={body} /></p>
             </section>
           ))}
           <OtherDocuments current={page} />

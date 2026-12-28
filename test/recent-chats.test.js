@@ -59,18 +59,20 @@ test("the open chat is marked with aria-current; the others are not", async () =
 
 test("a row shows its full title on hover and opens from one full-width button", async () => {
   const html = await renderRow({ conversation: { id: "c1", title: longTitle, updatedAt: null }, active: false });
-  assert.match(html, new RegExp(`class="conversation-item__open" title="${longTitle}"[^>]*><span>${longTitle}</span><small>`));
+  // The row is the title alone (the redesign of 2026-12-12): the day headings above the rows already say when.
+  assert.match(html, new RegExp(`class="conversation-item__open" title="${longTitle}"[^>]*><span>${longTitle}</span></button>`));
   const untitled = await renderRow({ conversation: { id: "c3", title: "", updatedAt: null }, active: false });
   assert.match(untitled, /title="Untitled chat"[^>]*><span>Untitled chat<\/span>/);
 });
 
 test("the menu button is labelled Chat options and sits beside the row, never inside it", async () => {
+  // The rendered row (ConversationLibrary.jsx since 2026-11-02), read attribute by attribute rather than as one exact string.
   const html = await renderRow({ conversation: { id: "c1", title: "Physics", updatedAt: null }, active: false });
-  assert.match(html, /<button type="button" class="conversation-item__actions" aria-label="Chat options for Physics" aria-haspopup="menu" aria-expanded="false">/);
+  const menu = /<button ([^>]*class="conversation-item__actions"[^>]*)>/.exec(html)?.[1] ?? "";
+  for (const attribute of ['type="button"', 'aria-label="Options for Physics"', 'aria-haspopup="menu"', 'aria-expanded="false"']) assert.ok(menu.includes(attribute), `the menu button has ${attribute}`);
   assert.doesNotMatch(html.slice(0, html.indexOf("</button>")), /conversation-item__actions/, "a menu click can never land on the open button");
-  // The image sessions list shares the same row markup.
-  assert.match(sidebar, /className="conversation-item__open" title=\{name\} aria-current=\{active \? "page" : undefined\}/);
-  assert.match(sidebar, /aria-label=\{`Chat options for \$\{name\}`\}/);
+  const open = /<button ([^>]*class="conversation-item__open"[^>]*)>/.exec(html)?.[1] ?? "";
+  assert.ok(open.includes('title="Physics"'), "the row names its chat");
 });
 
 test("a long title ellipsizes in its own column before the time and the menu", () => {

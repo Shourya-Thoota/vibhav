@@ -1,5 +1,5 @@
 import { SITE_ORIGIN, BRAND_IMAGE, PUBLIC_PAGES, publicPagePath, pageStructuredData } from "./public-pages.js";
-const DEFAULT_DESCRIPTION = "VibhavGPT brings AI chat, image creation, and study tools together in one workspace.";
+const DEFAULT_DESCRIPTION = "VibhavOS brings AI chat, image creation, and study tools together in one workspace.";
 
 function setMeta(attribute, key, value) {
   let element = document.head.querySelector(`meta[${attribute}="${key}"]`);
@@ -18,19 +18,19 @@ function setMeta(attribute, key, value) {
 export function applyPageMetadata(pathname) {
   const path = publicPagePath(pathname);
   const page = PUBLIC_PAGES[path] ?? {};
-  const title = page.title ?? "VibhavGPT Workspace: AI Chat, Image Creation and Study";
+  const title = page.title ?? "VibhavOS Workspace: AI Chat, Image Creation and Study";
   const description = page.description ?? DEFAULT_DESCRIPTION;
   const canonical = PUBLIC_PAGES[path] ? `${SITE_ORIGIN}${path}` : null;
 
   document.title = title;
   setMeta("name", "description", description);
   setMeta("property", "og:type", "website");
-  setMeta("property", "og:site_name", "VibhavGPT");
+  setMeta("property", "og:site_name", "VibhavOS");
   setMeta("property", "og:title", title);
   setMeta("property", "og:description", description);
   setMeta("property", "og:url", canonical);
   setMeta("property", "og:image", BRAND_IMAGE);
-  setMeta("property", "og:image:alt", "VibhavGPT brand icon");
+  setMeta("property", "og:image:alt", "VibhavOS brand icon");
   setMeta("name", "twitter:card", "summary");
   setMeta("name", "twitter:title", title);
   setMeta("name", "twitter:description", description);

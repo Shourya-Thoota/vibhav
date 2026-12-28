@@ -47,7 +47,7 @@
 }
 
 .chat-header__project-icon {
-  color: var(--color-ink-muted, #6b7280);
+  color: var(--color-muted);
   flex-shrink: 0;
 }
 
@@ -135,7 +135,7 @@
 }
 
 .chat-header__chevron {
-  color: var(--color-ink-muted, #9ca3af);
+  color: var(--color-muted);
   flex-shrink: 0;
   transition: transform 0.15s ease;
 }
@@ -170,7 +170,7 @@
 }
 
 .chat-header__pill--extensions {
-  color: var(--color-ink-muted, #4b5563);
+  color: var(--color-muted);
 }
 
 .chat-header__pill--extensions:hover {

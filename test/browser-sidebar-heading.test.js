@@ -1,4 +1,4 @@
-// The sidebar's "Your chats" heading (owner report, 2026-11-15: rows crowded or overlapped it while scrolling). In a real browser against
+// The sidebar's list heading ("Your chats", "Recent" since the 2026-12 redesign) (owner report, 2026-11-15: rows crowded or overlapped it while scrolling). In a real browser against
 // the built app with a long history: only the list under the heading scrolls; at the top, middle and bottom of the list the heading stays
 // where it is and no visible row reaches into it; a keyboard-focused row is scrolled fully into view below it. Needs `npm run build`.
 import test, { before, after } from "node:test";
@@ -31,7 +31,7 @@ const HISTORY = Array.from({ length: 60 }, (_, i) => ({
 }));
 
 for (const [width, scheme] of [[1280, "dark"], [1280, "light"], [768, "dark"]]) {
-  test(`${width}px ${scheme}: rows never pass under or through "Your chats", at the top, middle and bottom of a long list`, { skip }, async () => {
+  test(`${width}px ${scheme}: rows never pass under or through "Recent", at the top, middle and bottom of a long list`, { skip }, async () => {
     const context = await browser.newContext({ viewport: { width, height: 760 }, colorScheme: scheme });
     const page = await context.newPage();
     await page.route("**/api/chat/conversations", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ conversations: HISTORY }) }));
@@ -45,7 +45,7 @@ for (const [width, scheme] of [[1280, "dark"], [1280, "light"], [768, "dark"]]) 
     await rows.locator(".conversation-item").nth(59).waitFor({ state: "attached" });
     const headingBox = await heading.boundingBox();
     assert.ok(headingBox, "the heading is shown");
-    assert.match(await heading.innerText(), /Your chats/);
+    assert.match(await heading.innerText(), /^Recent$/);
     for (const where of ["top", "middle", "bottom"]) {
       await rows.evaluate((el, w) => { el.scrollTop = w === "top" ? 0 : w === "middle" ? (el.scrollHeight - el.clientHeight) / 2 : el.scrollHeight; }, where);
       await page.waitForTimeout(80);

@@ -116,7 +116,7 @@ async function createServer(fixture) {
 
   // Static files and SPA fallback
   app.use((req, res) => {
-    let reqPath = req.path === "/" || req.path === "/home" ? "/home/index.html" : req.path;
+    let reqPath = req.path === "/" ? "/ice-preview/index.html" : req.path;
     let filePath = path.join(DIST_DIR, reqPath);
     if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
       filePath = path.join(DIST_DIR, "index.html");

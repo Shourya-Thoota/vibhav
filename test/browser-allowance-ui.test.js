@@ -103,10 +103,13 @@ describe("Allowance UI: authenticated usage page with mocked API", { concurrency
   let chatBehavior;
   let profile;
   let streamRequests;
+  let accountTier;
 
   function reset() {
     chatBehavior = "answer";
-    profile = { preferredModel: "nova", lastUsedModel: "nova", thinkingEffort: "low", responseStyle: "balanced", customInstructions: "" };
+    // Nova, the paid model these tests first used, was retired on 2026-11-14; the paid house model now is Vulcan (Pro and Max).
+    accountTier = "plus";
+    profile = { preferredModel: "vesper", lastUsedModel: "vesper", thinkingEffort: "low", responseStyle: "balanced", customInstructions: "" };
     streamRequests = [];
     currentUser = { id: "usr_sample_a", name: "Sample Member", email: "member@example.com", surveyCompleted: true };
     allowanceResponse = { status: 200, body: SCENARIOS.plusPending, delayMs: 0 };
@@ -153,7 +156,7 @@ describe("Allowance UI: authenticated usage page with mocked API", { concurrency
           });
           return undefined;
         }
-        if (url.pathname === "/api/usage") return json(200, { tier: "plus", monthly: { lumen: 10, nova: 10, nebula: 10, vesper: 10, study: 10 }, creditBalance: 0 });
+        if (url.pathname === "/api/usage") return json(200, { tier: accountTier, monthly: { lumen: 10, vesper: 10, study: 10 }, creditBalance: 0 });
         if (url.pathname === "/api/conversations" || url.pathname === "/api/chat/conversations") return json(200, { conversations: [] });
         if (url.pathname === "/api/chat/groups") return json(200, { groups: [] });
         if (url.pathname === "/api/billing/credit-purchases") return json(200, { purchases: [] });
@@ -200,9 +203,9 @@ describe("Allowance UI: authenticated usage page with mocked API", { concurrency
   function assertReadOnlyTraffic() {
     const writes = requests.filter((r) => r.method !== "GET" && r.path !== "/api/auth/sign-out");
     assert.deepEqual(writes, [], "viewing allowance must not send writes");
-    // The app shell's sidebar lists recent conversations with GET; nothing may send or change chat.
+    // The app shell lists recent conversations and any replies still running (background replies) with GET; nothing may send or change chat.
     const chatCalls = requests.filter((r) => r.path.startsWith("/api/chat"));
-    const unexpected = chatCalls.filter((r) => !(r.method === "GET" && /^\/api\/chat\/(conversations|groups)$/.test(r.path)));
+    const unexpected = chatCalls.filter((r) => !(r.method === "GET" && /^\/api\/chat\/(conversations|groups|replies)$/.test(r.path)));
     assert.deepEqual(unexpected, [], "viewing allowance must not send messages or change chat");
   }
 
@@ -385,7 +388,7 @@ describe("Allowance UI: authenticated usage page with mocked API", { concurrency
     const page = await context.newPage();
     await page.addInitScript(() => { window.__VIBHAVGPT_FEATURE_ALLOWANCE_UI = true; });
     await page.goto(`${serverUrl}/app`, { waitUntil: "domcontentloaded" });
-    const picker = page.locator(".composer__model button[role='combobox']");
+    const picker = page.locator(".model-trigger");
     await picker.waitFor({ state: "visible" });
     assert.equal(await page.locator(".allowance-exhausted, .allowance-panel").count(), 0, "chat has no allowance surfaces yet");
     assert.equal(requests.some((r) => r.path === "/api/usage/allowance"), false, "chat does not load the allowance");
@@ -397,13 +400,14 @@ describe("Allowance UI: authenticated usage page with mocked API", { concurrency
   async function sendInChat(page, message) {
     const input = page.locator(".composer__input");
     await input.waitFor({ state: "visible" });
-    await page.locator(".composer__model .ui-select__trigger").filter({ hasText: "Nova" }).waitFor({ state: "visible" });
+    await page.locator(".model-trigger").filter({ hasText: "Vulcan" }).waitFor({ state: "visible" });
     await input.fill(message);
     await page.locator(".composer__send").click();
   }
 
   test("12. chat refusal explains the limit and offers the included model; nothing is switched or re-sent until the customer clicks", async () => {
     chatBehavior = "exhausted";
+    accountTier = "pro";
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     context.setDefaultTimeout(60000);
     const page = await context.newPage();
@@ -417,16 +421,16 @@ describe("Allowance UI: authenticated usage page with mocked API", { concurrency
     assert.match(await notice.textContent(), /Your allowance resets on November 1[34], 2026/);
     assert.equal(await page.locator(".chat-banner").count(), 0, "no second, generic error banner");
     assert.equal(streamRequests.length, 1);
-    assert.equal(streamRequests[0].model, "nova");
+    assert.equal(streamRequests[0].model, "vesper");
 
     // Nothing moves by itself.
     await page.waitForTimeout(600);
     assert.equal(streamRequests.length, 1, "no automatic resend");
-    assert.match(await page.locator(".composer__model .ui-select__trigger").textContent(), /Nova/, "the selected model is not changed");
+    assert.match(await page.locator(".model-trigger").textContent(), /Vulcan/, "the selected model is not changed");
 
     // An explicit choice changes the model, and still sends nothing.
     await notice.getByRole("button", { name: /Use VibhavGPT Lumen/ }).click();
-    await page.locator(".composer__model .ui-select__trigger").filter({ hasText: "Lumen" }).waitFor({ state: "visible" });
+    await page.locator(".model-trigger").filter({ hasText: "Lumen" }).waitFor({ state: "visible" });
     await page.waitForTimeout(400);
     assert.equal(streamRequests.length, 1, "choosing a model does not send the message");
     assert.ok(await notice.isVisible(), "the notice stays until the customer sends again or dismisses");
@@ -445,6 +449,7 @@ describe("Allowance UI: authenticated usage page with mocked API", { concurrency
 
   test("13. an unavailable included model is shown honestly, with nothing to click and no fallback", async () => {
     chatBehavior = "unavailable";
+    accountTier = "pro";
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     context.setDefaultTimeout(60000);
     const page = await context.newPage();
@@ -462,6 +467,7 @@ describe("Allowance UI: authenticated usage page with mocked API", { concurrency
 
   test("14. mobile 390px: the chat notice fits, its buttons are large, and it can be dismissed from the keyboard", async () => {
     chatBehavior = "exhausted";
+    accountTier = "pro";
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
     context.setDefaultTimeout(60000);
     const page = await context.newPage();

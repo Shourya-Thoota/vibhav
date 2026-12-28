@@ -33,5 +33,25 @@ export function paidPlanIsCurrent(record, now = new Date()) {
     && (!record.currentPeriodEndsAt || new Date(record.currentPeriodEndsAt) > now);
 }
 
+/**
+ * A limited complimentary account (COMP_LIMITED_ACCOUNTS): { monthlyCredits, externalModels } for this email, or null. An email that is
+ * also on the unlimited list (COMP_PLAN_ACCOUNTS) is unlimited: that list wins, so nothing about an existing account changes.
+ */
+export function compLimitsForEmail(email, limited = config.compLimitedAccounts, unlimited = config.compPlanAccounts) {
+  if (!limited?.size || typeof email !== "string") return null;
+  const key = email.trim().toLowerCase();
+  if (unlimited?.includes(key)) return null;
+  return limited.get(key) ?? null;
+}
+
+/** The account's complimentary status, from one read of its sign-in email: "unlimited", { limits } or null. No query when both lists are empty. */
+export async function compStatusForAccount(userId, executor, { unlimited = config.compPlanAccounts, limited = config.compLimitedAccounts } = {}) {
+  if ((!unlimited.length && !limited?.size) || !userId || !executor?.execute) return null;
+  const [row] = rowsOf(await executor.execute(sql`select email from "user" where id = ${userId} limit 1`));
+  if (isCompPlanEmail(row?.email, unlimited)) return "unlimited";
+  const limits = compLimitsForEmail(row?.email, limited, unlimited);
+  return limits ? { limits } : null;
+}
+
 /** The subscription a complimentary account is shown when it has no paid one of its own. */
 export const COMPLIMENTARY_SUBSCRIPTION = Object.freeze({ tier: "max", status: "active", billingSource: "complimentary", currentPeriodEndsAt: null, cancelAtPeriodEnd: false });

@@ -1,4 +1,4 @@
-// Part C: the marketplace catalog. Exact names; plan floors (GLM and GPT-6 Luna from Plus, GPT-6.1 Terra from Pro, GPT-6.2 Sol and Astra
+// Part C: the marketplace catalog. Exact names; plan floors (GLM and GPT-6 Luna from Plus, GPT-6.1 Terra from Pro, GPT-6.2 Sol and GPT-6.3 Astra
 // on Max; complimentary accounts see all); GLM 5.3 and GLM 5.3 Flash omitted because both fail the live privacy check (Z.AI's host
 // retains prompts); GPT-6 on the maker's own API under the documented manual-verification pattern Vulcan and Study use, never on the
 // router; a retired id read as its replacement; real brand names only in the marketplace.
@@ -42,15 +42,18 @@ test("the shipped catalog: exact names, in picker order; GLM 5.3 and GLM 5.3 Fla
     ["gpt-6-luna", "GPT-6 Luna", "gpt-6", "plus"],
     ["gpt-6.1-terra", "GPT-6.1 Terra", "gpt-6", "pro"],
     ["gpt-6.2-sol", "GPT-6.2 Sol", "gpt-6", "max"],
-    ["gpt-6.2-astra", "GPT-6.2 Astra", "gpt-6", "max"],
-    ["gemini-4-hydrogen", "Gemini 4 Hydrogen", "gemini-4", "plus"],
-    ["gemini-4-argon", "Gemini 4 Argon", "gemini-4", "pro"],
+    ["gpt-6.3-astra", "GPT-6.3 Astra", "gpt-6", "max"],
+    ["gemini-helium", "Gemini Helium", "gemini-4", "plus"],
+    ["gemini-4-neon", "Gemini 4 Neon", "gemini-4", "pro"],
     ["gemini-4-carbon", "Gemini 4 Carbon", "gemini-4", "max"],
+    ["claude-haiku-5.5", "Haiku 5.5", "anthropic", "plus"],
+    ["claude-sonnet-5.6", "Sonnet 5.6", "anthropic", "pro"],
+    ["claude-opus-5.5", "Opus 5.5", "anthropic", "max"],
   ]);
-  for (const gone of ["z-ai/glm-5v-turbo", "z-ai/glm-5.3-flashx"]) {
+  for (const gone of ["z-ai/glm-5v-turbo", "z-ai/glm-5.3-flashx", "anthropic/claude-fable-5.2"]) {
     assert.equal(MARKETPLACE_CANDIDATES.some((c) => c.model === gone), false, `${gone}: no route, so nothing is sent to it`);
   }
-  assert.deepEqual(THIRD_PARTY_PROVIDERS.map((p) => [p.id, p.name, p.maker, p.logo, p.headerMinEntries]), [["glm", "GLM", "Z.AI", "zai", 1], ["gpt-6", "GPT-6", "OpenAI", "openai", 2], ["gemini-4", "Gemini 4", "Google", "gemini", 2]]);
+  assert.deepEqual(THIRD_PARTY_PROVIDERS.map((p) => [p.id, p.name, p.maker, p.logo, p.headerMinEntries]), [["glm", "GLM", "Z.AI", "zai", 1], ["gpt-6", "GPT-6", "OpenAI", "openai", 2], ["gemini-4", "Gemini 4", "Google", "gemini", 2], ["anthropic", "Anthropic", "Anthropic", "anthropic", 1]]);
   // A model's one line says honestly whether it reads images: GLM 5.3 is text only; GLM 5.3 Flash and every GPT-6 model read images.
   for (const model of THIRD_PARTY_MODELS) {
     assert.equal(/Reads images/.test(model.description), model.vision, model.id);
@@ -67,10 +70,13 @@ test("plan floors: each plan sees everything at or below its floor; Max (and so 
     "gpt-6-luna": [false, true, true, true],
     "gpt-6.1-terra": [false, false, true, true],
     "gpt-6.2-sol": [false, false, false, true],
-    "gpt-6.2-astra": [false, false, false, true],
-    "gemini-4-hydrogen": [false, true, true, true],
-    "gemini-4-argon": [false, false, true, true],
+    "gpt-6.3-astra": [false, false, false, true],
+    "gemini-helium": [false, true, true, true],
+    "gemini-4-neon": [false, false, true, true],
     "gemini-4-carbon": [false, false, false, true],
+    "claude-haiku-5.5": [false, true, true, true],
+    "claude-sonnet-5.6": [false, false, true, true],
+    "claude-opus-5.5": [false, false, false, true],
   });
   // A complimentary account resolves to Max, even with a stale store row behind it, so it has every model.
   const comp = tierForSubscription({ compPlan: true, tier: "pro", status: "active", billingSource: "google_play" });
@@ -81,10 +87,11 @@ test("plan floors: each plan sees everything at or below its floor; Max (and so 
   assert.equal(planIncludesThirdPartyModel("paid", "gpt-6-sol"), false);
   // The refusal and the locked row name the right plans.
   assert.throws(() => assertModelPlanAccess("plus", "gpt-6.1-terra"), (error) => error.reason === "plan" && /Pro or Max/.test(JSON.stringify(error)));
-  assert.throws(() => assertModelPlanAccess("pro", "gpt-6.2-astra"), (error) => error.reason === "plan" && /Max/.test(JSON.stringify(error)));
+  assert.throws(() => assertModelPlanAccess("pro", "gpt-6.3-astra"), (error) => error.reason === "plan" && /Max/.test(JSON.stringify(error)));
   assert.deepEqual(["plus", "pro", "max"].map(plansFrom), ["Plus, Pro, or Max", "Pro or Max", "Max"]);
   assert.deepEqual(THIRD_PARTY_MODELS.map((m) => thirdPartyPlanCopy(m.id)), [
     "Available with Plus, Pro, or Max.", "Available with Plus, Pro, or Max.", "Available with Plus, Pro, or Max.", "Available with Pro or Max.", "Available with Max.", "Available with Max.",
+    "Available with Plus, Pro, or Max.", "Available with Pro or Max.", "Available with Max.",
     "Available with Plus, Pro, or Max.", "Available with Pro or Max.", "Available with Max.",
   ]);
 });
@@ -103,9 +110,9 @@ test("GPT-6 follows the Vulcan/Study pattern: the maker's own API, store: false,
     ["gpt-6-luna", "gpt-6-luna", "openai/gpt-6-luna", "OpenAI"],
     ["gpt-6.1-terra", "gpt-6.1-terra", "openai/gpt-6.1-terra", "OpenAI"],
     ["gpt-6.2-sol", "gpt-6.2-sol", "openai/gpt-6.2-sol", "OpenAI"],
-    ["gpt-6.2-astra", "gpt-6.2-astra", "openai/gpt-6.2-astra", "OpenAI"],
-    ["gemini-4-hydrogen", "gemini-4-hydrogen", "google/gemini-4-hydrogen", "Google AI Studio"],
-    ["gemini-4-argon", "gemini-4-argon", "google/gemini-4-argon", "Google AI Studio"],
+    ["gpt-6.3-astra", "gpt-6.3-astra", "openai/gpt-6.3-astra", "OpenAI"],
+    ["gemini-helium", "gemini-helium", "google/gemini-helium", "Google AI Studio"],
+    ["gemini-4-neon", "gemini-4-neon", "google/gemini-4-neon", "Google AI Studio"],
     ["gemini-4-carbon", "gemini-4-carbon", "google/gemini-4-carbon", "Google AI Studio"],
   ]);
   // The guard checks only router routes: GLM 5.3. GPT-6 is never guard-checked (so it can never be a route_policy line), and the
@@ -113,7 +120,7 @@ test("GPT-6 follows the Vulcan/Study pattern: the maker's own API, store: false,
   const cfg = { ...config, providerBaseUrls: { ...config.providerBaseUrls, paid: "https://openrouter.ai/api/v1", study: "https://api.openai.com/v1", google: "https://generativelanguage.googleapis.com/v1beta/openai" } };
   const guarded = guardedRoutes(cfg).map((r) => r.route).filter((r) => r.startsWith("market:"));
   assert.deepEqual(guarded, ROUTER_MARKETPLACE_CANDIDATES.map((c) => `market:${c.id}`));
-  assert.deepEqual(guarded, ["market:glm-5.3", "market:glm-5.3-flash"]);
+  assert.deepEqual(guarded, ["market:glm-5.3", "market:glm-5.3-flash", "market:claude-haiku-5.5", "market:claude-sonnet-5.6", "market:claude-opus-5.5"]);
   const inventory = Object.fromEntries(routeInventory(cfg).map((r) => [r.route, r]));
   for (const candidate of DIRECT_MARKETPLACE_CANDIDATES) {
     const route = inventory[`market:${candidate.id}`];
@@ -192,8 +199,8 @@ test("the reference read: the maker's own endpoint from public metadata, no key 
 });
 
 test("a retired id is read as its replacement everywhere; nothing stored is rewritten; old replies keep their own names", () => {
-  assert.deepEqual(RETIRED_THIRD_PARTY_IDS, { "glm-5v-turbo": "glm-5.3", "glm-5.3-flashx": "glm-5.3-flash", "gpt-6-sol": "gpt-6.2-sol", "gpt-6.1-sol": "gpt-6.2-sol", "gpt-6-astra": "gpt-6.2-astra" });
-  for (const [old, now, name] of [["glm-5v-turbo", "glm-5.3", "GLM 5.3"], ["GLM-5.3-FlashX", "glm-5.3-flash", "GLM 5.3 Flash"], ["gpt-6-sol", "gpt-6.2-sol", "GPT-6.2 Sol"], ["gpt-6.1-sol", "gpt-6.2-sol", "GPT-6.2 Sol"], ["GPT-6-ASTRA", "gpt-6.2-astra", "GPT-6.2 Astra"]]) {
+  assert.deepEqual(RETIRED_THIRD_PARTY_IDS, { "glm-5v-turbo": "glm-5.3", "glm-5.3-flashx": "glm-5.3-flash", "gpt-6-sol": "gpt-6.2-sol", "gpt-6.1-sol": "gpt-6.2-sol", "gpt-6-astra": "gpt-6.3-astra", "gpt-6.2-astra": "gpt-6.3-astra", "gemini-4-argon": "gemini-4-neon", "gemini-4-hydrogen": "gemini-helium", "claude-sonnet-5.5": "claude-sonnet-5.6" });
+  for (const [old, now, name] of [["gemini-4-argon", "gemini-4-neon", "Gemini 4 Neon"], ["gemini-4-hydrogen", "gemini-helium", "Gemini Helium"], ["claude-sonnet-5.5", "claude-sonnet-5.6", "Sonnet 5.6"], ["glm-5v-turbo", "glm-5.3", "GLM 5.3"], ["GLM-5.3-FlashX", "glm-5.3-flash", "GLM 5.3 Flash"], ["gpt-6-sol", "gpt-6.2-sol", "GPT-6.2 Sol"], ["gpt-6.1-sol", "gpt-6.2-sol", "GPT-6.2 Sol"], ["GPT-6-ASTRA", "gpt-6.3-astra", "GPT-6.3 Astra"]]) {
     assert.equal(currentThirdPartyKey(old), now, old);
     assert.equal(isThirdPartyModel(old), true, old);
     assert.equal(thirdPartyModel(old).name, name, old);
@@ -201,7 +208,7 @@ test("a retired id is read as its replacement everywhere; nothing stored is rewr
     assert.equal(resolveExecutableModelKey(old).modelKey, now, old);
   }
   for (const id of ["glm-5.3", "glm-5.3-flash"]) assert.equal(currentThirdPartyKey(id), id, "a current id is unchanged");
-  assert.deepEqual(RETIRED_THIRD_PARTY_NAMES, { "glm-5v-turbo": "GLM-5V Turbo", "glm-5.3-flashx": "GLM-5.3 FlashX", "gpt-6-sol": "GPT-6 Sol", "gpt-6.1-sol": "GPT-6.1 Sol", "gpt-6-astra": "GPT-6 Astra" }, "old replies keep the name of the model that wrote them");
+  assert.deepEqual(RETIRED_THIRD_PARTY_NAMES, { "glm-5v-turbo": "GLM-5V Turbo", "glm-5.3-flashx": "GLM-5.3 FlashX", "gpt-6-sol": "GPT-6 Sol", "gpt-6.1-sol": "GPT-6.1 Sol", "gpt-6-astra": "GPT-6 Astra", "gpt-6.2-astra": "GPT-6.2 Astra", "gemini-4-argon": "Gemini 4 Argon", "gemini-4-hydrogen": "Gemini 4 Hydrogen", "claude-sonnet-5.5": "Sonnet 5.5" }, "old replies keep the name of the model that wrote them");
 });
 
 test("a capability can be waived only for the entry the owner named (GLM 5.3: vision), and is then reported as waived", () => {

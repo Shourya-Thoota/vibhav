@@ -184,3 +184,241 @@ test("the phone layout rules are the cause fix: one sticky composer, safe area, 
   assert.doesNotMatch(block, /\d+vh/, "no large-viewport units in the fix");
   assert.match(fs.readFileSync(path.resolve("frontend/index.html"), "utf8"), /viewport-fit=cover, interactive-widget=resizes-content/);
 });
+
+for (const [width, height, theme] of [[390, 844, "dark"], [1280, 800, "light"]]) {
+  test(`Study library at ${width}px in ${theme} mode saves notes, restores routes and respects profile opt-in`, { skip: skipReason }, async () => {
+    const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, reducedMotion: "reduce" });
+    try {
+      await context.addInitScript((chosen) => {
+        localStorage.setItem("vibhavgpt-theme", chosen);
+        localStorage.setItem("vibhavgpt-theme-chosen", "1");
+      }, theme);
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      page.setDefaultTimeout(8000);
+      const library = { today: "2026-12-23", sets: [], subjects: [], materials: { total: 0, files: [] }, schedule: [], limits: { titleLength: 120, noteLength: 20000 }, profile: { enabled: false } };
+      await page.route(/\/api\/study(\/\w+)?(\?.*)?$/, (route) => {
+        const request = route.request();
+        const path = new URL(request.url()).pathname;
+        if (path === "/api/study/sets" && request.method() === "POST") {
+          const note = request.postDataJSON();
+          library.sets.push({ ...note, id: "note1", excerpt: note.body });
+          return route.fulfill({ json: { set: library.sets[0] } });
+        }
+        if (path === "/api/study/profile" && request.method() === "PATCH") {
+          library.profile.enabled = request.postDataJSON().enabled;
+          return route.fulfill({ json: { profile: library.profile, suggestions: [] } });
+        }
+        return route.fulfill({ json: library });
+      });
+      await page.goto(`${fixture.url}/app/study`, { waitUntil: "domcontentloaded" });
+      await page.locator(".stl-start button").click();
+      await page.getByRole("heading", { name: "How you like to learn" }).waitFor();
+      assert.equal(library.profile.enabled, false);
+      await page.locator('#learning-profile [data-value="on"]').click();
+      await page.locator(".stl-choice").first().waitFor();
+      assert.equal(library.profile.enabled, true);
+      await page.locator(".stl-head button").first().click();
+      await page.getByRole("menuitem", { name: "Note" }).click();
+      await page.getByLabel("Title", { exact: true }).fill("Cell division");
+      await page.getByLabel("Note", { exact: true }).fill("Mitosis produces two daughter cells.");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByText("Cell division", { exact: true }).waitFor();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByText("Cell division", { exact: true }).waitFor();
+      assert.equal(await page.locator(".stl-page").evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true);
+      await page.goBack();
+      await page.locator(".stl-keep").waitFor();
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+}
+
+test("Study exam restores a draft and retries a failed correction without recording two marks", { skip: skipReason }, async () => {
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  try {
+    page.setDefaultTimeout(8000);
+    const events = [];
+    let undos = 0;
+    const firstUndo = Promise.withResolvers();
+    await page.route(/\/api\/study\b/, async (route) => {
+      const request = route.request();
+      if (request.method() === "DELETE") {
+        assert.ok(request.url().endsWith(events[0].clientEventId));
+        if (++undos === 1) await firstUndo.promise;
+        return route.fulfill({ status: undos === 1 ? 503 : 200, json: {} });
+      }
+      if (request.method() === "POST") {
+        events.push(request.postDataJSON());
+        return route.fulfill({ json: {} });
+      }
+      return route.fulfill({ json: {
+        set: { id: "cells", title: "Cells" },
+        entries: [{ id: "a", kind: "card", prompt: "What carries genetic information?", answer: "DNA" }],
+      } });
+    });
+    await page.goto(`${fixture.url}/app/study?library&exam&set=cells`, { waitUntil: "domcontentloaded" });
+    const click = (name) => page.getByRole("button", { name, exact: true }).click();
+    await click("Start the exam");
+    const field = page.getByLabel("Your answer", { exact: true });
+    await field.fill("Deoxyribonucleic acid");
+    await page.waitForFunction(() => sessionStorage.getItem("vibhavgpt:study-exam:cells")?.includes("Deoxyribonucleic"));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    assert.equal(await field.inputValue(), "Deoxyribonucleic acid");
+    await click("Finish");
+    await click("Hand in");
+    const retake = page.getByRole("button", { name: "Take it again" });
+    const warns = () => page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+    await click("I meant the same: count it as right");
+    await page.getByText("Saving answers…", { exact: true }).waitFor();
+    assert.equal(await retake.isDisabled(), true);
+    assert.equal(await page.getByRole("button", { name: "Done", exact: true }).isDisabled(), true);
+    assert.equal(await warns(), true);
+    firstUndo.resolve();
+    await page.getByRole("button", { name: "Save again" }).waitFor();
+    assert.equal(events.length, 1);
+    assert.equal(await retake.isDisabled(), true);
+    assert.equal(await warns(), true);
+    await click("Done");
+    await page.getByRole("dialog", { name: "Leave without saving?" }).waitFor();
+    await click("Cancel");
+    await click("Save again");
+    await page.locator(".stl-note--error").waitFor({ state: "hidden" });
+    assert.equal(await warns(), false);
+    await retake.click();
+    await page.getByRole("button", { name: "Start the exam" }).waitFor();
+    assert.equal(undos, 2);
+    assert.deepEqual(events.map(({ correct, selfMarked }) => [correct, selfMarked]), [[false, false], [true, true]]);
+  } finally { await page.close(); }
+});
+
+test("Study updates due cards at local midnight and on return without discarding an open note", { skip: skipReason }, async () => {
+  const context = await browser.newContext({ timezoneId: "America/New_York", reducedMotion: "reduce" });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    // Just before Sunday, the 23-hour spring daylight saving day in New York.
+    await page.clock.install({ time: new Date("2026-03-08T04:59:00Z") });
+    const zones = [];
+    let due = 0;
+    await page.route("**/api/study?*", route => {
+      zones.push(new URL(route.request().url()).searchParams.get("timeZone"));
+      return route.fulfill({ json: {
+        today: ["2026-03-07", "2026-03-08", "2026-03-09"][due],
+        sets: [{ id: "cards", title: "Cells", kind: "flashcards", entries: 2, due, fresh: 0, recent: { answers: 0, unaided: 0, levels: [] } }],
+        subjects: [], materials: { total: 0, files: [] }, schedule: [], limits: { titleLength: 120, noteLength: 20000 }, profile: { enabled: false },
+      } });
+    });
+    await page.goto(fixture.url + "/app/study?library", { waitUntil: "domcontentloaded" });
+    await page.getByText("Nothing due today", { exact: true }).waitFor();
+    await page.locator(".stl-head button").first().click();
+    await page.getByRole("menuitem", { name: "Note" }).click();
+    const note = page.getByLabel("Note", { exact: true });
+    await note.fill("Unfinished cell notes");
+    const initial = zones.length;
+    due = 1;
+    await page.clock.fastForward(65_000);
+    await page.getByText("1 card to review today", { exact: true }).waitFor({ state: "attached" });
+    assert.equal(await note.inputValue(), "Unfinished cell notes");
+    due = 2;
+    await page.clock.setSystemTime(new Date("2026-03-09T04:01:00Z"));
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("focus"));
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    await page.getByText("2 cards to review today", { exact: true }).waitFor({ state: "attached" });
+    assert.equal(await note.inputValue(), "Unfinished cell notes");
+    assert.deepEqual(zones.slice(initial), ["America/New_York", "America/New_York"]);
+  } finally { await context.close(); }
+});
+
+test("Study practice exams select later questions, restore the right draft and save the original entry ID", { skip: skipReason }, async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  try {
+    page.setDefaultTimeout(6000);
+    const events = [];
+    const set = { id: "cells", kind: "flashcards", title: "Cells" };
+    const entries = Array.from({ length: 81 }, (_, i) => ({ id: "cell-" + (i + 1), kind: "card", prompt: "Cell prompt " + (i + 1), answer: "DNA" }));
+    await page.route(/\/api\/study\b/, route => {
+      const request = route.request();
+      if (request.method() === "POST") {
+        events.push(request.postDataJSON());
+        return route.fulfill({ json: {} });
+      }
+      return route.fulfill({ json: new URL(request.url()).pathname.endsWith("/sets/cells")
+        ? { set, entries, today: "2026-12-24" }
+        : { sets: [], subjects: [], limits: { entriesPerSet: 200 }, today: "2026-12-24" } });
+    });
+    const click = name => page.getByRole("button", { name, exact: true }).click();
+    const field = page.getByLabel("Your answer", { exact: true });
+    const openPart = async name => {
+      await page.goto(fixture.url + "/app/study?library&set=cells", { waitUntil: "domcontentloaded" });
+      await click("Practice exam");
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    };
+    await openPart("Questions 1–40");
+    await click("Start the exam");
+    await field.fill("First draft");
+    await page.waitForFunction(() => sessionStorage.getItem("vibhavgpt:study-exam:cells")?.includes("First draft"));
+    await openPart("Questions 41–80");
+    await click("Start the exam");
+    await page.getByText("Cell prompt 41", { exact: true }).waitFor();
+    assert.equal(await field.inputValue(), "");
+    await field.fill("Second draft");
+    await page.waitForFunction(() => sessionStorage.getItem("vibhavgpt:study-exam:cells:2")?.includes("Second draft"));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    assert.equal(await field.inputValue(), "Second draft");
+    await openPart("Question 81");
+    await click("Start the exam");
+    await field.fill("DNA");
+    await click("Finish");
+    await click("Hand in");
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    assert.deepEqual(events.map(event => [event.entryId, event.correct]), [["cell-81", true]]);
+    await openPart("Questions 1–40");
+    assert.equal(await field.inputValue(), "First draft");
+    entries.shift();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await click("Start the exam");
+    await page.getByText("Cell prompt 2", { exact: true }).waitFor();
+    assert.equal(await field.inputValue(), "", "a shifted range never receives another question's draft");
+  } finally { await page.close(); }
+});
+
+for (const action of ["Stop here", "Next"]) {
+  test(`Study review protects a failed save on ${action} and retries the same answer once`, { skip: skipReason }, async () => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    try {
+      page.setDefaultTimeout(8000);
+      const events = [];
+      await page.route(/\/api\/study\b/, route => {
+        const request = route.request();
+        if (request.method() === "POST") {
+          events.push(request.postDataJSON());
+          if (events.length === 1) return route.fulfill({ status: 503, json: {} });
+          return route.fulfill({ json: { entry: { id: "a", progress: { dueOn: "2026-12-26" } } } });
+        }
+        return route.fulfill({ json: {
+          today: "2026-12-25", set: { id: "cells", title: "Cells" },
+          entries: [{ id: "a", kind: "choice", prompt: "How many?", options: ["One", "Two"], answer: 0 }],
+        } });
+      });
+      await page.goto(`${fixture.url}/app/study?library&practise&set=cells`, { waitUntil: "domcontentloaded" });
+      const click = name => page.getByRole("button", { name, exact: true }).click();
+      await click("One");
+      await click(action);
+      await page.getByText(/answer couldn't be saved/).waitFor();
+      await click("Done");
+      await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+      await click("Save again");
+      await page.getByText(/answer couldn't be saved/).waitFor({ state: "hidden" });
+      assert.equal(events.length, 2);
+      assert.ok(events[0].clientEventId);
+      assert.deepEqual(events[1], events[0]);
+      await click("Done");
+      await page.waitForURL(url => !url.searchParams.has("practise"));
+      assert.equal(events.length, 2);
+    } finally { await page.close(); }
+  });
+}

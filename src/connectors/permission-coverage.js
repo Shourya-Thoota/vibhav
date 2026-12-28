@@ -72,18 +72,8 @@ export const GOOGLE_FEATURE_LABELS = Object.freeze({
  */
 export function extractGrantedScopesFromAccount(account) {
   if (!account || typeof account !== "object") return [];
-  const candidates = [
-    account.scopes,
-    account.scope,
-    account.granted_scopes,
-    account.permissions,
-    account.auth_config?.scopes,
-    account.authConfig?.scopes,
-    account.connection_params?.scopes,
-    account.connectionParams?.scopes,
-    account.metadata?.scopes,
-    account.data?.scopes,
-  ];
+  // Never infer consent from requested scopes or auth configuration.
+  const candidates = [account.granted_scopes ?? account.data?.granted_scopes ?? account.state?.val?.scope];
   const out = [];
   for (const value of candidates) {
     if (Array.isArray(value)) {
@@ -175,7 +165,7 @@ export function deriveGrantedPermissionCoverage({
     } else {
       // Without a published scope map, connected apps are necessary but not sufficient
       // proof of feature authorization when scopes are absent.
-      fullyAuthorized = scopes.length > 0 ? scopeVerification !== "unverified" : false;
+      fullyAuthorized = false;
     }
   }
 
@@ -189,4 +179,32 @@ export function deriveGrantedPermissionCoverage({
     unavailableFeatures: [...new Set(unavailableFeatures)],
     supportedPermissions: [...new Set(supportedPermissions)],
   };
+}
+
+// Account-specific evidence. Managed providers may withhold grants. In that
+// case the resource server still authorizes each operation, never mark it verified.
+export function toolPermission(id, name, scopes, write) {
+  if (!Array.isArray(scopes) || !scopes.length) return "unverified";
+  const grants = new Set(scopes.map(s => String(s).toLowerCase().replace(/^https:\/\/(?:www.googleapis.com\/auth|graph.microsoft.com)\//, "")));
+  const any = (...names) => names.some(scope => grants.has(scope));
+  let allowed;
+  if (id === "gmail") {
+    allowed = any("https://mail.google.com/", "gmail.modify") ||
+      (name === "draft_email" ? any("gmail.compose") : write ? any("gmail.send", "gmail.compose") : any("gmail.readonly"));
+  } else if (id === "outlook") {
+    allowed = write ? any("mail.send") : any("mail.read", "mail.readwrite");
+  } else if (id === "one_drive") {
+    allowed = any("files.readwrite", "files.readwrite.all") || (!write && any("files.read", "files.read.all"));
+  } else if (id === "googledrive") {
+    allowed = any("drive", "drive.file") || (!write && (any("drive.readonly") ||
+      (name === "google_drive_search" && any("drive.metadata.readonly"))));
+  } else if (id === "googlecalendar") {
+    allowed = any("calendar", "calendar.events", "calendar.events.owned") || (!write && any("calendar.readonly", "calendar.events.readonly"));
+  } else {
+    const scope = { googledocs: "documents", googleslides: "presentations", googlesheets: "spreadsheets", googletasks: "tasks" }[id];
+    if (!scope) return "unverified";
+    allowed = any(scope) || (!write && any(scope + ".readonly")) ||
+      (id !== "googletasks" && (any("drive", "drive.file") || (!write && any("drive.readonly"))));
+  }
+  return allowed ? "verified" : "denied";
 }

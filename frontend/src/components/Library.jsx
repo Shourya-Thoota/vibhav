@@ -105,7 +105,7 @@ export default function Library({ api, onOpenConversation }) {
     <main className="page lib-page">
       <header className="lib-page__head">
         <h1 className="page__title">Library</h1>
-        <p className="lib-page__lede">Documents and images VibhavGPT made for you.</p>
+        <p className="lib-page__lede">Documents and images VibhavOS made for you.</p>
       </header>
 
       <div className="lib-page__tools">
@@ -121,7 +121,7 @@ export default function Library({ api, onOpenConversation }) {
         </label>
       </div>
 
-      {status === "loading" && <p className="lib-page__note" role="status">Loading your Library…</p>}
+      {status === "loading" && <p className="lib-page__note" role="status"><span className="vg-loader vg-loader--inline" aria-hidden="true" />Loading your Library…</p>}
       {status === "error" && (
         <div className="lib-page__note lib-page__note--error" role="alert">
           <p>The Library could not be loaded.</p>

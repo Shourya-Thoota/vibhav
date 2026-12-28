@@ -3,6 +3,7 @@ import { callImagePromptModel } from "../chat/providers.js";
 import { stripThoughts } from "../chat/thought-filter.js";
 import { normalizeModelKey } from "../chat/model-keys.js";
 import { logFailure } from "../security/error-log.js";
+import { redactForImagePrompt } from "./image-privacy.js";
 
 function isVesperTier(modelKey) {
   if (!modelKey) return false;
@@ -78,7 +79,8 @@ export function imageHandoffContext(request, history = [], options = {}) {
     const message = history[index];
     if (message?.role !== "assistant" || typeof message.content !== "string") continue;
     if (IMAGE_REPLY.test(message.content.trim())) continue;
-    const context = shorten(plainContext(message.content));
+    // Personal data and secrets in the reply never reach the image model (image-privacy.js).
+    const context = shorten(redactForImagePrompt(plainContext(message.content)));
     if (context) return context;
   }
   return "";
@@ -93,7 +95,8 @@ export function imageHandoffContext(request, history = [], options = {}) {
 // handoff above is used instead, so an image is never blocked on it.
 
 export const IMAGE_PROMPT_REWRITER = "You are an image prompt specialist. Given the recent conversation history and the user's latest image request, rewrite the user's request into a detailed, descriptive, standalone visual prompt for an image generator. Extract the exact specific topics, vocabulary words, diagrams, or items discussed in the chat (e.g., specific scientific terms like DNA replication, base pairing, historical facts, or characters) so the image model has full visual context without seeing the chat history. Output ONLY the rewritten image prompt string.";
-const MAX_TURNS = 8;
+// Only the last few turns are read (2026-11-29: six, down from eight).
+export const MAX_TURNS = 6;
 const MAX_REWRITE = 1500;
 
 // Worth a rewrite: there is earlier text in the conversation to draw on.
@@ -107,11 +110,11 @@ export function imageRewriteMessages(request, history = []) {
     .filter((message) => ["user", "assistant"].includes(message?.role) && typeof message.content === "string")
     .filter((message) => !(message.role === "assistant" && IMAGE_REPLY.test(message.content.trim())))
     .slice(-MAX_TURNS)
-    .map((message) => `${message.role === "user" ? "User" : "Assistant"}: ${message.role === "assistant" ? shorten(plainContext(message.content), 900) : String(message.content).replace(/\s+/g, " ").trim().slice(0, 300)}`)
+    .map((message) => `${message.role === "user" ? "User" : "Assistant"}: ${redactForImagePrompt(message.role === "assistant" ? shorten(plainContext(message.content), 900) : String(message.content).replace(/\s+/g, " ").trim().slice(0, 300))}`)
     .filter((line) => !/^\w+: $/.test(line));
   return [
     { role: "system", content: IMAGE_PROMPT_REWRITER },
-    { role: "user", content: `Recent conversation (oldest first):\n${turns.join("\n")}\n\nLatest image request: ${String(request).trim()}` },
+    { role: "user", content: `Recent conversation (oldest first):\n${turns.join("\n")}\n\nLatest image request: ${redactForImagePrompt(String(request).trim())}` },
   ];
 }
 
@@ -124,13 +127,16 @@ export function cleanRewrite(text) {
     .trim()
     .replace(/^["'`“‘]+|["'`”’]+$/g, "")
     .trim();
-  return cleaned.length > MAX_REWRITE ? shorten(cleaned, MAX_REWRITE) : cleaned;
+  // The rewrite is the conversation retold, so it is checked again: nothing personal or secret goes on to the image model.
+  const safe = redactForImagePrompt(cleaned);
+  return safe.length > MAX_REWRITE ? shorten(safe, MAX_REWRITE) : safe;
 }
 
 // { prompt, context, expanded }: the rewritten standalone prompt when the
 // model gave one, else the request with the plain handoff context.
-export async function expandImagePrompt(request, history = [], { callModel = callImagePromptModel, signal, requestId, modelKey, hasHistoricalVesper = false } = {}) {
-  if (hasHistoricalVesper || isVesperTier(modelKey)) return { prompt: request, context: "", expanded: false };
+// `useContext: false` is the account's off switch (Settings > Content, "Use this conversation for images"): the request goes as it is.
+export async function expandImagePrompt(request, history = [], { callModel = callImagePromptModel, signal, requestId, modelKey, hasHistoricalVesper = false, useContext = true } = {}) {
+  if (useContext === false || hasHistoricalVesper || isVesperTier(modelKey)) return { prompt: request, context: "", expanded: false };
   const fallback = { prompt: request, context: imageHandoffContext(request, history, { modelKey, hasHistoricalVesper }), expanded: false };
   if (!shouldExpandImagePrompt(request, history, { modelKey, hasHistoricalVesper })) return fallback;
   try {
@@ -143,6 +149,16 @@ export async function expandImagePrompt(request, history = [], { callModel = cal
     }
     return fallback;
   }
+}
+
+// --- What the person is shown --------------------------------------------------
+//
+// Kept with the image reply and shown under it ("Prompt used"): the rewritten prompt, or the request with the conversation text that went
+// with it. Nothing when the request went as it was. Either way it is the redacted text the image model saw.
+export function imagePromptShown(request, expansion) {
+  if (expansion?.expanded) return String(expansion.prompt ?? "").trim();
+  const context = String(expansion?.context ?? "").trim();
+  return context ? `${String(request ?? "").trim()}\n\nFrom this conversation: ${context}` : "";
 }
 
 // --- Recording how the prompt was built --------------------------------------

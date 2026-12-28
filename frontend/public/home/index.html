@@ -5,399 +5,325 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon.ico">
-<!-- The reader's saved sky, accent and material before first paint: no flash. -->
+<!-- The reader's saved sky before first paint: no flash. -->
 <script src="/theme/appearance-boot.js"></script>
-<!-- The presentation's layout is chosen before first paint, so switching it on never moves the page. Without script, or with reduced
-     motion, the five features stay as cards. -->
-<script>if (matchMedia("(prefers-reduced-motion:no-preference)").matches) document.documentElement.classList.add("presenting");document.documentElement.classList.add("slideshow");if (navigator.connection && navigator.connection.saveData) document.documentElement.classList.add("save-data");</script>
-<!-- Fonts are self-hosted: no visitor IP or referrer reaches a font CDN. -->
-<link rel="stylesheet" href="/fonts/v1/fonts.css">
+<!-- The model showcase reserves its scroll length before first paint (see .orbits__stage below), so it never moves the page when it
+     loads. Without script, or with reduced motion, it is a plain list. -->
+<script>if (matchMedia("(prefers-reduced-motion:no-preference)").matches) document.documentElement.classList.add("presenting");if (navigator.connection && navigator.connection.saveData) document.documentElement.classList.add("save-data");</script>
+<!-- Inter is the homepage's one typeface, self-hosted (fonts/v1/inter, SIL OFL 1.1): no visitor IP or referrer reaches a font CDN. -->
+<link rel="preload" href="/fonts/v1/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/theme/vibhav.css">
 <style>
-/* VibhavGPT homepage: a hero, a plain list of what the product does, and a call to action. Colours, radii, durations and the glass
-   material are theme tokens from /theme/vibhav.css. */
+/* Inter Variable, upright, in two subsets: a subset downloads only when a glyph from its range is on the page. A missing glyph or a
+   failed load falls back to the platform's generic sans-serif, never to another named family. */
+@font-face{font-family:"Inter Variable";font-style:normal;font-weight:100 900;font-display:swap;src:url(/fonts/v1/inter/inter-latin-wght-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Inter Variable";font-style:normal;font-weight:100 900;font-display:swap;src:url(/fonts/v1/inter/inter-latin-ext-wght-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+
+/* VibhavOS homepage: a slim header, one ember hero, the model showcase, two product stories (Study, Build), a closing call to action
+   and the shared footer. Everything here is scoped to this document: other routes load their own pages and never this style. The theme
+   tokens that the showcase and the footer read (--color-*, --font-*) are set to the homepage's values here, on this page only. */
+:root{
+  --home-font:"Inter Variable",sans-serif;
+  --font-body:var(--home-font);--font-display:var(--home-font);--font-ui:var(--home-font);--font-logo:var(--home-font);
+  --home-paper:#ffffff;--home-paper-2:#f5f4f2;--home-ink:#161412;--home-ink-2:#4b4541;--home-rule:rgb(22 20 18/10%);--home-rule-2:rgb(22 20 18/18%);
+  --home-header:#ffffff;
+  /* The ember hero. Its colours are fixed (not the reader's accent): white text is measured against them (test/browser-home-redesign). */
+  --ember-top:#b53c0b;--ember-mid:#c2410c;--ember-low:#c94912;--ember-glow:rgb(251 146 60/58%);--ember-dot:rgb(255 255 255/20%);
+}
+/* The theme tokens the showcase and the footer read, mapped to the homepage's palette. The theme sets them per sky on
+   :root[data-theme="…"], so this rule is written to outrank that, on this page only. The showcase reads --color-foreground,
+   --color-background and --color-muted-foreground first (src/components/ui/orbit-showcase.tsx). */
+:root:root[data-theme]{
+  --color-foreground:var(--home-ink);--color-background:var(--home-paper);--color-muted-foreground:var(--home-ink-2);
+  --color-paper:var(--home-paper);--color-ink:var(--home-ink);--color-ink-2:var(--home-ink-2);--color-rule:var(--home-rule);--color-rule-2:var(--home-rule-2);--color-paper-3:var(--home-paper-2);
+}
+:root[data-theme="dark"]{
+  --home-paper:#120f0d;--home-paper-2:#1b1715;--home-ink:#f6f1ea;--home-ink-2:#c8beb4;--home-rule:rgb(246 241 234/11%);--home-rule-2:rgb(246 241 234/20%);
+  --home-header:#120f0d;
+  --ember-top:#a4360a;--ember-mid:#b03b0b;--ember-low:#b8420f;--ember-glow:rgb(249 115 22/48%);--ember-dot:rgb(255 255 255/16%);
+}
 *,*::before,*::after{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;color:var(--color-ink);font-family:var(--font-body);font-size:1.0625rem;line-height:1.55;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+html{-webkit-text-size-adjust:100%;background-color:var(--home-paper)}
+/* One flat paper under the page: the theme's moving wash is not part of this design. */
+body{margin:0;background:var(--home-paper);color:var(--home-ink);font-family:var(--home-font);font-size:1.0625rem;font-weight:400;line-height:1.55;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-feature-settings:"cv11"}
+:root:root:root body{background-color:var(--home-paper)}
+body::before{display:none}
 img,svg{display:block;max-width:100%}
 a{color:inherit}
-h1,h2,h3,p{margin:0}
-:focus-visible{outline:2px solid var(--color-focus);outline-offset:3px;border-radius:6px}
-.skip{position:absolute;left:12px;top:-60px;z-index:100;padding:10px 14px;border-radius:12px;background:var(--color-ink);color:var(--color-paper);text-decoration:none}
+h1,h2,h3,p,figure,ul{margin:0}
+:focus-visible{outline:2px solid var(--home-ink);outline-offset:3px;border-radius:6px}
+.skip{position:absolute;left:12px;top:-60px;z-index:100;padding:10px 14px;border-radius:10px;background:var(--home-ink);color:var(--home-paper);text-decoration:none}
 .skip:focus{top:12px}
-/* The background effect (src/splash-cursor-island.jsx): a fixed layer behind the content. The page wash is the body's ::before, also at -1;
-   this comes after it in the document, so it paints over the wash and under everything else. It takes no clicks and holds no space. */
-.splash-bg{position:fixed;inset:0;z-index:-1;pointer-events:none}
-.wrap{width:min(100% - 2*var(--page-gutter),70rem);margin-inline:auto}
-/* Buttons: the glossy primary and secondary from the theme (--gloss-*).
-   Press feedback is on pointer-down; the action commits on click. */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:.45em;min-height:44px;padding:0 1.15em;border-radius:12px;border:0;font:600 .97rem/1 var(--font-body);letter-spacing:var(--tracking-small);text-decoration:none;cursor:pointer;transition:transform var(--dur-press) var(--ease-out),filter var(--dur-micro) var(--ease-out);-webkit-tap-highlight-color:transparent}
-.btn:active{transform:scale(var(--press-scale))}
-.btn-primary{background:var(--gloss-primary);box-shadow:var(--gloss-primary-edge);color:var(--color-accent-ink)}
-.btn-primary:hover{background:var(--gloss-primary-hover)}
-.btn-primary:active{filter:brightness(.94)}
-.btn-quiet{background:var(--gloss-secondary);box-shadow:var(--gloss-secondary-edge);color:var(--color-ink)}
-.btn-quiet:hover{filter:brightness(.98)}
-.btn-quiet:active{filter:brightness(.94)}
-.text-link{display:inline-flex;align-items:center;min-height:44px;color:var(--color-ink-2);font-size:.94rem;font-weight:550;text-decoration:underline;text-decoration-color:var(--color-rule-2);text-underline-offset:4px}
-.text-link:hover{color:var(--color-ink);text-decoration-color:currentColor}
+.wrap{width:min(100% - 2*var(--page-gutter),72rem);margin-inline:auto}
 
-/* Glass (see "Material" in /theme/vibhav.css): a thin tint over a blurred,
-   saturated backdrop drawn on its own layer beneath the labels, a specular
-   rim, an inner glow and a contact shadow. lg-s, lg-m and lg-l set the
-   weight for small controls, bars, and panels. Only floating controls use it. */
-.lg{position:relative;isolation:isolate;background:var(--lg-tint);box-shadow:var(--lg-shadow)}
-.lg::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;-webkit-backdrop-filter:var(--lg-filter);backdrop-filter:var(--lg-filter);pointer-events:none}
-.lg::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;background:var(--lg-rim);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
-.lg-s{--lg-tint:var(--lg-tint-s);--lg-filter:var(--lg-filter-s)}
-.lg-m{--lg-tint:var(--lg-tint-m);--lg-filter:var(--lg-filter-m)}
-.lg-l{--lg-tint:var(--lg-tint-l);--lg-filter:var(--lg-filter-l)}
-/* Chromium can bend the backdrop at the rim (an SVG displacement map on the
-   backdrop layer only); labels, icons and focus rings stay on top, untouched. */
-html.lens .lg-m::before{-webkit-backdrop-filter:url(#lg-lens) var(--lg-filter-m);backdrop-filter:url(#lg-lens) var(--lg-filter-m)}
-
-/* Navigation: compact, sized to its content. */
-.nav{position:fixed;top:12px;left:50%;z-index:50;translate:-50% 0;display:flex;align-items:center;gap:2px;width:max-content;max-width:calc(100% - 24px);white-space:nowrap;padding:5px 5px 5px 12px;border-radius:999px;color:var(--color-ink);--veil:color-mix(in srgb,var(--color-paper-2) 45%,transparent);background-image:linear-gradient(var(--veil),var(--veil))}
-/* A firmer glass than the shared bar weight: on a narrow screen the hero's bright logo passes under the bar and must not lift the labels' background. It is a veil over the shared tint, not a replacement for the tint token, so "solid" appearance, reduced transparency, more contrast and no backdrop support (which all switch that token to an opaque surface) still give the plain solid bar. */
-.brand{display:inline-flex;align-items:center;gap:8px;margin-right:6px;font-weight:700;font-size:1rem;letter-spacing:-.02em;text-decoration:none;min-height:40px}
-.brand img{width:22px;height:22px}
-.nav-links{display:flex;align-items:center}
-.nav-links a{display:inline-flex;align-items:center;min-height:38px;padding:0 11px;border-radius:999px;color:var(--color-ink-2);font-size:.92rem;font-weight:550;text-decoration:none;transition:background-color var(--dur-press) var(--ease-out),color var(--dur-press) var(--ease-out)}
-.nav-links a:hover{background:color-mix(in srgb,var(--color-ink) 8%,transparent);color:var(--color-ink)}
-.nav .btn{min-height:36px;margin-left:4px;padding:0 .95em;border-radius:999px;font-size:.9rem}
-.avatar-chip{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:var(--color-accent-soft);color:var(--color-ink);font-size:.8rem;font-weight:650;text-decoration:none}
-.avatar-chip[hidden]{display:none}
-.avatar-chip img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
-.menu-toggle{display:none;align-items:center;justify-content:center;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer}
+/* Header ---------------------------------------------------------------- */
+.site-header{position:sticky;top:0;z-index:50;background:var(--home-header);border-bottom:1px solid var(--home-rule)}
+.site-header__bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;height:72px;padding-inline:clamp(16px,3vw,32px)}
+.brand{justify-self:start;display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:1.0625rem;font-weight:600;letter-spacing:-.015em;text-decoration:none}
+.brand img{width:24px;height:24px}
+.site-nav{display:flex;align-items:center;gap:2px}
+.site-nav a{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-radius:8px;color:var(--home-ink-2);font-size:.9375rem;font-weight:500;text-decoration:none;transition:background-color .15s ease,color .15s ease}
+.site-nav a:hover{background:var(--home-rule);color:var(--home-ink)}
+.site-header__end{justify-self:end;display:flex;align-items:center;gap:6px}
+.header-cta{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--home-rule-2);color:var(--home-ink);font-size:.9375rem;font-weight:500;text-decoration:none;white-space:nowrap;transition:background-color .15s ease}
+.header-cta:hover{background:var(--home-rule)}
+.menu-toggle{display:none;align-items:center;justify-content:center;width:44px;height:44px;border:0;border-radius:10px;background:transparent;color:inherit;cursor:pointer}
 .menu-toggle svg{width:20px;height:20px}
-@media (max-width:760px){.nav{left:12px;right:12px;translate:none;width:auto;max-width:none}.brand{margin-right:auto}.nav-links{display:none}.menu-toggle{display:inline-flex}}
-.sheet{position:fixed;inset:66px 12px auto;z-index:49;padding:8px;border-radius:22px;transform-origin:top right;opacity:0;scale:.97;visibility:hidden;transition:opacity var(--dur-menu) var(--ease-out),scale var(--dur-menu) var(--ease-glide),visibility 0s linear var(--dur-menu)}
-.sheet[data-open]{opacity:1;scale:1;visibility:visible;transition-delay:0s}
-.sheet a{display:flex;align-items:center;min-height:48px;padding:0 14px;border-radius:14px;color:var(--color-ink);font-weight:550;text-decoration:none}
-.sheet a:hover{background:color-mix(in srgb,var(--color-ink) 7%,transparent)}
-.sheet a.btn-primary{justify-content:center;margin-top:6px;color:var(--color-accent-ink)}
+.site-menu{position:absolute;top:100%;left:0;right:0;padding:8px clamp(16px,3vw,32px) 16px;background:var(--home-header);border-bottom:1px solid var(--home-rule);box-shadow:0 12px 24px rgb(0 0 0/8%)}
+.site-menu[hidden]{display:none}
+.site-menu a{display:flex;align-items:center;min-height:48px;padding:0 12px;border-radius:10px;font-weight:500;text-decoration:none}
+.site-menu a:hover{background:var(--home-rule)}
+@media (max-width:860px){
+  .site-header__bar{grid-template-columns:1fr auto;height:64px}
+  .site-nav{display:none}
+  .menu-toggle{display:inline-flex}
+}
+@media (min-width:861px){.site-menu{display:none!important}}
 
-/* Hero ----------------------------------------------------------------- */
-.hero{position:relative;padding:clamp(6rem,11vw,8rem) 0 clamp(2.5rem,6vw,4.5rem)}
-.hero__grid{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(.5rem,3vw,2rem);align-items:center;width:min(100% - 2*var(--page-gutter),76rem);margin-inline:auto}
-.hero__copy{position:relative;z-index:1;display:grid;justify-items:start;align-content:center} /* above the logo stage, whose empty, faded edge overlaps it a little on a phone */
-.hero h1{max-width:18ch;font-size:clamp(2rem,2.4vw + 1rem,3.1rem);font-weight:600;letter-spacing:var(--tracking-title);line-height:1.12;text-wrap:balance}
-.hero__lead{max-width:32rem;margin-top:clamp(.9rem,2vw,1.25rem);color:var(--color-ink);font-size:clamp(1.02rem,.3vw + 1rem,1.15rem);line-height:1.55;text-wrap:pretty}
-.hero__note{max-width:32rem;margin-top:10px;color:var(--color-ink-2);font-size:1rem;text-wrap:pretty}
-.hero .actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px;margin-top:clamp(1.25rem,3vw,1.75rem)}
-.hero .btn{min-height:48px;padding:0 1.4em;font-size:1.02rem}
-.hero__mark{position:relative;display:grid;place-items:center;height:clamp(260px,38vw,600px);order:-1;overflow:hidden;background:var(--wash-stage);-webkit-mask-image:radial-gradient(closest-side,#000 42%,transparent 98%);mask-image:radial-gradient(closest-side,#000 42%,transparent 98%)}
-.hero__mark>img{width:clamp(110px,20vw,220px);height:auto}
-@media (max-width:480px){.hero .actions{flex-wrap:nowrap;gap:10px}.hero .btn{flex:1 1 0;padding:0 .5em;font-size:.95rem;white-space:nowrap}}
-@media (max-width:899px){.hero{padding-top:clamp(4.25rem,12vw,5.5rem)}.hero__mark{height:clamp(190px,32svh,340px);margin-bottom:-1.75rem}}
-/* The stage is taller than it was, and the copy is centred against it: less padding above keeps the actions where they were. */
-@media (min-width:900px){.hero{padding-top:clamp(5rem,7vw,8rem)}.hero__grid{grid-template-columns:minmax(0,1.02fr) minmax(0,1fr)}.hero__mark{order:0}}
+/* Hero ------------------------------------------------------------------ */
+.hero{padding:16px 16px 0}
+.hero__panel{position:relative;isolation:isolate;overflow:hidden;display:grid;justify-items:center;align-content:center;min-height:clamp(440px,calc(100svh - 72px - 32px),720px);padding:clamp(56px,9vw,104px) clamp(20px,5vw,64px);border-radius:16px;color:#fff;text-align:center;
+  background-color:var(--ember-mid);
+  background-image:radial-gradient(70% 55% at 50% 112%,var(--ember-glow),transparent 72%),linear-gradient(180deg,var(--ember-top) 0%,var(--ember-mid) 48%,var(--ember-low) 100%)}
+/* A fine dot field, densest toward the bottom and gone behind the words. Original CSS: no image, no script, nothing moves. */
+.hero__panel::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:radial-gradient(circle,var(--ember-dot) 0 1px,transparent 1.5px);background-size:12px 12px;
+  -webkit-mask-image:radial-gradient(130% 62% at 50% 108%,#000 25%,transparent 78%);mask-image:radial-gradient(130% 62% at 50% 108%,#000 25%,transparent 78%)}
+.hero h1{max-width:17em;font-size:clamp(2rem,1.15rem + 2.6vw,3.5rem);font-weight:500;line-height:1.04;letter-spacing:-.025em;text-wrap:balance}
+.hero__lead{max-width:38rem;margin-top:clamp(16px,2.4vw,24px);font-size:clamp(1rem,.95rem + .25vw,1.125rem);line-height:1.55;text-wrap:pretty}
+.hero__cta{display:inline-flex;align-items:center;justify-content:center;min-height:48px;margin-top:clamp(24px,3.5vw,36px);padding:0 26px;border-radius:999px;background:#fff;color:#1c1917;font-size:1rem;font-weight:500;text-decoration:none;box-shadow:0 1px 2px rgb(0 0 0/18%);transition:background-color .15s ease}
+.hero__cta:hover{background:#f4f1ee}
+.hero__cta:focus-visible{outline:2px solid #fff;outline-offset:3px}
+/* A short landscape screen: the panel is as tall as its words, so the heading and the button are on the first screen. */
+@media (max-height:520px){.hero__panel{min-height:0;padding-block:32px}}
 
-/* Models. With script, a stage that sticks while the page scrolls (a lazy island: src/components/ui/orbit-showcase.tsx). Without
-   script, and for readers who save data, the plain list of the five models the build wrote into it. Before the stage loads, the
-   box has the stage's exact height (the whole scroll length where it will pin, one stage height where reduced motion keeps it from
-   pinning) and clips anything taller, so the page is the same size before and after and nothing below it moves. The list is taller
-   than one stage on a phone, which is why this is a height and not a minimum. The box is released when the stage is live, still, or
-   failed to load, and the list then shows in full. */
-.orbits{position:relative;padding:clamp(1.5rem,4vw,3rem) 0 0;scroll-margin-top:70px}
-.orbits__head h2{font-size:clamp(1.4rem,.8vw + 1.2rem,1.75rem);font-weight:600;letter-spacing:var(--tracking-title)}
-.orbits__head p{margin-top:.5rem;max-width:40rem;color:var(--color-ink-2)}
-.orbits__stage{position:relative;margin-top:clamp(.5rem,2vw,1rem)}
-.orbits__list,.orbits__actions{width:min(100% - 2*var(--page-gutter),70rem);margin-inline:auto}
-.orbits__list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:clamp(.75rem,2vw,1.25rem);margin-block:0;padding:0;list-style:none}
-.orbits__item{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:start;min-width:0;padding:16px;border-radius:16px;border:1px solid var(--color-rule);background:var(--color-paper-3)}
+/* Models: the existing showcase (src/components/ui/orbit-showcase.tsx), unchanged apart from where it sits. With script, a stage that
+   sticks while the page scrolls; without script, and for readers who save data, the plain list of models the build wrote into it.
+   Before the stage loads, the box has the stage's exact height (its whole scroll length where it will pin, one stage height where
+   reduced motion keeps it from pinning) and clips anything taller, so the page is the same size before and after. The box is released
+   when the stage is live, still, or failed to load, and the list then shows in full. */
+.orbits{position:relative;padding:clamp(56px,8vw,96px) 0 0;scroll-margin-top:72px}
+.closing h2,.orbits__head h2{font-size:clamp(1.75rem,1.2rem + 1.6vw,2.5rem);font-weight:500;line-height:1.1;letter-spacing:-.02em;text-wrap:balance}
+.orbits__head p{margin-top:12px;max-width:40rem;color:var(--home-ink-2)}
+/* A short landscape screen: the stage is nearly the whole screen, so the section's own spacing is kept small and the stage pins as soon
+   as the reader reaches the section, with its actions on screen. */
+@media (max-height:520px){.orbits{padding-top:24px}.orbits__head h2{font-size:1.5rem}.orbits__head p{margin-top:6px}}
+.orbits__stage{position:relative;margin-top:clamp(8px,2vw,16px)}
+/* The model titles keep their thin-and-heavy pair, in Inter, without extra-bold display type. */
+.orbits .osh-t2{font-weight:600}
+.orbits__list,.orbits__actions{width:min(100% - 2*var(--page-gutter),72rem);margin-inline:auto}
+.orbits__list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:clamp(12px,2vw,20px);margin-block:0;padding:0;list-style:none}
+.orbits__item{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:start;min-width:0;padding:16px;border-radius:16px;border:1px solid var(--home-rule);background:var(--home-paper-2)}
 .orbits__orb{width:96px;height:96px;object-fit:contain}
 .orbits__copy{display:grid;gap:6px;min-width:0}
-.orbits__copy h3{font-size:1.05rem;font-weight:600;letter-spacing:var(--tracking-title)}
+.orbits__copy h3{font-size:1.05rem;font-weight:600;letter-spacing:-.01em}
 .orbits__copy p{margin:0;font-size:.95rem;line-height:1.45}
-.orbits__meta{color:var(--color-ink-2);font-weight:550}
-.orbits__allow{color:var(--color-muted);font-size:.88rem!important}
-.orbits__actions{display:flex;flex-wrap:wrap;gap:12px;margin-block:clamp(1rem,2.5vw,1.5rem) 0}
+.orbits__meta{color:var(--home-ink-2);font-weight:500}
+.orbits__allow{color:var(--home-ink-2);font-size:.88rem!important}
+.orbits__actions{display:flex;flex-wrap:wrap;gap:12px;margin-block:clamp(16px,2.5vw,24px) 0}
+.orbits__actions a{display:inline-flex;align-items:center;min-height:44px;font-weight:500}
 html.presenting:not(.save-data) .orbits__stage:not([data-home-effect-state="live"]):not([data-home-effect-state="failed"]):not([data-home-effect-state="still"]){height:calc((100svh - 72px) * var(--orbit-track,4.5));overflow:hidden}
 @media (prefers-reduced-motion:reduce){html:not(.save-data) .orbits__stage:not([data-home-effect-state="live"]):not([data-home-effect-state="failed"]):not([data-home-effect-state="still"]){height:calc(100svh - 72px);overflow:hidden}}
 
-/* Features. Without script, the five features are cards, each with its picture, name and one line. With script (html.slideshow) they are a
-   slide show: five static slides, one showing at a time, each complete inside the frame. A slide is its picture, with its caption in a strip
-   BELOW it (never over it). Every slide sits in the same grid cell, so the frame is as tall as the tallest slide and nothing moves when the
-   slide changes. Slides change by a short crossfade; nothing inside a slide moves, and the page's own scroll does nothing to it. */
-.showcase{position:relative;padding:clamp(2.5rem,5vw,4rem) 0;scroll-margin-top:70px}
-.showcase h2{font-size:clamp(1.4rem,.8vw + 1.2rem,1.75rem);font-weight:600;letter-spacing:var(--tracking-title)}
-.presenter{margin-top:clamp(1rem,2.5vw,1.75rem)}
-.presenter__slides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:clamp(1rem,2vw,1.5rem)}
-.slide{display:grid;gap:12px;align-content:start;min-width:0;position:relative}
-:root[data-theme="light"] .slide__art--dark,:root:not([data-theme="light"]) .slide__art--light{display:none}
-html.save-data .slide__art{display:none}
-.slide__art{width:100%;height:auto;aspect-ratio:16/9;border-radius:16px;border:1px solid var(--color-rule);background:var(--color-paper-3);object-fit:cover}
-.slide__copy h3{font-size:1.05rem;font-weight:600;letter-spacing:var(--tracking-title)}
-.slide__copy h3 a{display:inline-flex;align-items:center;min-height:44px;min-width:44px;color:var(--color-ink);text-decoration:none}
-.slide__copy h3 a:hover{text-decoration:underline;text-underline-offset:4px}
-.slide__copy p{margin:0;color:var(--color-ink-2);font-size:.97rem;line-height:1.5}
-.presenter__bar{display:none}
-.slide__badge{display:none}
+/* Study and Build: two stories, each a real capture beside why the tool exists. ------------------------------------------------ */
+.story{padding:clamp(64px,9vw,120px) 0 0;scroll-margin-top:72px}
+.story__grid{display:grid;gap:clamp(28px,5vw,64px);align-items:center}
+@media (min-width:900px){.story__grid{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}.story--flip .story__copy{order:2}.story--flip .story__grid{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}}
+.story__eyebrow{color:#b93d0b;font-size:.9375rem;font-weight:600}
+:root[data-theme="dark"] .story__eyebrow{color:#fb8f4b}
+.story h2{margin-top:10px;font-size:clamp(1.75rem,1.2rem + 1.6vw,2.5rem);font-weight:500;line-height:1.1;letter-spacing:-.02em;text-wrap:balance}
+.story__copy>p{margin-top:16px;max-width:34rem;color:var(--home-ink-2);text-wrap:pretty}
+.story__points{display:grid;gap:10px;margin-top:20px;padding:0;list-style:none}
+.story__points li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;align-items:start}
+.story__points li::before{content:"";width:8px;height:8px;margin:9px 0 0 4px;border-radius:50%;background:#c2410c}
+.story__note{margin-top:16px;color:var(--home-ink-2);font-size:.9375rem}
+.story__link{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-top:12px;font-weight:500;text-decoration:underline;text-decoration-color:var(--home-rule-2);text-underline-offset:4px}
+.story__link:hover{text-decoration-color:currentColor}
+.story__figure{display:grid;gap:12px;min-width:0}
+.story__art{width:100%;height:auto;border-radius:16px;border:1px solid var(--home-rule);background:var(--home-paper-2)}
+.story__figure figcaption{color:var(--home-ink-2);font-size:.875rem;line-height:1.45}
+:root[data-theme="light"] .story__art--dark,:root:not([data-theme="light"]) .story__art--light{display:none}
+html.save-data .story__art{display:none}
 
-html.slideshow .showcase{padding-bottom:3rem}
-html.slideshow .presenter{max-width:62rem;margin-inline:auto;border-radius:20px}
-html.slideshow .presenter:focus-visible{outline:2px solid var(--color-focus,var(--color-accent));outline-offset:6px}
-html.slideshow .presenter__slides{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
-html.slideshow .slide{grid-area:1/1;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"art art" "badge copy";gap:12px 16px;align-items:start;opacity:0;visibility:hidden;transition:opacity .35s ease,visibility 0s linear .35s;pointer-events:none}
-html.slideshow .slide[data-on],html.slideshow .presenter:not([data-ready]) .slide:first-child{opacity:1;visibility:visible;transition:opacity .35s ease,visibility 0s;pointer-events:auto}
-html.slideshow .slide__art{grid-area:art;aspect-ratio:16/9;object-fit:contain;border-radius:20px;border:1px solid var(--color-rule-2,var(--color-rule));box-shadow:var(--shadow-md)}
-html.slideshow .slide__badge{grid-area:badge;display:inline-flex;align-items:center;gap:8px;align-self:start;justify-self:start;margin-top:6px;padding:6px 14px 6px 12px;border-radius:999px;background:var(--color-paper-2);border:1px solid var(--color-rule);color:var(--color-ink);font-size:.85rem;font-weight:600;line-height:1.2;white-space:nowrap}
-html.slideshow .slide__badge-dot{width:8px;height:8px;border-radius:50%;background:var(--color-accent)}
-html.slideshow .slide__copy{grid-area:copy;min-width:0;padding:0}
-html.slideshow .presenter__bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;min-width:0;margin-top:10px}
-@media (max-width:639px){html.slideshow .slide{grid-template-columns:minmax(0,1fr);grid-template-areas:"art" "badge" "copy";gap:10px}}
-
-.presenter__dots{display:flex;gap:2px}
-.presenter__dot{display:inline-grid;place-items:center;width:44px;height:44px;border:0;background:transparent;cursor:pointer;border-radius:50%}
-.presenter__dot::before{content:"";width:9px;height:9px;border-radius:50%;background:color-mix(in srgb,var(--color-ink) 28%,transparent)}
-.presenter__dot[aria-current="true"]::before{background:var(--color-accent);transform:scale(1.25)}
-.presenter__dot:focus-visible,.presenter__toggle:focus-visible{outline:2px solid var(--color-focus,var(--color-accent));outline-offset:2px}
-.presenter__toggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:0;border-radius:999px;background:var(--gloss-secondary);box-shadow:var(--gloss-secondary-edge);color:var(--color-ink);font:600 .92rem/1 var(--font-body);cursor:pointer}
-.presenter__toggle svg{width:14px;height:14px}
-/* Reduced motion: no autoplay and no fade. The reader moves through the slides with the dots, so there is nothing to pause. */
-@media (prefers-reduced-motion:reduce){html.slideshow .slide,html.slideshow .slide[data-on]{transition:none}.presenter__toggle{display:none}}
-.cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px 20px;margin-top:clamp(1.75rem,4vw,2.75rem)}
-.cta p{color:var(--color-ink-2)}
+/* Closing call to action -------------------------------------------------------------------------------------------------------- */
+.closing{padding:clamp(72px,10vw,128px) 0 clamp(56px,8vw,96px)}
+.closing__inner{display:grid;justify-items:center;gap:16px;text-align:center}
+.closing p{max-width:36rem;color:var(--home-ink-2);text-wrap:pretty}
+.closing p a{color:var(--home-ink);text-underline-offset:3px}
+.btn-solid{display:inline-flex;align-items:center;justify-content:center;min-height:48px;margin-top:8px;padding:0 26px;border-radius:999px;background:var(--home-ink);color:var(--home-paper);font-weight:500;text-decoration:none}
+.btn-solid:hover{opacity:.9}
+/* Section entrances: below the hero, each block fades and rises into place as it scrolls into view. Opacity and transform only, so
+   nothing moves in the layout. Only with motion allowed (html.presenting, set before first paint) and once the script below has shown
+   whatever is already on screen (html.reveal-ready), so nothing visible ever blinks out; without script nothing is hidden. */
+html.presenting.reveal-ready [data-reveal]:not(.is-in){opacity:0;transform:translateY(14px)}
+html.presenting [data-reveal]{transition:opacity .6s cubic-bezier(.2,.7,.2,1),transform .6s cubic-bezier(.2,.7,.2,1)}
+html.presenting [data-reveal="late"]{transition-delay:.08s}
 @media (prefers-reduced-motion:reduce){*:not([data-home-effect] *),*::before,*::after{transition-duration:.01ms!important;animation:none!important}}
 </style>
-<title>VibhavGPT: Private AI Chat, Image Creation and Study</title>
-    <meta name="description" content="Chat, create images and study with VibhavGPT, a private AI workspace for ideas, learning and everyday questions. No ads or data sales. Made by Vibhav Thoota.">
+<title>VibhavOS: Private AI Chat, Image Creation and Study</title>
+    <meta name="description" content="Chat, create images and study with VibhavOS, a private AI workspace for ideas, learning and everyday questions. No ads or data sales. Made by Vibhav Thoota.">
     <meta name="robots" content="index, follow, max-image-preview:large">
     <link rel="canonical" href="https://vibhavgpt.com/home">
     <meta property="og:type" content="website">
-    <meta property="og:site_name" content="VibhavGPT">
-    <meta property="og:title" content="VibhavGPT: Private AI Chat, Image Creation and Study">
-    <meta property="og:description" content="Chat, create images and study with VibhavGPT, a private AI workspace for ideas, learning and everyday questions. No ads or data sales. Made by Vibhav Thoota.">
+    <meta property="og:site_name" content="VibhavOS">
+    <meta property="og:title" content="VibhavOS: Private AI Chat, Image Creation and Study">
+    <meta property="og:description" content="Chat, create images and study with VibhavOS, a private AI workspace for ideas, learning and everyday questions. No ads or data sales. Made by Vibhav Thoota.">
     <meta property="og:url" content="https://vibhavgpt.com/home">
     <meta property="og:image" content="https://vibhavgpt.com/brand/vibhavgpt-icon-512.png">
-    <meta property="og:image:alt" content="VibhavGPT brand icon">
+    <meta property="og:image:alt" content="VibhavOS brand icon">
     <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="VibhavGPT: Private AI Chat, Image Creation and Study">
-    <meta name="twitter:description" content="Chat, create images and study with VibhavGPT, a private AI workspace for ideas, learning and everyday questions. No ads or data sales. Made by Vibhav Thoota.">
-    <script id="vibhavgpt-structured-data" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://vibhavgpt.com/#organization","name":"VibhavGPT","url":"https://vibhavgpt.com/home","logo":"https://vibhavgpt.com/brand/vibhavgpt-icon-512.png","email":"support@vibhavgpt.com","founder":{"@type":"Person","@id":"https://vibhavgpt.com/#founder","name":"Vibhav Thoota","jobTitle":"Founder"}},{"@type":"WebSite","@id":"https://vibhavgpt.com/#website","name":"VibhavGPT","url":"https://vibhavgpt.com/","publisher":{"@id":"https://vibhavgpt.com/#organization"},"creator":{"@id":"https://vibhavgpt.com/#founder"}},{"@type":"SoftwareApplication","@id":"https://vibhavgpt.com/#software","name":"VibhavGPT","url":"https://vibhavgpt.com/home","applicationCategory":"ProductivityApplication","operatingSystem":"Web, Android","publisher":{"@id":"https://vibhavgpt.com/#organization"},"creator":{"@id":"https://vibhavgpt.com/#founder"}}]}</script>
+    <meta name="twitter:title" content="VibhavOS: Private AI Chat, Image Creation and Study">
+    <meta name="twitter:description" content="Chat, create images and study with VibhavOS, a private AI workspace for ideas, learning and everyday questions. No ads or data sales. Made by Vibhav Thoota.">
+    <script id="vibhavgpt-structured-data" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://vibhavgpt.com/#organization","name":"VibhavOS","url":"https://vibhavgpt.com/home","logo":"https://vibhavgpt.com/brand/vibhavgpt-icon-512.png","email":"support@vibhavgpt.com","founder":{"@type":"Person","@id":"https://vibhavgpt.com/#founder","name":"Vibhav Thoota","jobTitle":"Founder"}},{"@type":"WebSite","@id":"https://vibhavgpt.com/#website","name":"VibhavOS","url":"https://vibhavgpt.com/","publisher":{"@id":"https://vibhavgpt.com/#organization"},"creator":{"@id":"https://vibhavgpt.com/#founder"}},{"@type":"SoftwareApplication","@id":"https://vibhavgpt.com/#software","name":"VibhavOS","url":"https://vibhavgpt.com/home","applicationCategory":"ProductivityApplication","operatingSystem":"Web, Android","publisher":{"@id":"https://vibhavgpt.com/#organization"},"creator":{"@id":"https://vibhavgpt.com/#founder"}}]}</script>
   <link rel="stylesheet" href="/theme/site-footer.css" />
 </head>
 <body>
-<div class="splash-bg" data-home-effect="splash-cursor" aria-hidden="true"></div>
 <a class="skip" href="#main">Skip to content</a>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
- <!-- The rim lens: pushes the backdrop outward near the edges, as curved
-      glass would. Used only on a backdrop layer, never on labels. -->
- <filter id="lg-lens" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-  <feImage result="map" preserveAspectRatio="none" href="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100' preserveAspectRatio='none'%3E%3ClinearGradient id='x'%3E%3Cstop offset='0' stop-color='%23f00'/%3E%3Cstop offset='.12' stop-color='%23800'/%3E%3Cstop offset='.88' stop-color='%23800'/%3E%3Cstop offset='1' stop-color='%23000'/%3E%3C/linearGradient%3E%3ClinearGradient id='y' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230f0'/%3E%3Cstop offset='.24' stop-color='%23080'/%3E%3Cstop offset='.76' stop-color='%23080'/%3E%3Cstop offset='1' stop-color='%23000'/%3E%3C/linearGradient%3E%3Crect width='100' height='100' fill='url(%23x)'/%3E%3Crect width='100' height='100' fill='url(%23y)' style='mix-blend-mode:screen'/%3E%3C/svg%3E"/>
-  <feDisplacementMap in="SourceGraphic" in2="map" scale="12" xChannelSelector="R" yChannelSelector="G"/>
- </filter>
-</svg>
-<header class="nav lg lg-m" id="top-nav">
- <a class="brand" href="/home"><img src="/brand/vibhavgpt-icon-64.png" srcset="/brand/vibhavgpt-icon-64.png 1x, /brand/vibhavgpt-icon-192.png 3x" width="22" height="22" alt=""><span>VibhavGPT</span></a>
- <nav class="nav-links" aria-label="Main navigation">
-  <a href="/pricing">Pricing</a><a href="/apps">Apps</a><a href="/guarantee">Guarantee</a><a href="/app" id="nav-signin">Sign in</a><a class="avatar-chip" href="/app" id="nav-avatar" hidden aria-label="Open your workspace"></a>
+<header class="site-header" id="top-nav">
+ <div class="site-header__bar">
+  <a class="brand" href="/"><img src="/brand/vibhavgpt-icon-64.png" srcset="/brand/vibhavgpt-icon-64.png 1x, /brand/vibhavgpt-icon-192.png 3x" width="24" height="24" alt=""><span>VibhavOS</span></a>
+  <nav class="site-nav" aria-label="Main navigation">
+   <a href="#models">Models</a><a href="#study">Study</a><a href="#build">Build</a><a href="/pricing">Pricing</a><a href="/apps">Apps</a>
+  </nav>
+  <div class="site-header__end">
+   <a class="header-cta" href="/app" id="nav-signin">Sign in</a>
+   <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-menu" aria-label="Open menu"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6.5h14M3 13.5h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+  </div>
+ </div>
+ <nav class="site-menu" id="site-menu" aria-label="Menu" hidden>
+  <a href="#models">Models</a><a href="#study">Study</a><a href="#build">Build</a><a href="/pricing">Pricing</a><a href="/apps">Apps</a><a href="/signup" id="menu-start">Get started free</a>
  </nav>
- <a class="btn btn-primary" href="/signup" id="nav-enroll">Get started</a>
- <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-sheet" aria-label="Open menu"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6.5h14M3 13.5h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
 </header>
-<div class="sheet lg lg-l" id="site-sheet" aria-label="Menu" hidden>
- <a href="/pricing">Pricing</a><a href="/apps">Apps</a><a href="/guarantee">Guarantee</a><a href="/app" id="sheet-signin">Sign in</a>
- <a class="btn btn-primary" href="/signup" id="sheet-enroll">Get started</a>
-</div>
 
 <main id="main">
  <section class="hero" aria-labelledby="hero-title">
-  <div class="hero__grid">
-   <div class="hero__copy">
-    <h1 id="hero-title">AI chat, study tools and image creation.</h1>
-    <p class="hero__lead">Ask questions, make images, study with flashcards and quizzes, and get diagrams drawn in the reply. It is one private website and app.</p>
-    <p class="hero__note">Free to start. We never train on your chats, sell your data, or show ads.</p>
-    <div class="actions">
-     <a class="btn btn-primary" href="/signup" id="hero-start">Get started free</a>
-     <a class="btn btn-quiet" href="#showcase" id="hero-explore">Explore features</a>
-    </div>
-   </div>
-   <div class="hero__mark" data-home-effect="logo-reveal"><img src="/brand/vibhavgpt-icon-512.png" width="512" height="512" alt="VibhavGPT" decoding="async"></div>
+  <div class="hero__panel">
+   <h1 id="hero-title">Think, study, and build with AI that respects your privacy.</h1>
+   <p class="hero__lead">Turn your notes into practice, make something you can use, or get help with an everyday question. No ads. We never sell your data or train on your chats.</p>
+   <a class="hero__cta" href="/signup" id="hero-start">Get started free</a>
   </div>
  </section>
 
  <section class="orbits" id="models" aria-labelledby="models-title">
-  <div class="wrap orbits__head">
+  <div class="wrap orbits__head" data-reveal>
    <h2 id="models-title">Models</h2>
-   <p>Seven VibhavGPT models, each made for a different kind of work.</p>
+   <p>Seven VibhavOS models and the extended catalog, each made for a different kind of work.</p>
   </div>
-  <!-- The interactive stage loads here when it is about to be seen (src/orbit-showcase-island.jsx). The build writes the same five
-       models into it as a plain list (scripts/prerender-public.js), which stays for crawlers, readers without script and readers
-       saving data. --orbit-track is the stage's scroll length in stage heights; a test keeps it equal to the component's. -->
-  <div class="orbits__stage" data-home-effect="orbit-showcase" style="--orbit-track:5.2"><!-- orbit-showcase --></div>
+  <!-- The interactive stage loads here when it is about to be seen (src/orbit-showcase-island.jsx). The build writes the same models
+       into it as a plain list (scripts/prerender-public.js), which stays for crawlers, readers without script and readers saving
+       data. --orbit-track is the stage's scroll length in stage heights; a test keeps it equal to the component's. -->
+  <div class="orbits__stage" data-home-effect="orbit-showcase" style="--orbit-track:5.9"><!-- orbit-showcase --></div>
  </section>
 
- <section class="showcase" id="showcase" aria-labelledby="showcase-title">
-  <div class="wrap">
-   <h2 id="showcase-title">Features</h2>
-   <div class="presenter" id="presenter" role="group" aria-roledescription="carousel" aria-label="VibhavGPT features" tabindex="0">
-    <div class="presenter__slides" aria-live="off">
-    <article class="slide" id="slide-chat" data-i="0">
-     <span class="slide__badge"><span class="slide__badge-dot" aria-hidden="true"></span>Chat</span>
-     <img class="slide__art slide__art--dark" src="/home/artwork/chat-dark.webp" width="1280" height="720" alt="A VibhavGPT conversation about Jupiter's moons, with a table and a short code example." loading="lazy" decoding="async"><img class="slide__art slide__art--light" src="/home/artwork/chat-light.webp" width="1280" height="720" alt="A VibhavGPT conversation about Jupiter's moons, with a table and a short code example." loading="lazy" decoding="async">
-     <div class="slide__copy"><h3><a href="/app/chat">Chat</a></h3><p>Ask a question and read the answer in a conversation.</p></div>
-    </article>
-    <article class="slide" id="slide-image" data-i="1">
-     <span class="slide__badge"><span class="slide__badge-dot" aria-hidden="true"></span>Images</span>
-     <img class="slide__art slide__art--dark" src="/home/artwork/image-dark.webp" width="1280" height="720" alt="An image made from a written description." loading="lazy" decoding="async"><img class="slide__art slide__art--light" src="/home/artwork/image-light.webp" width="1280" height="720" alt="An image made from a written description." loading="lazy" decoding="async">
-     <div class="slide__copy"><h3><a href="/pricing">Image creation</a></h3><p>Describe a picture and see it made. Included with Plus and Pro.</p></div>
-    </article>
-    <article class="slide" id="slide-study" data-i="2">
-     <span class="slide__badge"><span class="slide__badge-dot" aria-hidden="true"></span>Study</span>
-     <img class="slide__art slide__art--dark" src="/home/artwork/study-dark.webp" width="1280" height="720" alt="A flashcard in Study." loading="lazy" decoding="async"><img class="slide__art slide__art--light" src="/home/artwork/study-light.webp" width="1280" height="720" alt="A flashcard in Study." loading="lazy" decoding="async">
-     <div class="slide__copy"><h3><a href="/app/study">Study</a></h3><p>Make flashcards and a quiz from an answer.</p></div>
-    </article>
-    <article class="slide" id="slide-diagrams" data-i="3">
-     <span class="slide__badge"><span class="slide__badge-dot" aria-hidden="true"></span>Diagrams</span>
-     <img class="slide__art slide__art--dark" src="/home/artwork/diagrams-dark.webp" width="1280" height="720" alt="A diagram drawn in a reply." loading="lazy" decoding="async"><img class="slide__art slide__art--light" src="/home/artwork/diagrams-light.webp" width="1280" height="720" alt="A diagram drawn in a reply." loading="lazy" decoding="async">
-     <div class="slide__copy"><h3><a href="/app/chat">Diagrams</a></h3><p>Ask for a diagram and it appears in the reply.</p></div>
-    </article>
-    <article class="slide" id="slide-guarantee" data-i="4">
-     <span class="slide__badge"><span class="slide__badge-dot" aria-hidden="true"></span>The VibhavGPT Guarantee</span>
-     <img class="slide__art slide__art--dark" src="/home/artwork/guarantee-dark.webp" width="1280" height="720" alt="The VibhavGPT Guarantee." loading="lazy" decoding="async"><img class="slide__art slide__art--light" src="/home/artwork/guarantee-light.webp" width="1280" height="720" alt="The VibhavGPT Guarantee." loading="lazy" decoding="async">
-     <div class="slide__copy"><h3><a href="/guarantee">The VibhavGPT Guarantee</a></h3><p>We never train on your chats, sell your data, or show ads.</p></div>
-    </article>
-    </div>
-    <div class="presenter__bar">
-     <div class="presenter__dots" role="group" aria-label="Choose a feature">
-      <button type="button" class="presenter__dot" aria-label="Show Chat"></button><button type="button" class="presenter__dot" aria-label="Show Image creation"></button><button type="button" class="presenter__dot" aria-label="Show Study"></button><button type="button" class="presenter__dot" aria-label="Show Diagrams"></button><button type="button" class="presenter__dot" aria-label="Show The VibhavGPT Guarantee"></button>
-     </div>
-     <button type="button" class="presenter__toggle" aria-pressed="false"><svg viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><rect x="2" y="1.5" width="3.5" height="11" rx="1"/><rect x="8.5" y="1.5" width="3.5" height="11" rx="1"/></svg><span>Pause</span></button>
-    </div>
+ <section class="story" id="study" aria-labelledby="study-title">
+  <div class="wrap story__grid">
+   <div class="story__copy" data-reveal>
+    <p class="story__eyebrow">Study</p>
+    <h2 id="study-title">Turn your notes into your next study session.</h2>
+    <p>Paste your notes or name a topic. Study makes flashcards to drill, a quiz to check yourself, and a diagram when a picture explains it better.</p>
+    <ul class="story__points">
+     <li>Flashcards you can flip, shuffle and mark as known</li>
+     <li>A quiz, one question at a time</li>
+     <li>Diagrams drawn right in the answer</li>
+    </ul>
+    <a class="story__link" href="/app/study">Open Study</a>
    </div>
-   <div class="cta"><p>You can start on the free plan.</p><a class="btn btn-primary" href="/signup">Get started free</a></div>
+   <figure class="story__figure" data-reveal="late">
+    <img class="story__art story__art--light" src="/home/artwork/story-study-light.webp" width="960" height="670" alt="A quiz in VibhavOS Study: question 1 of 2, which moon is heated most by tidal flexing, with four answers." loading="lazy" decoding="async"><img class="story__art story__art--dark" src="/home/artwork/story-study-dark.webp" width="960" height="670" alt="A quiz in VibhavOS Study: question 1 of 2, which moon is heated most by tidal flexing, with four answers." loading="lazy" decoding="async">
+    <figcaption>A capture of Study, made from example notes on Jupiter's moons.</figcaption>
+   </figure>
+  </div>
+ </section>
+
+ <section class="story story--flip" id="build" aria-labelledby="build-title">
+  <div class="wrap story__grid">
+   <div class="story__copy" data-reveal>
+    <p class="story__eyebrow">Build</p>
+    <h2 id="build-title">Describe a small app, then run it and download it.</h2>
+    <p>Tell Build what you want and VibhavOS Tecton writes the files. Preview runs the project in a sandbox in your browser, and Download ZIP gives you the code. Not every request works on the first try, so you can ask for changes and keep each version.</p>
+    <ul class="story__points">
+     <li>Web pages, small React apps and simple 3D models</li>
+     <li>Preview in an isolated sandbox</li>
+     <li>Download the files as a ZIP</li>
+    </ul>
+    <p class="story__note">Build is included in the Pro and Max plans.</p>
+    <a class="story__link" href="/pricing">See plans</a>
+   </div>
+   <figure class="story__figure" data-reveal="late">
+    <img class="story__art story__art--light" src="/home/artwork/story-build-light.webp" width="960" height="1070" alt="A Build project named Focus timer, version 1 with three files, running in Preview: a 25:00 countdown with Start and Reset buttons, and a Download ZIP button." loading="lazy" decoding="async"><img class="story__art story__art--dark" src="/home/artwork/story-build-dark.webp" width="960" height="1070" alt="A Build project named Focus timer, version 1 with three files, running in Preview: a 25:00 countdown with Start and Reset buttons, and a Download ZIP button." loading="lazy" decoding="async">
+    <figcaption>Example project, shown in Build's Preview. The prompt was: "Build a 25-minute focus timer with Start and Reset buttons."</figcaption>
+   </figure>
+  </div>
+ </section>
+
+ <section class="closing" aria-labelledby="closing-title">
+  <div class="wrap closing__inner" data-reveal>
+   <h2 id="closing-title">Start with the free plan.</h2>
+   <p>No ads, no data sales, and no training on your chats. Read how in the <a href="/privacy">Privacy Policy</a> and <a href="/guarantee">the VibhavOS Guarantee</a>.</p>
+   <a class="btn-solid" href="/signup" id="closing-start">Get started free</a>
   </div>
  </section>
 </main>
 
-<!-- site-footer:start --><footer class="site-footer"><div class="site-footer__brand"><a class="site-footer__mark" href="/home"><img src="/brand/vibhavgpt-icon-64.png" alt="" width="24" height="24" /><span>VibhavGPT</span></a><a class="site-footer__support" href="mailto:support@vibhavgpt.com">support@vibhavgpt.com</a></div><nav class="site-footer__links" aria-label="Site"><ul><li><a href="/guarantee">The VibhavGPT Guarantee</a></li><li><a href="/privacy">Privacy Policy</a></li><li><a href="/terms">Terms of Service</a></li><li><a href="/account-deletion">Account deletion</a></li><li><a href="https://github.com/Shourya-Thoota/vibhavgpt" target="_blank" rel="noopener noreferrer" aria-label="Source code (opens in a new tab)">Source code</a></li></ul></nav><nav class="site-footer__social" aria-label="VibhavGPT on social media"><ul><li><a href="https://www.youtube.com/@vibhavthoota" target="_blank" rel="noopener noreferrer" aria-label="VibhavGPT on YouTube, @vibhavthoota (opens in a new tab)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5.5" width="18" height="13" rx="4"/><path d="m10.5 9.5 4 2.5-4 2.5z"/></svg><span>YouTube</span></a></li><li><a href="https://www.instagram.com/vibhavgpt.ai/" target="_blank" rel="noopener noreferrer" aria-label="VibhavGPT on Instagram, @vibhavgpt.ai (opens in a new tab)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="3.75"/><path d="M17 7h.01"/></svg><span>Instagram</span></a></li><li><a href="https://x.com/VibhavGPT" target="_blank" rel="noopener noreferrer" aria-label="VibhavGPT on X, @VibhavGPT (opens in a new tab)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.5 4h4.2l10.8 16h-4.2z"/><path d="M19.5 4 13.3 11.1M4.5 20l6.2-7.1"/></svg><span>X</span></a></li><li><a href="https://bsky.app/profile/vibhavgpt.bsky.social" target="_blank" rel="noopener noreferrer" aria-label="VibhavGPT on Bluesky, @vibhavgpt.bsky.social (opens in a new tab)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 11.2C10.6 8.4 7.3 4.7 4.8 4.2 3.6 4 3 4.6 3 5.8c0 1.1.5 4.5.9 5.4.8 1.9 3 2.4 5 2.1-3 .6-4.6 2.3-2.4 4.5 2.4 2.4 4.4.2 5.5-3 1.1 3.2 3.1 5.4 5.5 3 2.2-2.2.6-3.9-2.4-4.5 2 .3 4.2-.2 5-2.1.4-.9.9-4.3.9-5.4 0-1.2-.6-1.8-1.8-1.6-2.5.5-5.8 4.2-7.2 7z"/></svg><span>Bluesky</span></a></li><li><a href="https://www.reddit.com/user/Cool-Issue-2311/" target="_blank" rel="noopener noreferrer" aria-label="VibhavGPT on Reddit, u/Cool-Issue-2311 (opens in a new tab)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="14" rx="7.5" ry="5.5"/><path d="M9.5 16.3c1.5.9 3.5.9 5 0"/><path d="m12 8.5 1.1-4.3 3.6.9"/><circle cx="18" cy="5.4" r="1.1"/><path d="M9 13.2h.01M15 13.2h.01"/></svg><span>Reddit</span></a></li><li><a href="https://www.threads.net/@vibhavgpt.ai" target="_blank" rel="noopener noreferrer" aria-label="VibhavGPT on Threads, @vibhavgpt.ai (opens in a new tab)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16.6 10.6c-.3-2.6-2-4.1-4.5-4.1-2.3 0-3.9 1.3-4.4 3.3"/><path d="M15.5 11.4c-1.4-.6-3.4-.7-4.8-.2-1.4.5-2 1.6-1.8 2.7.3 1.4 1.8 2.1 3.4 2 2.4-.2 3.6-1.8 3.6-5.1 0-4.5-2-7.3-6-7.3S4 6.6 4 12s2.6 8.3 7.9 8.3c3.3 0 5.6-1.3 6.8-3.6.9-1.9.5-4.1-1.1-5.3"/></svg><span>Threads</span></a></li><li><a href="https://github.com/Shourya-Thoota" target="_blank" rel="noopener noreferrer" aria-label="VibhavGPT on GitHub, @Shourya-Thoota (opens in a new tab)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 19c-4 1.3-4-2-5.5-2.5M14.5 21v-3.4c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.3 4.3 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.7 11.7 0 0 0-6.2 0C6.1 3 5.1 3.3 5.1 3.3a4.3 4.3 0 0 0-.1 3.2A4.6 4.6 0 0 0 3.7 9.6c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg><span>GitHub</span></a></li></ul></nav><p class="site-footer__credit">Made by Vibhav Thoota</p></footer><!-- site-footer:end -->
+<!-- site-footer:start --><footer class="site-footer"><div class="site-footer__top"><div class="site-footer__brand"><a class="site-footer__mark" href="/"><img src="/brand/vibhavgpt-icon-64.png" alt="" width="24" height="24" /><span>VibhavOS</span></a><span class="site-footer__contact"><a class="site-footer__support" href="mailto:support@vibhavgpt.com">Email support</a><button type="button" class="site-footer__copy" aria-live="polite" onclick="var b=this;var done=function(t){b.textContent=t;clearTimeout(b._t);b._t=setTimeout(function(){b.textContent='Copy email';},2000);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText('support@vibhavgpt.com').then(function(){done('Copied');},function(){done('Use the email link');});}else{done('Use the email link');}">Copy email</button></span><div class="site-footer__maker"><p class="site-footer__wordmark">Vibhav Thoota</p><p class="site-footer__credit">© 2026 Vibhav Thoota</p></div></div><nav class="site-footer__links" aria-label="Site"><div class="site-footer__group"><p class="site-footer__heading">Product</p><ul><li><a href="/pricing">Pricing</a></li><li><a href="/apps">Apps</a></li><li><a href="/android">Android</a></li><li><a href="/vibhavgpt-windows">Windows</a></li></ul></div><div class="site-footer__group"><p class="site-footer__heading">Resources</p><ul><li><a href="/guarantee">The VibhavOS Guarantee</a></li><li><a href="/sources">Sources</a></li><li><a href="https://github.com/Shourya-Thoota/vibhavos" target="_blank" rel="noopener noreferrer" aria-label="Source code (opens in a new tab)">Source code</a></li></ul></div><div class="site-footer__group"><p class="site-footer__heading">Legal</p><ul><li><a href="/privacy">Privacy Policy</a></li><li><a href="/terms">Terms of Service</a></li><li><a href="/account-deletion">Account deletion</a></li></ul></div><div class="site-footer__group"><p class="site-footer__heading">Company</p><ul><li><a href="https://vibhavthoota.dev" target="_blank" rel="noopener noreferrer" aria-label="Vibhav Thoota (opens in a new tab)">Vibhav Thoota</a></li><li><a href="https://vibhavgpt.org" target="_blank" rel="noopener noreferrer" aria-label="About VibhavOS (opens in a new tab)">About VibhavOS</a></li></ul></div></nav></div><div class="site-footer__bottom"><nav class="site-footer__social" aria-label="VibhavOS on social media"><ul class="social-links"><li><a class="social-links__link" href="https://www.reddit.com/user/VibhavGPT/" target="_blank" rel="noopener noreferrer" aria-label="VibhavOS on Reddit (opens in a new tab)"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 0C5.373 0 0 5.373 0 12c0 3.314 1.343 6.314 3.515 8.485l-2.286 2.286C.775 23.225 1.097 24 1.738 24H12c6.627 0 12-5.373 12-12S18.627 0 12 0Zm4.388 3.199c1.104 0 1.999.895 1.999 1.999 0 1.105-.895 2-1.999 2-.946 0-1.739-.657-1.947-1.539v.002c-1.147.162-2.032 1.15-2.032 2.341v.007c1.776.067 3.4.567 4.686 1.363.473-.363 1.064-.58 1.707-.58 1.547 0 2.802 1.254 2.802 2.802 0 1.117-.655 2.081-1.601 2.531-.088 3.256-3.637 5.876-7.997 5.876-4.361 0-7.905-2.617-7.998-5.87-.954-.447-1.614-1.415-1.614-2.538 0-1.548 1.255-2.802 2.803-2.802.645 0 1.239.218 1.712.585 1.275-.79 2.881-1.291 4.64-1.365v-.01c0-1.663 1.263-3.034 2.88-3.207.188-.911.993-1.595 1.959-1.595Zm-8.085 8.376c-.784 0-1.459.78-1.506 1.797-.047 1.016.64 1.429 1.426 1.429.786 0 1.371-.369 1.418-1.385.047-1.017-.553-1.841-1.338-1.841Zm7.406 0c-.786 0-1.385.824-1.338 1.841.047 1.017.634 1.385 1.418 1.385.785 0 1.473-.413 1.426-1.429-.046-1.017-.721-1.797-1.506-1.797Zm-3.703 4.013c-.974 0-1.907.048-2.77.135-.147.015-.241.168-.183.305.483 1.154 1.622 1.964 2.953 1.964 1.33 0 2.47-.81 2.953-1.964.057-.137-.037-.29-.184-.305-.863-.087-1.795-.135-2.769-.135Z"/></svg><span class="social-links__label">Reddit</span></a></li><li><a class="social-links__link" href="https://x.com/vibhavgpt" target="_blank" rel="noopener noreferrer" aria-label="VibhavOS on X (opens in a new tab)"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z"/></svg><span class="social-links__label">X</span></a></li><li><a class="social-links__link" href="https://www.instagram.com/vibhavgpt.ai" target="_blank" rel="noopener noreferrer" aria-label="VibhavOS on Instagram (opens in a new tab)"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077"/></svg><span class="social-links__label">Instagram</span></a></li><li><a class="social-links__link" href="https://www.threads.com/@vibhavgpt.ai" target="_blank" rel="noopener noreferrer" aria-label="VibhavOS on Threads (opens in a new tab)"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M18.263 11.097c-.03-3.486-1.92-5.586-5.111-5.586-2.13 0-3.922.963-4.863 2.499l2.062 1.438c.535-.843 1.272-1.543 2.628-1.543 1.528 0 2.318.85 2.544 2.431a15 15 0 0 0-2.236-.173c-4.125 0-6.068 1.867-6.068 4.336s1.943 3.99 4.804 3.99c3.139 0 5.013-2.115 5.781-4.735.798.361 1.348 1.204 1.348 2.47 0 3.387-3.907 5.232-7.22 5.232-4.885 0-8.077-3.207-8.077-8.424 0-6.392 4.223-10.487 9.9-10.487 3.808 0 5.69 1.671 6.97 3.914l2.108-1.475C21.44 2.078 18.331 0 13.663 0 6.227 0 1.168 5.277 1.168 12.934c0 7 4.953 11.066 10.856 11.066 4.878 0 9.809-2.846 9.809-7.716 0-2.545-1.46-4.231-3.569-5.187m-6.33 4.855c-1.077 0-2.026-.512-2.026-1.453 0-1.483 1.822-1.934 3.606-1.934.678 0 1.34.045 1.927.173-.422 1.927-1.671 3.215-3.508 3.214Z"/></svg><span class="social-links__label">Threads</span></a></li><li><a class="social-links__link" href="https://bsky.app/profile/vibhavgpt.bsky.social" target="_blank" rel="noopener noreferrer" aria-label="VibhavOS on Bluesky (opens in a new tab)"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M5.202 2.857C7.954 4.922 10.913 9.11 12 11.358c1.087-2.247 4.046-6.436 6.798-8.501C20.783 1.366 24 .213 24 3.883c0 .732-.42 6.156-.667 7.037-.856 3.061-3.978 3.842-6.755 3.37 4.854.826 6.089 3.562 3.422 6.299-5.065 5.196-7.28-1.304-7.847-2.97-.104-.305-.152-.448-.153-.327 0-.121-.05.022-.153.327-.568 1.666-2.782 8.166-7.847 2.97-2.667-2.737-1.432-5.473 3.422-6.3-2.777.473-5.899-.308-6.755-3.369C.42 10.04 0 4.615 0 3.883c0-3.67 3.217-2.517 5.202-1.026"/></svg><span class="social-links__label">Bluesky</span></a></li><li><a class="social-links__link" href="https://facebook.com/vibhavgpt" target="_blank" rel="noopener noreferrer" aria-label="VibhavOS on Facebook (opens in a new tab)"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/></svg><span class="social-links__label">Facebook</span></a></li><li><a class="social-links__link" href="https://youtube.com/@vibhavthoota" target="_blank" rel="noopener noreferrer" aria-label="VibhavOS on YouTube (opens in a new tab)"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg><span class="social-links__label">YouTube</span></a></li><li><a class="social-links__link" href="https://github.com/Shourya-Thoota/vibhavos" target="_blank" rel="noopener noreferrer" aria-label="VibhavOS on GitHub (opens in a new tab)"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg><span class="social-links__label">GitHub</span></a></li></ul></nav><p class="site-footer__preferred"><a href="https://www.google.com/preferences/source?q=vibhavgpt.com" target="_blank" rel="noopener noreferrer" aria-label="Add vibhavgpt.com to Preferred Sources (opens in a new tab)"><img src="/brand/logos/google-g.png" width="16" height="16" alt="" /><span>Add vibhavgpt.com to Preferred Sources</span></a><a href="https://www.google.com/preferences/source?q=vibhavthoota.dev" target="_blank" rel="noopener noreferrer" aria-label="Add vibhavthoota.dev to Preferred Sources (opens in a new tab)"><img src="/brand/logos/google-g.png" width="16" height="16" alt="" /><span>Add vibhavthoota.dev to Preferred Sources</span></a></p><a class="site-footer__site" href="https://vibhavthoota.dev" target="_blank" rel="noopener noreferrer" aria-label="vibhavthoota.dev (opens in a new tab)">vibhavthoota.dev</a></div><p class="site-footer__legal">Android is a trademark of Google LLC. The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License. Windows and Microsoft are trademarks of the Microsoft group of companies. All other trademarks belong to their respective owners.</p></footer><!-- site-footer:end -->
 
 <script>
+// Section entrances (see the [data-reveal] styles). What is on screen now is shown at once, in the same task that arms the rest, so
+// nothing visible is hidden; the rest shows the first time it scrolls into view.
 (() => {
- // The nav starts signed-out, which is a safe first paint. A visitor with a
- // session gets "Open workspace" once /api/me answers. This static file has no
- // build step, so it resolves the API host the way the other static pages do.
+ const root = document.documentElement;
+ if (!root.classList.contains("presenting") || !("IntersectionObserver" in window)) return;
+ const blocks = Array.from(document.querySelectorAll("[data-reveal]"));
+ const observer = new IntersectionObserver((entries) => {
+  for (const entry of entries) if (entry.isIntersecting) { entry.target.classList.add("is-in"); observer.unobserve(entry.target); }
+ }, { rootMargin: "0px 0px -8% 0px" });
+ for (const block of blocks) {
+  if (block.getBoundingClientRect().top < window.innerHeight) block.classList.add("is-in");
+  else observer.observe(block);
+ }
+ root.classList.add("reveal-ready");
+})();
+</script>
+<script>
+(() => {
+ // The page starts signed-out, which is a safe first paint. A visitor with a session gets "Open app" and "Open VibhavOS" once /api/me
+ // answers. This static file has no build step, so it resolves the API host the way the other static pages do.
  const apiBase = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "" : `https://api.${location.hostname.replace(/^www\./, "")}`;
  fetch(`${apiBase}/api/me`, { credentials: "include", cache: "no-store" })
   .then((response) => (response.ok ? response.json() : null))
   .then((data) => {
    const user = data?.user;
    if (!user) return;
-   // The accent saved to the account, so the page shows the same colours as the app on every device. Only a known id is applied.
+   // The accent saved to the account, so the app shows the same colours on every device. Only a known id is applied.
    if (/^(cerulean|nebula|ember|pine|amber)$/.test(user.accent || "")) {
     document.documentElement.setAttribute("data-accent", user.accent);
     try { localStorage.setItem("vibhavgpt-accent", user.accent); } catch (error) { /* storage blocked */ }
    }
-   const displayName = user.name?.trim() || user.email.split("@")[0];
-   const initials = displayName.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
-   document.getElementById("nav-signin")?.remove();
-   const avatar = document.getElementById("nav-avatar");
-   if (avatar) {
-    avatar.textContent = initials || "V";
-    avatar.hidden = false;
-    // The picture the person uploaded, else the Google photo the server vouched for. The initials stay underneath if it fails.
-    const source = user.pictureVersion ? `${apiBase}/api/profile/picture?v=${encodeURIComponent(user.pictureVersion)}` : (typeof user.image === "string" ? user.image : "");
-    if (source) {
-     const photo = document.createElement("img");
-     photo.alt = ""; photo.width = 36; photo.height = 36; photo.referrerPolicy = "no-referrer"; photo.decoding = "async";
-     photo.addEventListener("error", () => photo.remove());
-     photo.src = source;
-     avatar.append(photo);
-    }
+   const signin = document.getElementById("nav-signin");
+   if (signin) { signin.textContent = "Open app"; signin.href = "/app"; }
+   for (const id of ["hero-start", "closing-start", "menu-start"]) {
+    const link = document.getElementById(id);
+    if (link) { link.textContent = "Open VibhavOS"; link.href = "/app"; }
    }
-   const enroll = document.getElementById("nav-enroll");
-   if (enroll) { enroll.textContent = "Open workspace"; enroll.href = "/app"; }
-   const sheetSignin = document.getElementById("sheet-signin");
-   if (sheetSignin) sheetSignin.hidden = true;
-   const sheetEnroll = document.getElementById("sheet-enroll");
-   if (sheetEnroll) { sheetEnroll.textContent = "Open workspace"; sheetEnroll.href = "/app"; }
+   document.documentElement.dataset.signedIn = "";
   })
   .catch(() => {});
 
- // Mobile menu: opens from the bar, closes on Escape, a link or outside, and
- // returns focus to the button.
+ // Phone menu: opens from the bar, closes on Escape, a link, or a tap outside, and returns focus to the button.
  const toggle = document.querySelector(".menu-toggle");
- const sheet = document.getElementById("site-sheet");
+ const menu = document.getElementById("site-menu");
  const setOpen = (open, returnFocus = true) => {
-  sheet.toggleAttribute("data-open", open);
-  sheet.toggleAttribute("hidden", !open);
+  menu.hidden = !open;
   toggle.setAttribute("aria-expanded", String(open));
   toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
-  if (open) sheet.querySelector("a")?.focus();
+  if (open) menu.querySelector("a")?.focus();
   else if (returnFocus) toggle.focus();
  };
- toggle.addEventListener("click", () => setOpen(!sheet.hasAttribute("data-open")));
- sheet.addEventListener("click", (event) => { if (event.target.closest("a")) setOpen(false, false); });
- document.addEventListener("keydown", (event) => { if (event.key === "Escape" && sheet.hasAttribute("data-open")) setOpen(false); });
- document.addEventListener("click", (event) => { if (sheet.hasAttribute("data-open") && !sheet.contains(event.target) && !toggle.contains(event.target)) setOpen(false, false); });
- window.addEventListener("resize", () => { if (window.innerWidth >= 768 && sheet.hasAttribute("data-open")) setOpen(false, false); });
-
- // Rim lens: Chromium can filter a backdrop through SVG. Other engines keep
- // the same material without the bent edge.
- if (navigator.userAgentData?.brands?.some((brand) => /Chromium/.test(brand.brand))) document.documentElement.classList.add("lens");
-
+ toggle.addEventListener("click", () => setOpen(menu.hidden));
+ menu.addEventListener("click", (event) => { if (event.target.closest("a")) setOpen(false, false); });
+ document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !menu.hidden) setOpen(false); });
+ document.addEventListener("click", (event) => { if (!menu.hidden && !menu.contains(event.target) && !toggle.contains(event.target)) setOpen(false, false); });
+ window.addEventListener("resize", () => { if (window.innerWidth > 860 && !menu.hidden) setOpen(false, false); });
 })();
- // Features: a slide show of five static slides. It changes slide by itself every 6 seconds, unless the reader has asked for reduced
- // motion (then the dots are the only way on). The pause button stops and resumes it; a dot or an arrow key goes to that slide and
- // restarts the six seconds. It also holds while the tab is hidden, while the show is off screen, on hover, and on keyboard focus.
- // Slides are announced (aria-live) only when the reader changes them, never on autoplay. The page's scroll has no part in it.
- (() => {
-  const presenter = document.getElementById("presenter");
-  if (!presenter) return;
-  const root = document.documentElement;
-  const frame = presenter.querySelector(".presenter__slides");
-  const slides = [...presenter.querySelectorAll(".slide")];
-  // A reader who asked to save data gets the words and no pictures (the head script sets html.save-data, which hides them before they load).
-  if (root.classList.contains("save-data")) presenter.classList.add("presenter--text");
-  const motion = matchMedia("(prefers-reduced-motion:no-preference)");
-  const INTERVAL = 6000;
-  let index = 0; let timer = 0; let paused = false; let hover = false; let focus = false; let visible = true; let bar = null; let toggle = null; let started = false;
-  const show = (next, byReader) => {
-    // Set before the change, so a screen reader announces a slide the reader chose and stays quiet for one that came by itself.
-    frame.setAttribute("aria-live", byReader ? "polite" : "off");
-    index = (next + slides.length) % slides.length;
-    slides.forEach((slide, i) => { if (i === index) slide.setAttribute("data-on", ""); else slide.removeAttribute("data-on"); slide.setAttribute("aria-hidden", i === index ? "false" : "true"); slide.toggleAttribute("inert", i !== index); });
-    if (bar) bar.querySelectorAll(".presenter__dot").forEach((dot, i) => dot.setAttribute("aria-current", i === index ? "true" : "false"));
-  };
-  const running = () => motion.matches && !paused && !hover && !focus && visible && !document.hidden;
-  const tick = () => { clearTimeout(timer); if (running()) timer = setTimeout(() => { show(index + 1, false); tick(); }, INTERVAL); };
-  const go = (next) => { show(next, true); tick(); };
-  const setToggle = () => {
-    toggle.setAttribute("aria-pressed", String(paused));
-    toggle.querySelector("span").textContent = paused ? "Play" : "Pause";
-    toggle.querySelector("svg").innerHTML = paused ? '<path d="M3 1.5v11l9-5.5z"/>' : '<rect x="2" y="1.5" width="3.5" height="11" rx="1"/><rect x="8.5" y="1.5" width="3.5" height="11" rx="1"/>';
-  };
-  const start = () => {
-    if (started) return;
-    started = true;
-    bar = presenter.querySelector(".presenter__bar");
-    toggle = bar.querySelector(".presenter__toggle");
-    presenter.setAttribute("data-ready", "");
-    bar.querySelectorAll(".presenter__dot").forEach((dot, i) => dot.addEventListener("click", () => go(i)));
-    toggle.addEventListener("click", () => { paused = !paused; setToggle(); tick(); });
-    presenter.addEventListener("pointerenter", () => { hover = true; tick(); });
-    presenter.addEventListener("pointerleave", () => { hover = false; tick(); });
-    // Only keyboard focus holds the show: a click on a dot must not freeze it.
-    presenter.addEventListener("focusin", (event) => { focus = event.target.matches(":focus-visible"); tick(); });
-    presenter.addEventListener("focusout", () => { focus = false; tick(); });
-    presenter.addEventListener("keydown", (event) => {
-      if (event.key === "ArrowRight") { event.preventDefault(); go(index + 1); }
-      else if (event.key === "ArrowLeft") { event.preventDefault(); go(index - 1); }
-    });
-    document.addEventListener("visibilitychange", tick);
-    if ("IntersectionObserver" in window) new IntersectionObserver((entries) => { visible = entries.some((entry) => entry.isIntersecting); tick(); }, { threshold: 0.25 }).observe(presenter);
-    motion.addEventListener("change", tick);
-    show(0, false); tick();
-  };
-  // Only start once the section is near the screen, so the page's first paint is not spent on it.
-  if ("IntersectionObserver" in window) {
-   const watch = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) { watch.disconnect(); start(); } }, { rootMargin: "300px 0px" });
-   watch.observe(presenter);
-  } else start();
- })();
-
 </script>
 <!-- home-effects -->
 </body>

@@ -73,7 +73,7 @@ export const APPROVED_FREE_MODEL_GROUP = Object.freeze([
   Object.freeze({
     modelKey: "lumen",
     familySlug: "vibhavgpt/lumen",
-    displayName: "VibhavGPT Lumen",
+    displayName: "VibhavOS Lumen",
     familyGroup: "native",
     planEligibility: "free",
     description: "Lightweight, simple tasks included on all accounts.",

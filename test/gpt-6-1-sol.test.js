@@ -34,7 +34,7 @@ test("the live price is read from the standard tier OpenAI bills our requests at
   const price = marketplace.livePriceFromEvidence(result.evidence);
   assert.deepEqual([price.inputUsdPerToken, price.outputUsdPerToken], [0.000002, 0.00001]);
   // Every GPT-6 route is read the same way.
-  for (const id of ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra"]) assert.equal(marketplace.marketplaceCandidate(id).reference.tag, "openai", id);
+  for (const id of ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra"]) assert.equal(marketplace.marketplaceCandidate(id).reference.tag, "openai", id);
 });
 
 test("with no standard-tier row, the model is not listed: a price is never guessed from another tier", async () => {
@@ -45,9 +45,10 @@ test("with no standard-tier row, the model is not listed: a price is never guess
   assert.equal(result.reason, "maker-endpoint-missing");
 });
 
-test("thinking: GPT-6.2 Sol's own levels; none is refused; a remembered GPT-6 Sol 'none' becomes low, other levels carry over", () => {
+test("thinking: GPT-6.2 Sol's own levels; none is never sent (it becomes low); a remembered GPT-6 Sol 'none' becomes low, other levels carry over", () => {
   assert.deepEqual(mk.MARKETPLACE_THINKING["gpt-6.2-sol"], { levels: ["low", "medium", "high", "xhigh", "max"], default: "medium" });
-  assert.deepEqual(mk.resolveMarketplaceThinking("gpt-6.2-sol", "none"), { level: null, valid: false });
+  // 2026-11-21: a level a model does not document is mapped to the nearest one it does, never refused (no level the model lacks is sent).
+  assert.deepEqual(mk.resolveMarketplaceThinking("gpt-6.2-sol", "none"), { level: "low", valid: true });
   assert.deepEqual(mk.resolveMarketplaceThinking("gpt-6.2-sol", undefined), { level: "medium", valid: true });
   assert.equal(mk.inheritedThinkingLevel("gpt-6-sol", "none"), "low");
   assert.equal(mk.inheritedThinkingLevel("gpt-6-sol", "xhigh"), "xhigh");

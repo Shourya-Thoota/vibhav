@@ -1,0 +1,27 @@
+/* Replies in other chats: one compact row each, in the page's flow so it never covers what is under it. */
+.background-tasks { flex: none; max-height: 9.25rem; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; border-block: 1px solid var(--line); background: var(--color-paper-2); }
+.background-task { display: flex; align-items: center; gap: 4px; min-width: 0; padding-inline-end: 8px; color: var(--ink-2); font-size: 0.82rem; }
+.background-task + .background-task { border-top: 1px solid var(--line); }
+.background-task__open { display: flex; flex: 1 1 auto; align-items: center; gap: 9px; min-width: 0; min-height: 40px; padding: 6px 6px 6px 18px; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; }
+button.background-task__open { cursor: pointer; }
+button.background-task__open:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+button.background-task__open:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 8px; }
+.background-task__icon { flex: none; color: var(--color-accent-text); }
+.background-task[data-state="running"] .background-task__icon { animation: background-task-spin 1.1s linear infinite; }
+.background-task[data-state="failed"] .background-task__icon { color: var(--color-danger); }
+.background-task__text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.background-task__text strong { margin-inline-end: 4px; color: var(--ink); }
+.background-task__cta { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--ink); font-weight: 600; }
+.background-task .background-task__action { flex: none; width: 36px; height: 36px; color: var(--ink-2); }
+@keyframes background-task-spin { to { transform: rotate(360deg); } }
+@media (max-width: 767px), (pointer: coarse) {
+  .background-task__open { min-height: 48px; padding-inline-start: 14px; }
+  .background-task .background-task__action { width: 44px; height: 44px; }
+}
+/* On a phone the room goes to the chat's name; the words stay for screen readers. */
+@media (max-width: 480px) {
+  .background-task__cta-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .background-task[data-state="running"] .background-task__icon { animation: none; }
+}

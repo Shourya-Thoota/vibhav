@@ -73,19 +73,26 @@ test("an unreadable review doesn't sink a valid document; an explicit rejection 
   assert.equal(planFromLastReply([], "x"), null);
 });
 
-test("the writer streams without hidden reasoning inside one bounded budget", async () => {
+test("the writer streams without hidden reasoning inside one bounded budget, and a timeout is reported as a timeout", async () => {
   const plan = readFileSync(new URL("../src/generation/document-plan.js", import.meta.url), "utf8");
   assert.match(plan, /callModel === callModelWithFallback \? callModelStreaming : callModel/);
-  assert.match(plan, /reasoning: false, idleTimeoutMs: 25_000/);
-  assert.match(plan, /const PLAN_BUDGET_MS = 120_000;/);
-  // A slow provider: the second draft is skipped when under 45s remain.
+  assert.match(plan, /idleTimeoutMs: 25_000/);
+  assert.match(plan, /reasoning: false/);
+  assert.match(plan, /const DOCUMENT_BUDGET_MS = 210_000;/);
+  // A slow provider (production reference de0b1224): each outline call is cut at its own deadline, a second draft starts only with a
+  // minute left, and running out of time is reported as document-timeout, not as invalid content.
   let clock = 0;
   let writes = 0;
-  await assert.rejects(buildDocumentPlan({ prompt: "make a word doc", format: "docx" }, {
+  const budgets = [];
+  const error = await buildDocumentPlan({ prompt: "make a word doc", format: "docx" }, {
     now: () => clock,
-    callModel: async () => { writes += 1; clock += 100_000; throw new Error("provider-timeout"); },
-  }), /could not be generated/);
-  assert.equal(writes, 1);
+    callModel: async (_model, _messages, _tools, options) => { writes += 1; budgets.push(options.overallTimeoutMs); clock += 100_000; throw Object.assign(new Error("stalled"), { stageCode: "provider-timeout" }); },
+  }).then(() => null, (failure) => failure);
+  assert.equal(error?.code, "document-timeout");
+  assert.equal(error?.status, 504);
+  assert.match(error.message, /took too long/);
+  assert.equal(writes, 2);
+  assert.deepEqual(budgets, [75_000, 75_000]);
   const providers = readFileSync(new URL("../src/chat/providers.js", import.meta.url), "utf8");
   assert.match(providers, /if \(timeoutSignal\.aborted \|\| error\?\.name === "TimeoutError" \|\| error\?\.name === "AbortError"\) \{\s*(?:throw new ProviderStageError|throw Object\.assign\(new ProviderStageError)\("provider-timeout"/);
 });

@@ -123,12 +123,12 @@ export function toCustomerCatalogPayload(catalog) {
 
     models.push({
       id: canonicalId,
-      displayName: model.displayName?.replace(/^VibhavGPT\s+/i, "") || canonicalId,
+      displayName: model.displayName?.replace(/^(?:VibhavGPT|VibhavOS)\s+/i, "") || canonicalId,
       group: {
         id: "vibhavgpt",
-        displayName: "VibhavGPT",
+        displayName: "VibhavOS",
       },
-      developer: "VibhavGPT",
+      developer: "VibhavOS",
       performanceCategory: model.performanceCategory,
       description: model.description || "",
       modalities: model.modalities,
@@ -161,7 +161,7 @@ export function toCustomerCatalogPayload(catalog) {
   return {
     models,
     groups: models.length
-      ? [{ id: "vibhavgpt", displayName: "VibhavGPT", sortRank: 10 }]
+      ? [{ id: "vibhavgpt", displayName: "VibhavOS", sortRank: 10 }]
       : [],
     userPlan: catalog?.userPlan || "free",
   };
@@ -178,7 +178,7 @@ export function retiredModelUnavailable(modelKey) {
       available: false,
       code: "model_retired",
       modelKey: key.toLowerCase(),
-      message: `VibhavGPT ${RETIRED_HOUSE_MODELS[key.toLowerCase()]} has been retired. Choose an available model to continue.`,
+      message: `VibhavOS ${RETIRED_HOUSE_MODELS[key.toLowerCase()]} has been retired. Choose an available model to continue.`,
     };
   }
   return {

@@ -38,13 +38,13 @@ const allowanceCopy = (mode) => {
   const plans = k.plans.flatMap((plan) => [plan.description, ...(plan.id === "max" ? [] : [...plan.features, ...plan.details.filter((line) => !/MB per file|Library of|costs \$/.test(line))])]);
   return [
     ...plans,
-    k.terms.find(([heading]) => heading === "Image & document credits")[1],
+    k.terms.find(([heading]) => heading === "Usage credits")[1],
     k.credits,
     k.thinkingEffort,
     creditsPricingFootnote(mode),
     // creditsPricingRule is an instruction to the assistant that names the old gates in order to forbid them,
     // so it is checked separately (see the assistant test), not as customer copy.
-    ...pricingFaqFor(mode).filter(([question]) => /allowances reset|image & document credits remove/.test(question)).flat(),
+    ...pricingFaqFor(mode).filter(([question]) => /allowances reset|usage credits remove/.test(question)).flat(),
     JSON.stringify(comparisonGroupsFor(mode).find((group) => group.title === "Monthly allowance")),
     usageNavDescription(mode),
     usageSettingsDescription(mode),
@@ -146,17 +146,18 @@ test("annual billing is described as monthly allocation, never a year of credits
   }
 });
 
-test("image & document credits are kept apart from AI credits in every surface that mentions both", () => {
+test("usage credits are kept apart from AI credits in every surface that mentions both", () => {
   for (const mode of MODES) {
     const k = productKnowledgeFor(mode);
-    const terms = k.terms.find(([heading]) => heading === "Image & document credits")[1];
+    const terms = k.terms.find(([heading]) => heading === "Usage credits")[1];
     for (const text of [terms, k.credits, FLEX_DASHBOARD_BLURB_CREDITS]) {
       assert.match(text, /do not add Chat or Study usage/);
       assert.match(text, /images cannot be bought beyond (a plan's|your) (image )?allowance/);
       assert.doesNotMatch(text, /Flex Credits (do|are|can)/, "the current name leads; the old one appears only as 'previously called'");
     }
     // What a credit actually pays for, as enforced: one credit per Plus document past the 20 a month, never an image.
-    assert.match(terms, /previously called Flex Credits/);
+    assert.match(terms, /previously called image & document credits/);
+    assert.doesNotMatch(terms, /flex\s+credits?/i, "the legacy name is gone from the Terms (2026-11-27)");
     assert.match(terms, /each document after the 20 a month uses 1 credit/);
     assert.doesNotMatch(terms, /3 (Flex )?Credits? each|image generations beyond/i);
     assert.match(k.credits, /\$1 to \$500 in \$0\.10 steps/);
@@ -172,7 +173,7 @@ test("the assistant's product facts follow the active policy and nothing else ch
     assert.match(prompt, new RegExp(creditsPolicySentence(mode).slice(0, 60)));
     assert.doesNotMatch(prompt, /5-hour token caps|rolling 5-hour|15 AI requests/);
     assert.match(prompt, /\$4\.99/);
-    assert.match(prompt, /VibhavGPT Guarantee/);
+    assert.match(prompt, /VibhavOS Guarantee/);
     // The assistant's rule forbids describing the old gates; it never asserts them.
     assert.match(creditsPricingRule(mode), /Do not describe usage as tokens or as a daily or five-hour limit/);
     const addendum = buildProductKnowledgeAddendum("what does the Plus plan cost", { creditsMode: mode });

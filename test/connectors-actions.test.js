@@ -1,3 +1,4 @@
+process.env.COMPOSIO_API_KEY = "ck_test_fixture_only";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -59,6 +60,11 @@ test("Connectors: plain compact names, logos and initial state metadata", async 
     zoom: "Zoom",
     clickup: "ClickUp",
     youtube: "YouTube",
+    shortcut: "Shortcut",
+    toggl_track: "Toggl Track",
+    clockify: "Clockify",
+    coda: "Coda",
+    raindrop: "Raindrop.io",
     weather: "Weather",
     web_search: "Web Search",
   };
@@ -200,7 +206,7 @@ test("Connectors: disabled connectors are strictly blocked from execution and to
   });
 
   await assert.rejects(
-    () => approveAndExecuteAction(userId, pending.id),
+    () => approveAndExecuteAction(userId, pending.id, pending.payloadHash),
     /disabled by user|Gmail is disabled|Google Workspace is disabled/i
   );
 

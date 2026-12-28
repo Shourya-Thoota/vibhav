@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Plug, Check, AlertCircle, Lock, Loader2 } from "lucide-react";
 import { api } from "../api.js";
+import { Switch } from "./ui/switch.jsx";
 import { ActionApprovalCard } from "./ActionApprovalCard.jsx";
 import { ServiceLogo } from "./extensions/ServiceLogo.jsx";
 import { PLAIN_SERVICE_NAMES } from "./extensions/connector-directory.js";
@@ -301,22 +302,13 @@ export function ConnectorsSettings() {
               <div className="connector-row__actions">
                 {isConnected ? (
                   <>
-                    <label
-                      className={`connector-toggle ${isPending(connector.id) ? "connector-toggle--disabled" : ""}`}
-                      title={connector.enabled ? `Enabled - click to disable ${displayName}` : `Disabled - click to enable ${displayName}`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={Boolean(connector.enabled)}
-                        onChange={() => handleToggleEnabled(connector)}
-                        disabled={isPending(connector.id)}
-                        aria-label={`Enable or disable ${displayName}`}
-                      />
-                      <span className="connector-toggle__slider" aria-hidden="true"></span>
-                      <span className="connector-toggle__label">
-                        {connector.enabled ? "Enabled" : "Disabled"}
-                      </span>
-                    </label>
+                    <Switch
+                      checked={Boolean(connector.enabled)}
+                      onChange={() => handleToggleEnabled(connector)}
+                      disabled={isPending(connector.id)}
+                      ariaLabel={`Enable or disable ${displayName}`}
+                      text={connector.enabled ? "Enabled" : "Disabled"}
+                    />
 
                     {!isBuiltIn && (
                       <button

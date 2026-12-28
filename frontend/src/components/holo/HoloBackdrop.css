@@ -1,0 +1,23 @@
+/* The HoloMosaic layer (HoloBackdrop.jsx). Decorative: it fills its positioned parent, sits under the content, and takes no pointer
+   events, focus or scroll. Without WebGL 2 a still gradient in the same colours stands in. */
+.holo-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.holo-backdrop .holo-mosaic-container,
+.holo-backdrop .holo-mosaic-canvas { pointer-events: none; }
+.holo-backdrop[data-fallback][data-theme-sky="light"] {
+  background:
+    radial-gradient(120% 80% at 20% 10%, #ffffff 0%, transparent 60%),
+    linear-gradient(135deg, #f4f5f8 0%, #e6e8ee 45%, #f7f3fb 70%, #eef4f8 100%);
+}
+.holo-backdrop[data-fallback][data-theme-sky="dark"] {
+  background:
+    radial-gradient(120% 80% at 20% 10%, #1b1f2a 0%, transparent 60%),
+    linear-gradient(135deg, #0d0f16 0%, #151923 50%, #10121a 100%);
+}
+@media (forced-colors: active) { .holo-backdrop { display: none; } }

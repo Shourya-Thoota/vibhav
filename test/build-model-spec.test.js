@@ -3,7 +3,8 @@
 // Build reply path (the description is saved, the generated STL is added and becomes the entry).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MODEL_SPEC_FORMAT, MODEL_SPEC_LIMITS, ModelSpecError, generateStl, validateModelSpec } from "../src/build/model-spec.js";
+import { readFileSync } from "node:fs";
+import { MODEL_SPEC_FORMAT, MODEL_SPEC_LIMITS, ModelSpecError, diagnoseJsonStructure, generateStl, parseModelSpec, validateModelSpec } from "../src/build/model-spec.js";
 import { extractBuildArtifact } from "../src/build/artifacts.js";
 import { readModel } from "../frontend/src/model3d.js";
 
@@ -33,6 +34,7 @@ test("every part type gives closed, outward-facing geometry of the right size an
     [{ type: "cone", radiusBottom: 5, radiusTop: 0, height: 10, segments: 128 }, [10, 10, 10], (Math.PI * 25 * 10) / 3],
     [{ type: "sphere", radius: 5, segments: 96, rings: 48 }, [10, 10, 10], (4 / 3) * Math.PI * 125],
     [{ type: "torus", majorRadius: 10, minorRadius: 2, segments: 128, tubeSegments: 48 }, [24, 24, 4], 2 * Math.PI ** 2 * 10 * 4],
+    [{ type: "ring", outerRadius: 10, innerRadius: 6, height: 3, segments: 256 }, [20, 20, 3], Math.PI * (100 - 36) * 3],
   ];
   for (const [part, size, volume] of cases) {
     const out = generateStl(spec([part]));
@@ -79,6 +81,11 @@ test("the schema is strict: wrong format, unknown fields or types, bad numbers a
     [spec([{ type: "cylinder", radius: 5, height: 5, segments: 2 }]), /whole number from 3 to 256/],
     [spec([{ type: "cylinder", radius: 5, height: 5, segments: 1.5 }]), /whole number/],
     [spec([{ type: "torus", majorRadius: 5, minorRadius: 6 }]), /smaller than majorRadius/],
+    [spec([{ type: "ring", outerRadius: 5, innerRadius: 5, height: 2 }]), /innerRadius \(the hole\) must be smaller than outerRadius\. For a solid disc with no hole, use a cylinder\./],
+    [spec([{ type: "ring", outerRadius: 5, innerRadius: 0, height: 2 }]), /innerRadius must be a number above 0/],
+    [spec([{ type: "ring", outerRadius: 5, innerRadius: 2 }]), /height must be a number above 0/],
+    [spec([{ type: "revolve", profile: [[0, 5], [55, 5]] }]), /profile encloses no area, so it adds no solid\. A revolve profile is the outline of the cross-section, closed through the axis/],
+    [spec([{ type: "revolve", profile: [[10, 0], [20, 0], [30, 0]] }]), /profile encloses no area/],
     [spec([{ type: "revolve", profile: [[0, 0], [0, 5]] }]), /reach out from the axis/],
     [spec([{ type: "revolve", profile: [[-1, 0], [5, 5]] }]), /radius must be 0 or more/],
     [spec([{ type: "box", size: [1, 1, 1], __proto__: { polluted: true } }]), null],
@@ -111,9 +118,85 @@ test("a Build reply with model.json: the description is kept, the STL is generat
 test("a Build reply with a broken description, or one that also writes the STL by hand, is not saved", () => {
   const broken = extractBuildArtifact(["x", '<<<PROJECT kind="model" entry="model.json">>>', file("model.json", "{ not json")].join("\n"));
   assert.equal(broken.status, "invalid");
-  assert.match(broken.problem, /model\.json: The model description is not valid JSON\. The model was not saved\./);
+  // Where the JSON breaks is said, for the one repair attempt (2026-11-23); the reply is still refused whole.
+  assert.match(broken.problem, /model\.json: The model description is not valid JSON \(line 1, column \d+\)\. The model was not saved\./);
+  assert.equal(broken.code, "model_json_syntax");
   const invalid = extractBuildArtifact(["x", '<<<PROJECT kind="model" entry="model.json">>>', file("model.json", JSON.stringify(spec([{ type: "box", size: [0, 1, 1] }])))].join("\n"));
   assert.match(invalid.problem, /size\[0\] must be a number above 0/);
   const both = extractBuildArtifact(["x", '<<<PROJECT kind="model" entry="model.json">>>', file("model.json", JSON.stringify(PLATE)), file("model.stl", "solid x\nendsolid x")].join("\n"));
   assert.equal(both.status, "invalid");
+});
+
+// ---- Actionable repair feedback for malformed JSON (2026-11-23, second real-model run) ---------------------------------------------------
+
+const RUN2_MODEL_JSON = readFileSync(new URL("./fixtures/build-smoke-2026-11-23-run2/A-model.json", import.meta.url), "utf8");
+
+test("the second run's exact model.json (missing only its final brace) is diagnosed as an unclosed object, and is never repaired by the server", () => {
+  assert.equal(RUN2_MODEL_JSON.length, 218);
+  assert.ok(RUN2_MODEL_JSON.endsWith("[0, 4]]}]"), "the fixture is the original malformed text");
+  assert.throws(() => JSON.parse(RUN2_MODEL_JSON));
+  assert.deepEqual(diagnoseJsonStructure(RUN2_MODEL_JSON, (() => { try { JSON.parse(RUN2_MODEL_JSON); } catch (e) { return e; } })()).kind, "unclosed");
+  assert.throws(() => parseModelSpec(RUN2_MODEL_JSON), (error) => {
+    assert.equal(error.message, "The model description is not valid JSON: it ended with an unclosed object (opened at line 1, column 1). Return the complete corrected file, including its closing brace.");
+    return true;
+  }, "nothing is appended: the text is still refused");
+});
+
+const why = (text) => { try { parseModelSpec(text); return "parsed"; } catch (error) { return error.message; } };
+
+test("each structural cause gets its own instruction; braces, brackets and escaped quotes inside strings do not confuse it", () => {
+  assert.match(why('{"name": "a { [ \\" } ]", "parts": [{"type": "box", "size": [1, 2, 3]}'), /ended with 2 unclosed objects or arrays \(the innermost, an array, opened at line 1, column 35\)\. Return the complete corrected file, closing every one of them\.$/);
+  assert.match(why('{"name": "}]}]", "parts": ['), /ended with 2 unclosed objects or arrays/, "closers inside a string are ignored");
+  assert.match(why('{"name": "Coaster", "parts": [{"type": "cylinder", "name": "rim'), /ended inside a string that was never closed \(its opening quote is at line 1, column 60\)\. Return the complete corrected file, with that string closed\.$/);
+  assert.match(why('{"name": "a \\"quoted\\" word'), /ended inside a string that was never closed \(its opening quote is at line 1, column 10\)/, "an escaped quote does not end a string");
+  assert.match(why('{"parts": [{"type": "box", "size": [1, 2, 3]}}'), /has a closing "}" at line 1, column 46 where "]" was expected \(to close what opened at line 1, column 11\)/);
+  assert.match(why('{"parts": []}}'), /has an extra closing "}" at line 1, column 14, after the description was already complete/);
+});
+
+test("other malformed JSON, or ambiguous evidence, keeps the plain fallback: where the parser stopped, and no guessed cause", () => {
+  assert.equal(why('{"parts": [] "name": "x"}'), "The model description is not valid JSON (line 1, column 14).");
+  assert.equal(why('{"a": 1 2, "b": [}'), "The model description is not valid JSON (line 1, column 9).", "an earlier error is reported, not the later mismatch");
+  assert.equal(why('{"parts": [1, 2,'), "The model description is not valid JSON (it ended before it was complete).", "closing it would not make it valid, so no cause is named");
+  assert.match(why('{"radius": 100 / 2}'), /^The model description is not valid JSON \(line 1, column \d+\): write plain numbers, not sums such as 100 \/ 2\.$/);
+  for (const text of ['{"parts": [] "name": "x"}', '{"parts": [1, 2,']) assert.doesNotMatch(why(text), /unclosed|never closed|was expected|extra closing/);
+});
+
+// ---- Rings, and revolve profiles that enclose nothing (2026-11-23) ------------------------------------------------------------------------
+
+test("a raised rim is a plate plus a ring, at any size: the measured centre is the base and the measured rise is the ring", async () => {
+  const { measureRound, raisedRim } = await import("../src/build/model-geometry.js");
+  for (const [R, base, width, rise] of [[50, 4, 3, 2], [55, 5, 3, 2], [40, 3, 4, 1.5], [75, 6, 5, 10], [20, 2, 0.8, 0.6], [150, 8, 2, 4]]) {
+    const out = generateStl(spec([{ type: "cylinder", radius: R, height: base }, { type: "ring", outerRadius: R, innerRadius: R - width, height: rise, position: [0, 0, base] }]));
+    readModel(out.stl, "model.stl");
+    const m = measureRound(out.stl);
+    assert.deepEqual([m.diameter[0], m.centreThickness, m.rimRise, m.centreFlat], [R * 2, base, rise, true], `R ${R}, base ${base}, rim ${width} x ${rise}`);
+    assert.equal(raisedRim(out.stl).present, true);
+  }
+  // A rim lower than the threshold is not counted as a raised rim.
+  const shallow = generateStl(spec([{ type: "cylinder", radius: 50, height: 4 }, { type: "ring", outerRadius: 50, innerRadius: 47, height: 0.3, position: [0, 0, 4] }]));
+  assert.equal(raisedRim(shallow.stl).present, false);
+});
+
+test("a ring on its own is a washer: a hole straight through its centre, measured on the geometry", async () => {
+  const { centreHole } = await import("../src/build/model-geometry.js");
+  const washer = generateStl(spec([{ type: "ring", outerRadius: 15, innerRadius: 5, height: 2 }]));
+  readModel(washer.stl, "washer.stl");
+  assert.deepEqual(centreHole(washer.stl), { checked: true, present: true });
+  assert.deepEqual(centreHole(generateStl(spec([{ type: "cylinder", radius: 15, height: 2 }])).stl), { checked: true, present: false }, "a disc has no hole");
+  assert.deepEqual(centreHole(generateStl(spec([{ type: "box", size: [30, 10, 2] }])).stl), { checked: false }, "not round: nothing is claimed");
+});
+
+test("valid revolve profiles keep their meaning (closed through the axis); only a profile that encloses no area is refused", async () => {
+  const { raisedRim } = await import("../src/build/model-geometry.js");
+  // The third real-model run's profile: valid, and still a solid layer over the plate, exactly as before; it simply has no rim.
+  const run3 = generateStl(spec([{ type: "cylinder", radius: 50, height: 4 }, { type: "revolve", profile: [[0, 4], [50, 4], [50, 6], [47, 6]], segments: 32 }]));
+  assert.deepEqual(run3.size, [100, 100, 6]);
+  assert.equal(raisedRim(run3.stl).present, false);
+  // A stepped profile that outlines the cross-section is a real rim.
+  const stepped = generateStl(spec([{ type: "revolve", profile: [[0, 0], [50, 0], [50, 6], [47, 6], [47, 4], [0, 4]] }]));
+  assert.equal(raisedRim(stepped.stl).present, true);
+  // A profile written either way round is the same solid; a single line is refused.
+  const reversed = generateStl(spec([{ type: "revolve", profile: [[0, 4], [47, 4], [47, 6], [50, 6], [50, 0], [0, 0]] }]));
+  assert.equal(solidity(reversed.stl).open, 0);
+  assert.throws(() => validateModelSpec(spec([{ type: "revolve", profile: [[0, 5], [55, 5]] }])), /encloses no area/);
 });

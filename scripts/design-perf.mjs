@@ -15,7 +15,7 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
   if (url.pathname.startsWith("/api/")) { res.writeHead(401, { "Content-Type": "application/json" }); return res.end("{}"); }
-  let file = path.join(dist, url.pathname === "/" || url.pathname === "/home" ? "home/index.html" : url.pathname === "/pricing" ? "pricing.html" : url.pathname.slice(1));
+  let file = path.join(dist, url.pathname === "/" ? "ice-preview/index.html" : url.pathname === "/pricing" ? "pricing.html" : url.pathname.slice(1));
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(dist, "index.html");
   res.writeHead(200, { "Content-Type": MIME[path.extname(file)] ?? "application/octet-stream" });
   fs.createReadStream(file).pipe(res);

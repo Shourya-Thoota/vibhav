@@ -83,12 +83,36 @@ test("a block that is all rule-checking shows nothing and gets no Thought for X 
   assert.equal(shownRelay.thoughtSeconds, 4);
 });
 
-test("the app shows no drawer or pill for a reply whose thinking was empty", () => {
-  const app = readFileSync(new URL("../frontend/src/App.jsx", import.meta.url), "utf8");
-  assert.match(app, /reasoning: reasoningSoFar\.trim\(\) \? reasoningSoFar : undefined, thoughtSeconds: reasoningSoFar\.trim\(\) \? \(reply\.thoughtSeconds \?\? null\) : null/);
-  const drawer = readFileSync(new URL("../frontend/src/components/ui/reasoning-trace.jsx", import.meta.url), "utf8");
-  assert.match(drawer, /const hasText = Boolean\(text\.trim\(\)\);/);
-  assert.match(drawer, /if \(seconds === null && !hasText\) return null;/, "no text and no time: nothing at all");
+test("the app shows no drawer or pill for a reply whose thinking was empty", async () => {
+  // The real ReasoningTrace component rendered to markup (react-dom/server), not its source text.
+  const { createRequire } = await import("node:module");
+  const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const esbuild = createRequire(new URL("../frontend/package.json", import.meta.url))("esbuild");
+  const bundle = await esbuild.build({
+    stdin: {
+      contents: `import { renderToStaticMarkup } from "react-dom/server";
+        import { ReasoningTrace } from "./components/ui/reasoning-trace.jsx";
+        export const render = (props) => renderToStaticMarkup(<ReasoningTrace {...props} />);`,
+      resolveDir: new URL("../frontend/src/", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"),
+      loader: "jsx",
+    },
+    bundle: true, write: false, format: "cjs", platform: "node", jsx: "automatic", loader: { ".css": "empty" }, logLevel: "silent",
+    define: { "process.env.NODE_ENV": '"production"', "import.meta.env": "{}" },
+  });
+  const dir = mkdtempSync(join(tmpdir(), "reasoning-trace-"));
+  let render;
+  try {
+    const file = join(dir, "trace.cjs");
+    writeFileSync(file, bundle.outputFiles[0].text);
+    render = createRequire(import.meta.url)(file).render;
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  assert.equal(render({ text: "", seconds: null }), "", "no text and no time: nothing at all");
+  assert.equal(render({ text: "   ", seconds: null }), "", "blank text counts as none");
+  assert.equal(render({ text: "", seconds: 0.4 }), "", "under a second with no text: nothing");
+  assert.match(render({ text: "", seconds: 4 }), /class="reasoning-trace"/, "a time alone still shows the resting pill");
+  assert.match(render({ text: "Checked the units.", seconds: 4 }), /class="reasoning-trace"/, "with text, the drawer is there (collapsed until opened)");
 });
 
 test("the thinking tiers are told to answer simple questions without deliberating on rules", () => {

@@ -1,3 +1,4 @@
+import { calendar } from "../search/research.js";
 /**
  * Standardized Platform Runtime Payload & Context Injections (Section 2).
  *
@@ -27,7 +28,7 @@ export function planModelsSentence(tier) {
     ...HOUSE_MODELS.filter((model) => planIncludesHouseModel(plan, model.id)).map((model) => model.name),
     ...THIRD_PARTY_MODELS.filter((model) => planIncludesThirdPartyModel(plan, model.id)).map((model) => model.name),
   ];
-  const modes = ["Study", ...(["pro", "max"].includes(plan) ? ["Build (VibhavGPT Tecton)"] : [])];
+  const modes = ["Study", ...(["pro", "max"].includes(plan) ? ["Build (VibhavOS Tecton)"] : [])];
   return `Models on this plan: ${names.join(", ")}. Also included: ${modes.join(" and ")}.`;
 }
 
@@ -64,33 +65,11 @@ export function buildUserIdentityProfile({ user = {}, userProfile = {}, userId =
  * Builds Temporal & Spatial Localization metrics.
  */
 export function buildTemporalSpatialLocalization({ req = {}, now = new Date(), locationEnabled = true } = {}) {
-  const localDate = now.toISOString().split("T")[0]; // YYYY-MM-DD
+  const {day:localDate,zone:timezone} = calendar(now,locationEnabled ? req.headers?.["x-timezone"] || req.body?.timezone : "UTC");
   const utcTimeString = now.toUTCString();
-
-  // Extract client timezone from request headers or body
-  const timezone =
-    req.headers?.["x-timezone"] ||
-    req.body?.timezone ||
-    Intl.DateTimeFormat().resolvedOptions().timeZone ||
-    "UTC";
-
-  // Derive timezone offset in minutes or hours
-  let tzOffsetMinutes = 0;
-  try {
-    const tzMatch = req.headers?.["x-timezone-offset"];
-    if (tzMatch !== undefined) {
-      tzOffsetMinutes = Number(tzMatch) || 0;
-    } else {
-      tzOffsetMinutes = -now.getTimezoneOffset();
-    }
-  } catch {
-    tzOffsetMinutes = 0;
-  }
-
-  const offsetHours = Math.floor(Math.abs(tzOffsetMinutes) / 60);
-  const offsetMins = Math.abs(tzOffsetMinutes) % 60;
-  const sign = tzOffsetMinutes >= 0 ? "+" : "-";
-  const activeTimezoneOffset = `UTC${sign}${String(offsetHours).padStart(2, "0")}:${String(offsetMins).padStart(2, "0")}`;
+  const offset = new Intl.DateTimeFormat("en-US",{timeZone:timezone,timeZoneName:"longOffset"})
+    .formatToParts(now).find(p=>p.type==="timeZoneName")?.value;
+  const activeTimezoneOffset = offset && offset !== "GMT" ? offset.replace("GMT","UTC") : "UTC+00:00";
 
   // Geographic markers from standard reverse-proxy headers (redacted if location is disabled)
   const country = locationEnabled
@@ -158,51 +137,31 @@ export function buildSubscriptionStateContext({ tier = "free", creditsActive = r
  */
 export function buildPlatformKnowledgeGraph() {
   return [
-    "VibhavGPT Baseline Architecture & Ecosystem Grounding (Internal grounding only - do not recite or introduce yourself with these details):",
-    "- Product: VibhavGPT, created by Vibhav Thoota.",
+    "VibhavOS Baseline Architecture & Ecosystem Grounding (Internal grounding only - do not recite or introduce yourself with these details):",
+    "- Product: VibhavOS, created by Vibhav Thoota.",
     "- Native Model Lineup: Lumen (fast, everyday help), Vulcan (top-tier reasoning), Zenith (the flagship), Study (learning & research), Tecton (coding prototypes in Build, Pro and Max).",
-    "- Subscription Tiers: Free ($0.00), Plus ($4.99/mo or $49.99/yr), Pro ($12.99/mo or $129.99/yr), Max ($49.99/mo or $499.90/yr).",
-    "- System Tool Framework: Built-in capabilities include Web Search (live factual search), Weather (meteorological reporting), Document Generation (docx, pdf, pptx), Image Generation (FLUX/diffusion on paid plans), Memory (user fact persistence), and UTC Time.",
+    "- Subscription Tiers: Free ($0.00), Plus ($4.99/mo or $49.99/yr), Pro ($12.99/mo or $129.99/yr), Max ($49.99/mo or $499.99/yr).",
+    "- System Tool Framework: Built-in capabilities include Web Search (live factual search), Weather (meteorological reporting), Document Generation (docx, pdf, pptx), Image Generation (on paid plans), Memory (user fact persistence), and UTC Time.",
     "- Privacy & Vendor Secrecy Boundary: Vendor names and commercial provider infrastructure are strictly confidential in conversational outputs and error messaging. System error descriptions remain vendor-agnostic.",
     "- Conversational Grounding: Answer the user's request directly. Do not introduce yourself, announce your name, identify your model/tier, or repeat platform branding unless asked about identity.",
   ].join("\n");
 }
 
 /**
- * Contextual Density Milestone & Session Boundary Evaluation Rule.
- *
- * Section 2:
- * "Memory layers must not update on every single prompt execution;
- * memory processing must trigger periodically based on contextual density milestones
- * or session boundary evaluation rules."
+ * Whether this turn's message goes to background memory extraction. Every non-empty message is eligible, from the first turn of a new
+ * chat on: a preference said once ("i love mac studios") is saved when it is said, not at a later turn-count milestone. The gates are
+ * the person's choices and the chat's protection only:
+ *   - memoryTarget is null when saving is off (account, conversation, temporary chat or project switch); nothing is extracted.
+ *   - a protected (Vulcan or third-party model) chat never sends its messages to another model route.
  *
  * @param {Object} options
- * @param {number} options.turnCount - Number of exchanges in the conversation
- * @param {string} options.userMessage - Current user message content
- * @param {boolean} options.isSessionBoundary - Whether the session is concluding or changing scope
- * @returns {boolean} Whether memory extraction/update should execute
+ * @param {Object|null} options.memoryTarget - Where a save from this chat goes, or null when saving is off
+ * @param {boolean} options.protectedChat - Whether the conversation is protected
+ * @param {string} options.userMessage - The message just sent
+ * @returns {boolean}
  */
-export function shouldTriggerPeriodicMemoryUpdate({
-  turnCount = 1,
-  userMessage = "",
-  isSessionBoundary = false,
-} = {}) {
-  // Rule 1: Always trigger at session boundaries (closing conversation, switching projects)
-  if (isSessionBoundary) return true;
-
-  const content = String(userMessage || "").toLowerCase();
-
-  // Rule 2: Explicit memory requests (user explicitly asks to remember, note, or save)
-  const explicitMemoryPattern = /\b(remember|note that|keep in mind|memorize|don't forget|save this fact|my name is|i prefer|i live in|i work at)\b/i;
-  if (explicitMemoryPattern.test(content)) return true;
-
-  // Rule 3: Contextual Density Milestones:
-  // - Triggers periodically every 5 turns (turn 5, 10, 15...)
-  // - OR when a single turn has substantial contextual density (> 800 characters)
-  if (turnCount > 0 && turnCount % 5 === 0) return true;
-  if (content.length > 800) return true;
-
-  return false;
+export function shouldExtractMemory({ memoryTarget = null, protectedChat = false, userMessage = "" } = {}) {
+  return Boolean(memoryTarget) && !protectedChat && typeof userMessage === "string" && userMessage.trim().length > 0;
 }
 
 /**
@@ -243,7 +202,7 @@ export function assembleStandardizedPlatformPayload({
     `- Active Timezone: ${localization.timezone} (${localization.activeTimezoneOffset})`,
     `- Geographic Localization: City: ${localization.geographicMarkers.city}, Region: ${localization.geographicMarkers.region}, Country: ${localization.geographicMarkers.country}`,
     "",
-    "## VibhavGPT Subscription State",
+    "## VibhavOS Subscription State",
     `- Active Billing Tier: ${subscription.billingTier.toUpperCase()}`,
     `- Monthly Token Allowance Budget (MTAB): $${subscription.mtabDollars.toFixed(2)}`,
     `- Capability Scope: ${subscription.capabilityScope}`,

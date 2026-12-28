@@ -160,9 +160,9 @@ test("external links open in the default browser; the app's own pages stay in th
     return prevented;
   };
   assert.equal(navigate("https://vibhavgpt.com/app/study"), false);
-  assert.equal(navigate("https://github.com/Shourya-Thoota/vibhavgpt"), true);
+  assert.equal(navigate("https://github.com/Shourya-Thoota/vibhavos"), true);
   assert.equal(win.webContents.openHandler({ url: "https://docs.example.com/" }).action, "deny");
-  assert.deepEqual(shell.opened, ["https://github.com/Shourya-Thoota/vibhavgpt", "https://docs.example.com/"]);
+  assert.deepEqual(shell.opened, ["https://github.com/Shourya-Thoota/vibhavos", "https://docs.example.com/"]);
   assert.equal(win.webContents.openHandler({ url: "javascript:alert(1)" }).action, "deny");
   assert.equal(shell.opened.length, 2, "only web and mail links are handed to Windows");
   assert.equal((win.webContents.handlers["context-menu"] ?? []).length, 0, "no right-click menu when packaged");
@@ -255,7 +255,7 @@ test("the desktop build stays out of the API's install and packages the preload"
   assert.ok(desktop.dependencies["electron-window-state"], "packaged with the app");
   assert.ok(desktop.build.files.includes("preload.js"));
   assert.equal(desktop.build.directories.output, "dist-desktop");
-  assert.equal(desktop.build.appId, "com.vibhavgpt.desktop", "same app id, so installs upgrade in place");
+  assert.equal(desktop.build.appId, "com.vibhavgpt.app.desktop", "packaged under the current app id");
   assert.deepEqual(desktop.build.win.target, [{ target: "nsis", arch: ["x64"] }]);
 });
 

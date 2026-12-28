@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import express from "express";
 import { fromNodeHeaders } from "better-auth/node";
 import { SOCIAL_PROVIDER_LABELS } from "./social-providers.js";
+import { authJson } from "../security/auth-body-limit.js";
 
 // Social sign-in (Google, and since Slice 8 any configured provider) from the Capacitor app.
 //
@@ -99,7 +100,7 @@ export function createNativeOAuthRouter({ auth, authBaseUrl, limiter, providers 
   const offered = new Set(providers);
 
   // /google/start, as installed apps call it, is one of these.
-  router.post("/:provider/start", express.json(), async (req, res, next) => {
+  router.post("/:provider/start", authJson, async (req, res, next) => {
     try {
       const provider = String(req.params.provider ?? "");
       if (!offered.has(provider)) return res.status(404).json({ error: "That sign-in option is not available.", code: "provider_not_available" });
@@ -157,7 +158,7 @@ export function createNativeOAuthRouter({ auth, authBaseUrl, limiter, providers 
     }
   });
 
-  router.post("/exchange", express.json(), async (req, res, next) => {
+  router.post("/exchange", authJson, async (req, res, next) => {
     try {
       const { code, verifier } = req.body ?? {};
       const valid = typeof code === "string" && TOKEN_PATTERN.test(code)

@@ -1,3 +1,4 @@
+process.env.COMPOSIO_API_KEY = "ck_test_fixture_only";
 /**
  * Real-browser fixture for a connector read.
  *
@@ -80,6 +81,7 @@ mock.module(adapterHref, {
     checkComposioFilesAccess: adapter.checkComposioFilesAccess,
     accountBelongsToUser: adapter.accountBelongsToUser,
     accountGrantedToUser: adapter.accountGrantedToUser,
+    verifiedAccountIds: adapter.verifiedAccountIds,
     TOOLKIT_METADATA: adapter.TOOLKIT_METADATA,
     TOOL_SLUG_MAP: adapter.TOOL_SLUG_MAP,
     COMPOSIO_AUTH_TRUSTED_HOSTS: adapter.COMPOSIO_AUTH_TRUSTED_HOSTS,
@@ -99,7 +101,8 @@ const { config } = await import("../src/config.js");
 config.moderationApiKey = "";
 config.providerKeys.primaryFree = "";
 config.providerKeys.paid = "fixture-key";
-config.chatModels.nova = "fixture-nova-upstream-id";
+config.chatModels.vesper = "fixture-vesper";
+config.vesperTransport = "router";
 const { connectUserConnector } = await import("../src/connectors/service.js");
 const { chatRouter } = await import("../src/chat/router.js");
 const { default: express } = await import("express");
@@ -151,6 +154,7 @@ globalThis.fetch = async (url, init) => {
 };
 
 await client.query("INSERT INTO user_profiles (user_id, memory_enabled) VALUES ($1, false) ON CONFLICT DO NOTHING", [USER_ID]);
+await client.query("INSERT INTO subscriptions (user_id, tier, status) VALUES ($1, 'pro', 'active') ON CONFLICT DO NOTHING", [USER_ID]);
 await connectUserConnector(USER_ID, "youtube", { accessToken: "tok_youtube_test", scopes: [], metadata: { accountId: "acct_fixture_browser_tool_activity_1" } });
 
 const distDir = path.resolve("frontend/dist");
@@ -210,7 +214,7 @@ async function chat({ tool, answer, provide }) {
   scenario.answer = answer;
   upstreamCalls = 0;
   provider.respond = provide;
-  const created = await client.query("INSERT INTO conversations (user_id, title, model) VALUES ($1, 'Tool activity', 'nova') RETURNING id", [USER_ID]);
+  const created = await client.query("INSERT INTO conversations (user_id, title, model) VALUES ($1, 'Tool activity', 'vesper') RETURNING id", [USER_ID]);
   const conversationId = created.rows[0].id;
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
@@ -219,12 +223,12 @@ async function chat({ tool, answer, provide }) {
   await page.addInitScript(RECORDER);
   await page.goto(`${baseUrl}/?conversation=${conversationId}`);
   await page.waitForSelector(".composer__input", { timeout: 15_000 });
-  assert.ok((await page.locator(".composer__model .ui-select__trigger").textContent()).includes("Nova"), "the conversation is on Nova");
+  assert.ok((await page.locator(".model-trigger").first().textContent()).includes("Vulcan"), "the conversation is on the tool-capable Vulcan route");
   await page.locator(".composer__input").fill("what's my YouTube channel's name?");
   await page.locator(".composer__send").click();
   // The reply is complete when the answer is on screen and the composer is usable again.
   await page.waitForFunction((text) => [...document.querySelectorAll(".turn")].at(-1)?.textContent.includes(text)
-    && !document.querySelector(".composer__model .ui-select__trigger")?.hasAttribute("disabled"), answer, { timeout: 30_000 });
+    && !document.querySelector(".model-trigger")?.hasAttribute("disabled"), answer, { timeout: 30_000 });
   await page.waitForTimeout(600); // a duplicated or late write would show up in this window
   const turns = await page.locator(".turn").allTextContents();
   const pill = await page.locator(".thinking-tool__toggle").allTextContents();

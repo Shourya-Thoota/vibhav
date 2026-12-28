@@ -16,6 +16,7 @@ const {
   changeSubscriptionPlan,
   cancelSubscriptionForUser,
   DOWNGRADE_PAUSED,
+  CHECKOUT_TEXT,
 } = await import("../src/billing/service.js");
 
 const {
@@ -48,7 +49,7 @@ test("Max approved prices and lookup keys are valid and mapped to max tier", () 
   assert.equal(tierForPriceLookupKey("vibhavgpt_invalid_plan"), null);
 });
 
-test("Max monthly and annual checkout select the intended price without trial", async () => {
+test("Max monthly and annual checkout select the intended price, with the 7-day trial on a first subscription only", async () => {
   const sessions = [];
   const stripe = {
     prices: {
@@ -68,7 +69,10 @@ test("Max monthly and annual checkout select the intended price without trial", 
         },
       },
     },
-    subscriptions: { list: async () => ({ data: [] }) },
+    subscriptions: {
+      list: async ({ customer }) => ({ data: customer === "cus_returning" ? [{ id: "sub_old" }] : [] }),
+      search: async () => ({ data: [] }),
+    },
   };
   const executor = { select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }) };
 
@@ -79,7 +83,8 @@ test("Max monthly and annual checkout select the intended price without trial", 
   );
   assert.equal(monthlyUrl, "https://checkout.test/price_for_vibhavgpt_max_monthly");
   assert.equal(sessions[0].mode, "subscription");
-  assert.equal(sessions[0].subscription_data.trial_period_days, undefined, "Max checkout must not grant 7-day trial");
+  assert.equal(sessions[0].subscription_data.trial_period_days, 7, "a first Max subscription starts with the 7-day trial");
+  assert.equal(sessions[0].custom_text.submit.message, CHECKOUT_TEXT.trial.submit.message);
 
   // 2. Annual checkout
   const annualUrl = await createCheckoutSession(
@@ -88,7 +93,15 @@ test("Max monthly and annual checkout select the intended price without trial", 
   );
   assert.equal(annualUrl, "https://checkout.test/price_for_vibhavgpt_max_yearly");
   assert.equal(sessions[1].line_items[0].price, "price_for_vibhavgpt_max_yearly");
-  assert.equal(sessions[1].subscription_data.trial_period_days, undefined, "Max annual checkout must not grant 7-day trial");
+  assert.equal(sessions[1].subscription_data.trial_period_days, 7, "a first Max annual subscription starts with the 7-day trial");
+
+  // 3. A returning customer (a subscription before) gets no second trial
+  await createCheckoutSession(
+    { userId: "user_returning", email: "r@example.com", priceLookupKey: "vibhavgpt_max_monthly", origin: "https://vibhavgpt.com" },
+    { stripe, executor, getCustomer: async () => "cus_returning" },
+  );
+  assert.equal(sessions[2].subscription_data.trial_period_days, undefined, "a returning customer gets no second trial");
+  assert.equal(sessions[2].custom_text.submit.message, CHECKOUT_TEXT.paid.submit.message);
 });
 
 test("checkout rejects invalid or mismatched price lookup keys", async () => {

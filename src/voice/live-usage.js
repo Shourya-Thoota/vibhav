@@ -132,7 +132,7 @@ export async function reserveLiveSession(userId) {
     if (remainingSeconds < MIN_SESSION_SECONDS) throw accessError("quota", { feature: "Live Comet", publicMessage: "You've used your Live Comet allowance for this month.", resetAt: usage.voicePeriodEndsAt });
     const reservedSeconds = Math.min(LIVE_SESSION_CAP_SECONDS, remainingSeconds);
     const reservedCredits = creditsForLiveSessionReservation(usage.tier, reservedSeconds);
-    if (reservedCredits > 0 && (await getCreditBalance(userId, tx)) < reservedCredits) throw accessError("credits", { feature: "Live Comet", publicMessage: `Live Comet needs ${reservedCredits} Flex Credits to reserve this call. Unused credits are returned when the call ends.` });
+    if (reservedCredits > 0 && (await getCreditBalance(userId, tx)) < reservedCredits) throw accessError("credits", { feature: "Live Comet", publicMessage: `Live Comet needs ${reservedCredits} usage credits to reserve this call. Unused credits are returned when the call ends.` });
     const [row] = await tx.insert(voiceLiveSessions).values({ userId, tier: usage.tier, requestedModel: LIVE_VOICE_MODEL, actualModel: LIVE_VOICE_MODEL, fairUseFallback: false, reservedSeconds }).returning();
     const [event] = await tx.insert(usageEvents).values({ userId, model: LIVE_VOICE_MODEL }).returning({ id: usageEvents.id });
     let creditReservationId = null;

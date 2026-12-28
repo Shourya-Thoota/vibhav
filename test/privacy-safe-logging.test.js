@@ -9,6 +9,7 @@ const { apiErrorDiagnostics, errorSummary, logFailure } = await import("../src/s
 const { stripeWebhookHandler } = await import("../src/billing/router.js");
 const { extractAndSaveFacts } = await import("../src/memory/service.js");
 const { checkModeration } = await import("../src/chat/moderation.js");
+const { classifyReply } = await import("../src/chat/output-safety.js");
 const { sendOtpEmail } = await import("../src/email/service.js");
 const { RECONCILE_INTERVAL_MS, startLiveUsageReconciliationJob, stopLiveUsageReconciliationJob } = await import("../src/voice/live-usage.js");
 
@@ -181,10 +182,90 @@ test("a failed memory extraction logs the failure class, not the error text or t
   box.expectNoActivity();
 });
 
+test("a refused memory extraction logs the HTTP status and the provider's listed error code, never the provider's text, the key or the message", async (t) => {
+  const box = await sandbox(t);
+  const saved = { key: config.providerKeys.primaryFree, url: config.providerBaseUrls.primaryFree, model: config.memoryExtractionModel, approved: config.lumenPrimaryApproved };
+  config.providerKeys.primaryFree = "memory-key-sentinel"; config.providerBaseUrls.primaryFree = "https://primary.test/v1"; config.memoryExtractionModel = "fixture/retired-model"; config.lumenPrimaryApproved = true;
+  // A provider's 404 body that quotes the message back, with a code that is listed (model_not_found) or not.
+  const refusal = (code) => async () => new Response(JSON.stringify({ error: { message: `${SENTINELS[1]} ${PRIVATE} ${SENTINELS[2]}`, type: "invalid_request_error", param: SENTINELS[6], code } }), { status: 404, headers: { "content-type": "application/json", "x-sentinel": SENTINELS[3] } });
+  try {
+    let listed; let unlisted;
+    const lines = await captured(async () => {
+      listed = await extractAndSaveFacts("user-1", `remember ${SENTINELS[2]} and ${SENTINELS[9]} and ${PRIVATE}`, [{ content: SENTINELS[2] }], { fetchImpl: refusal("model_not_found") });
+      unlisted = await extractAndSaveFacts("user-1", `remember ${SENTINELS[2]} and ${PRIVATE}`, [], { fetchImpl: refusal(SENTINELS[11]) });
+    });
+    // Behaviour is unchanged: no facts, and the chat carries on.
+    assert.deepEqual(listed, []);
+    assert.deepEqual(unlisted, []);
+    assert.equal(lines.length, 2);
+    for (const line of lines) { assertClean(line); assert.equal(line.includes("memory-key-sentinel"), false); }
+    const [first, second] = lines.map((line) => JSON.parse(line));
+    assert.deepEqual([first.event, first.status, first.code], ["memory_extraction_http_error", 404, "model_not_found"]);
+    assert.deepEqual([second.event, second.status, second.code], ["memory_extraction_http_error", 404, "unclassified"]);
+  } finally {
+    config.providerKeys.primaryFree = saved.key; config.providerBaseUrls.primaryFree = saved.url; config.memoryExtractionModel = saved.model; config.lumenPrimaryApproved = saved.approved;
+  }
+  box.expectNoActivity();
+});
+
+test("an extraction that saves nothing logs memory_extraction_empty with a reason code and counts only, never the message, the reply or a fact", async (t) => {
+  const box = await sandbox(t);
+  const saved = { key: config.providerKeys.primaryFree, url: config.providerBaseUrls.primaryFree, model: config.memoryExtractionModel, approved: config.lumenPrimaryApproved };
+  const configure = (overrides = {}) => Object.assign(config, { lumenPrimaryApproved: true, memoryExtractionModel: "fixture/memory-model" }, overrides);
+  config.providerKeys.primaryFree = "memory-key-sentinel"; config.providerBaseUrls.primaryFree = "https://primary.test/v1";
+  const reply = (content) => async () => new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200, headers: { "content-type": "application/json" } });
+  const message = `remember ${SENTINELS[2]} and ${SENTINELS[9]} and ${PRIVATE}`;
+  // One candidate of each kind the filters drop: not text (unsafe), not about the user (subject), and one already saved (duplicate).
+  const existing = [{ content: `User likes ${PRIVATE}.` }];
+  const filtered = JSON.stringify({ supersededFacts: [], facts: [{ content: 42 }, { content: `Likes ${PRIVATE} and ${SENTINELS[1]}.` }, { content: `User likes ${PRIVATE}.`, category: "interests", area: null }] });
+  try {
+    const results = [];
+    const lines = await captured(async () => {
+      configure({ memoryExtractionModel: "" });
+      results.push(await extractAndSaveFacts("user-1", message, [], { fetchImpl: reply("{}") }));
+      configure({ lumenPrimaryApproved: false });
+      results.push(await extractAndSaveFacts("user-1", message, [], { fetchImpl: reply("{}") }));
+      configure();
+      results.push(await extractAndSaveFacts("user-1", message, [], { fetchImpl: reply("") }));
+      results.push(await extractAndSaveFacts("user-1", message, [], { fetchImpl: reply(`${SENTINELS[1]} ${PRIVATE} no json here`) }));
+      results.push(await extractAndSaveFacts("user-1", message, existing, { fetchImpl: reply(filtered) }));
+      // An empty facts array is the normal "nothing to save" and is not logged.
+      results.push(await extractAndSaveFacts("user-1", message, [], { fetchImpl: reply('{"facts":[]}') }));
+    });
+    assert.deepEqual(results, [[], [], [], [], [], []]);
+    assert.equal(lines.length, 5);
+    for (const line of lines) { assertClean(line); assert.equal(line.includes("memory-key-sentinel"), false); assert.equal(line.includes("fixture/memory-model"), false); }
+    const parsed = lines.map((line) => JSON.parse(line));
+    assert.deepEqual(parsed, [
+      { event: "memory_extraction_empty", reason: "missing_config" },
+      { event: "memory_extraction_empty", reason: "primary_unapproved" },
+      { event: "memory_extraction_empty", reason: "empty" },
+      { event: "memory_extraction_empty", reason: "unparseable" },
+      { event: "memory_extraction_empty", reason: "all_filtered", candidateCount: 3, unsafeCount: 1, subjectCount: 1, duplicateCount: 1 },
+    ]);
+  } finally {
+    config.providerKeys.primaryFree = saved.key; config.providerBaseUrls.primaryFree = saved.url; config.memoryExtractionModel = saved.model; config.lumenPrimaryApproved = saved.approved;
+  }
+  box.expectNoActivity();
+});
+
+test("memory_extraction_empty keeps only a listed reason and whole-number counts", async () => {
+  const { logExtractionEmpty } = await import("../src/memory/service.js");
+  const lines = await captured(async () => {
+    logExtractionEmpty(`${SENTINELS[2]} ${PRIVATE}`, { candidateCount: 2, unsafeCount: PRIVATE, subjectCount: -1, duplicateCount: 1.5, content: SENTINELS[1] });
+    logExtractionEmpty("route_blocked");
+  });
+  for (const line of lines) assertClean(line);
+  assert.deepEqual(lines.map((line) => JSON.parse(line)), [
+    { event: "memory_extraction_empty", reason: "other", candidateCount: 2 },
+    { event: "memory_extraction_empty", reason: "route_blocked" },
+  ]);
+});
+
 test("a failed content classifier logs the failure class and the message is still allowed through the local guard", async (t) => {
   const box = await sandbox(t);
   const saved = { url: config.moderationApiUrl, model: config.moderationModel, key: config.moderationApiKey, approved: config.moderationDataPolicyApproved };
-  config.moderationApiUrl = "https://moderation.test/v1/chat"; config.moderationModel = "fixture/moderation"; config.moderationApiKey = "moderation-key-sentinel"; config.moderationDataPolicyApproved = true;
+  config.moderationApiKey = "moderation-key-sentinel"; config.moderationDataPolicyApproved = true;
   try {
     let result;
     const lines = await captured(async () => {
@@ -194,6 +275,35 @@ test("a failed content classifier logs the failure class and the message is stil
     assert.equal(lines.length, 1);
     assertClean(lines[0]);
     assert.equal(JSON.parse(lines[0]).event, "content_classifier_unavailable");
+  } finally {
+    Object.assign(config, { moderationApiUrl: saved.url, moderationModel: saved.model, moderationApiKey: saved.key, moderationDataPolicyApproved: saved.approved });
+  }
+  box.expectNoActivity();
+});
+
+test("a refused classifier request logs the HTTP status and the provider's listed error code, never the provider's text, the key, the request or the reply", async (t) => {
+  const box = await sandbox(t);
+  const saved = { url: config.moderationApiUrl, model: config.moderationModel, key: config.moderationApiKey, approved: config.moderationDataPolicyApproved };
+  config.moderationApiKey = "moderation-key-sentinel"; config.moderationDataPolicyApproved = true;
+  // A provider's 404 body that quotes the request back, with a code that is listed (model_not_found) or not.
+  const refusal = (code) => async () => new Response(JSON.stringify({ error: { message: `${SENTINELS[1]} ${PRIVATE} ${SENTINELS[2]}`, type: "invalid_request_error", param: SENTINELS[6], code } }), { status: 404, headers: { "content-type": "application/json", "x-sentinel": SENTINELS[3] } });
+  try {
+    let request; let reply; let unlisted;
+    const lines = await captured(async () => {
+      request = await checkModeration(`a harmless note ${SENTINELS[2]} ${PRIVATE}`, { fetchImpl: refusal("model_not_found") });
+      reply = await classifyReply(`an assistant reply ${SENTINELS[0]} ${PRIVATE}`, { fetchImpl: refusal("model_not_found") });
+      unlisted = await classifyReply(`an assistant reply ${SENTINELS[0]}`, { fetchImpl: refusal(SENTINELS[11]) });
+    });
+    // Behaviour is unchanged: the request check lets the message through to the local rules; the reply check still fails closed.
+    assert.deepEqual(request, { flagged: false, category: "" });
+    assert.deepEqual(reply, { ok: false, reason: "http_404" });
+    assert.deepEqual(unlisted, { ok: false, reason: "http_404" });
+    assert.equal(lines.length, 3);
+    for (const line of lines) { assertClean(line); assert.equal(line.includes("moderation-key-sentinel"), false); }
+    const [first, second, third] = lines.map((line) => JSON.parse(line));
+    assert.deepEqual([first.event, first.status, first.code], ["moderation_request_check_http_error", 404, "model_not_found"]);
+    assert.deepEqual([second.event, second.status, second.code], ["moderation_reply_check_http_error", 404, "model_not_found"]);
+    assert.deepEqual([third.event, third.status, third.code], ["moderation_reply_check_http_error", 404, "unclassified"]);
   } finally {
     Object.assign(config, { moderationApiUrl: saved.url, moderationModel: saved.model, moderationApiKey: saved.key, moderationDataPolicyApproved: saved.approved });
   }
@@ -227,6 +337,8 @@ test("a failed OTP email logs the HTTP status and kind of code, not the provider
 
 test("a failed voice-usage reconciliation run logs a known code and nothing from the error", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
+  // Let Node emit its MockTimers experimental warning before capturing application logs.
+  await new Promise((resolve) => setImmediate(resolve));
   const box = await sandbox(t);
   let runs = 0;
   // A synthetic failure injected in place of the real reconciliation, so no database is involved.
@@ -273,7 +385,7 @@ test("the argument scanner sees a call whose log text contains a semicolon", () 
 });
 
 test("no log call in the reported files passes an error's message, stack, cause or object", () => {
-  const files = ["src/billing/router.js", "src/memory/service.js", "src/email/service.js", "src/voice/live-usage.js", "src/billing/service.js", "src/chat/moderation.js", "src/voice/live-comet.js", "src/server.js", "src/generation/image-handoff.js"];
+  const files = ["src/chat/run-store.js", "src/billing/router.js", "src/memory/service.js", "src/email/service.js", "src/voice/live-usage.js", "src/billing/service.js", "src/chat/moderation.js", "src/voice/live-comet.js", "src/server.js", "src/generation/image-handoff.js"];
   for (const path of files) {
     const source = readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
     // Every direct console.error/warn call must be a fixed string, or the structured start-up and auth records.

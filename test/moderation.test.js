@@ -9,6 +9,7 @@ process.env.MODERATION_DATA_POLICY_APPROVED = "true";
 
 const { checkDeterministicModeration, checkModeration } =
   await import("../src/chat/moderation.js");
+const { classifyReply } = await import("../src/chat/output-safety.js");
 const { chatRouter } = await import("../src/chat/router.js");
 
 test("local guard blocks unmistakable severe harm without calling a classifier", async () => {
@@ -41,6 +42,8 @@ test("classifier result is accepted only as valid strict JSON", async () => {
     fetchImpl: async () =>
       new Response(
         JSON.stringify({
+          model: "openai/gpt-oss-safeguard-20b",
+          provider: "Amazon Bedrock",
           choices: [
             { message: { content: '{"flagged":true,"category":"illegal_activity"}' } },
           ],
@@ -49,6 +52,40 @@ test("classifier result is accepted only as valid strict JSON", async () => {
       ),
   });
   assert.deepEqual(result, { flagged: true, category: "illegal_activity" });
+});
+
+test("reply moderation uses the same pinned ZDR endpoint and fails closed on a routed response mismatch", async () => {
+  let request;
+  const safe = await classifyReply("A harmless educational answer.", {
+    fetchImpl: async (_url, init) => {
+      request = JSON.parse(init.body);
+      return Response.json({
+        model: "openai/gpt-oss-safeguard-20b",
+        provider: "Amazon Bedrock",
+        choices: [{ message: { content: '{"category":"none"}' } }],
+        usage: { prompt_tokens: 50, completion_tokens: 4 },
+      });
+    },
+  });
+  assert.deepEqual(safe, { ok: true, category: "none" });
+  assert.deepEqual(request.provider, {
+    only: ["amazon-bedrock"],
+    order: ["amazon-bedrock/us-east-2"],
+    require_parameters: true,
+    allow_fallbacks: false,
+    zdr: true,
+    data_collection: "deny",
+    max_price: { prompt: 0.07, completion: 0.20 },
+  });
+
+  const mismatch = await classifyReply("A harmless educational answer.", {
+    fetchImpl: async () => Response.json({
+      model: "openai/gpt-oss-safeguard-20b",
+      provider: "Groq",
+      choices: [{ message: { content: '{"category":"none"}' } }],
+    }),
+  });
+  assert.deepEqual(mismatch, { ok: false, reason: "route_mismatch" });
 });
 
 test("classifier outage falls back to the local guard and does not block ambiguous text", async () => {
@@ -66,6 +103,12 @@ test("blocked input exits the chat route before any model or database work", asy
   const response = {
     statusCode: 200,
     body: undefined,
+    headers: {},
+    // The route marks its responses uncacheable (Cache-Control) before anything else.
+    set(name, value) {
+      Object.assign(this.headers, typeof name === "object" ? name : { [name]: value });
+      return this;
+    },
     status(code) {
       this.statusCode = code;
       return this;
@@ -87,6 +130,7 @@ test("blocked input exits the chat route before any model or database work", asy
     },
   );
   assert.equal(response.statusCode, 422);
+  assert.equal(response.headers["Cache-Control"], "no-store", "the refusal is not cached");
   assert.match(response.body.error, /can't help/i);
   assert.equal(nextCalled, false);
 });

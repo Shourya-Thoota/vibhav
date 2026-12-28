@@ -14,7 +14,7 @@ import { planIncludesThirdPartyModel, thirdPartyMinPlan } from "../frontend/src/
 import { assertModelPlanAccess } from "../src/usage/service.js";
 import { buildIdentitySystemPrompt } from "../src/chat/prompts.js";
 
-const GPT6 = ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra"];
+const GPT6 = ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra"];
 // Distinct placeholders per slot, so a route that read the wrong slot is caught (in the real config, study and direct read the same
 // variable, which would hide that mistake).
 const SENTINELS = { study: "placeholder-study-connection", direct: "placeholder-direct-slot", paid: "placeholder-router-slot" };
@@ -111,6 +111,6 @@ test("sharing Study's connection changes nothing else: own plan floors, own iden
     const prompt = buildIdentitySystemPrompt(id);
     assert.match(prompt, new RegExp(`^You are ${getModelConfig(id).displayName.replace(/\./g, "\\.")}, a model made by OpenAI`), `${id}: its own identity`);
     assert.notEqual(prompt.split("\n")[0], buildIdentitySystemPrompt("study").split("\n")[0], `${id}: not Study's prompt`);
-    assert.match(prompt, /You are not one of VibhavGPT's own models/);
+    assert.match(prompt, /You are not one of VibhavOS's own models/);
   }
 });

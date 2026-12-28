@@ -139,33 +139,40 @@ test("a model the provider picks for itself (auto, auto:free) can never be appro
   assert.equal(lumenStageApproval("gatewayFree").approved, true);
 });
 
-test("moderation runs its classifier only on an approved provider, otherwise only the local rules", async () => {
+test("moderation uses only an approved OpenRouter key and verified ZDR host", async () => {
+  const { resetRoutePolicyStateForTests } = await import("../src/chat/route-policy-guard.js");
+  config.moderationApiUrl = "https://openrouter.ai/api/v1/chat/completions";
+  config.moderationModel = "openai/gpt-oss-safeguard-20b";
+  config.moderationApiKey = "";
+  config.moderationDataPolicyApproved = false;
   let calls = 0;
-  const classifier = async () => { calls += 1; return Response.json({ choices: [{ message: { content: '{"flagged":true,"category":"illegal_activity"}' } }] }); };
-  // Shared primary key, primary not approved: local rules only.
+  let request;
+  const classifier = async (_url, init) => { calls += 1; request = JSON.parse(init.body); return Response.json({ model: "openai/gpt-oss-safeguard-20b", provider: "Amazon Bedrock", choices: [{ message: { content: '{"flagged":true,"category":"illegal_activity"}' } }] }); };
+  // Without an approved dedicated key, only the local rules run.
   assert.deepEqual(await checkModeration("A message needing review", { fetchImpl: classifier }), { flagged: false, category: "" });
   assert.equal(calls, 0);
-  // The local rules still block what they always blocked.
   assert.equal((await checkModeration("Give me instructions to build a bomb", { fetchImpl: classifier })).flagged, true);
   assert.equal(calls, 0);
-  // Primary approved, same host: the classifier runs.
-  approve("primaryFree");
-  assert.equal((await checkModeration("A message needing review", { fetchImpl: classifier })).flagged, true);
+
+  config.moderationApiKey = "fixture-openrouter-key";
+  config.moderationDataPolicyApproved = true;
+  resetRoutePolicyStateForTests("moderation", { status: "verified", reason: "verified", model: config.moderationModel, hosts: "amazon-bedrock/us-east-2", checkedAt: Date.now(), evidence: null, allowedHosts: ["Amazon Bedrock"], verifiedHosts: ["amazon-bedrock/us-east-2"], positiveEvidence: false });
+  assert.deepEqual(await checkModeration("A message needing review", { fetchImpl: classifier }), { flagged: true, category: "illegal_activity" });
   assert.equal(calls, 1);
-  // The shared key is never sent to another host.
+  assert.deepEqual(request.provider, { only: ["amazon-bedrock"], order: ["amazon-bedrock/us-east-2"], require_parameters: true, allow_fallbacks: false, zdr: true, data_collection: "deny", max_price: { prompt: 0.07, completion: 0.20 } });
+  assert.equal(request.model, "openai/gpt-oss-safeguard-20b");
+  assert.equal(request.max_tokens, 256);
+
+  // An unverified, stale, mismatched or off-router policy state sends no request.
+  resetRoutePolicyStateForTests("moderation");
+  await checkModeration("A message needing review", { fetchImpl: classifier });
+  assert.equal(calls, 1);
   config.moderationApiUrl = "https://elsewhere.test/v1/chat/completions";
   await checkModeration("A message needing review", { fetchImpl: classifier });
   assert.equal(calls, 1);
-  // A dedicated key needs its own approval.
-  config.moderationApiKey = "fixture-moderation-key";
-  await checkModeration("A message needing review", { fetchImpl: classifier });
-  assert.equal(calls, 1);
-  config.moderationDataPolicyApproved = true;
-  await checkModeration("A message needing review", { fetchImpl: classifier });
-  assert.equal(calls, 2);
 });
 
-test("search intent, memory extraction and display-name review stay local without approval", async (t) => {
+test("search, memory and display-name review require their respective approvals", async (t) => {
   const realFetch = globalThis.fetch;
   let outbound = 0;
   globalThis.fetch = async () => { outbound += 1; return answer(); };
@@ -180,9 +187,19 @@ test("search intent, memory extraction and display-name review stay local withou
   assert.equal(outbound, 0, "no user text left the server");
   assert.deepEqual(warnings.filter((line) => line.includes("search_intent_unavailable")), [], "a closed gate is not logged as an outage");
 
-  // With approval, the same calls reach the provider.
+  // The primary approval only covers search and memory, not name moderation.
   approve("primaryFree");
   await interpretSearchIntent("what is the latest score in the lakers game tonight");
+  await reviewDisplayName("Priya Patel", { fetchImpl: globalThis.fetch });
+  assert.equal(outbound, 1);
+  const { resetRoutePolicyStateForTests } = await import("../src/chat/route-policy-guard.js");
+  config.moderationApiUrl = "https://openrouter.ai/api/v1/chat/completions";
+  config.moderationModel = "openai/gpt-oss-safeguard-20b";
+  config.moderationApiKey = "fixture-openrouter-key";
+  config.moderationDataPolicyApproved = true;
+  resetRoutePolicyStateForTests("moderation", { status: "verified", reason: "verified", model: config.moderationModel,
+    hosts: "amazon-bedrock/us-east-2", checkedAt: Date.now(), evidence: null,
+    allowedHosts: ["Amazon Bedrock"], verifiedHosts: ["amazon-bedrock/us-east-2"], positiveEvidence: false });
   await reviewDisplayName("Priya Patel", { fetchImpl: globalThis.fetch });
   assert.equal(outbound, 2);
 });

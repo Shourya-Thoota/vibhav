@@ -7,6 +7,7 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { answerRouterLocally, TEST_ROUTER_BASE, verifyRoutesBeforeEachTest } from "./route-verification.js";
 
 // A saved avatar as the reference for an image (owner request 2026-11-15), through the real route: only its owner can use it, the
 // avatar's own bytes are what reach the image provider, one reference at a time, and nothing is attached when none was chosen.
@@ -51,9 +52,13 @@ const provider = http.createServer((req, res) => {
   });
 });
 await new Promise((resolve) => provider.listen(0, "127.0.0.1", resolve));
-config.providerBaseUrls.paid = `http://127.0.0.1:${provider.address().port}`;
+config.providerBaseUrls.paid = TEST_ROUTER_BASE;
+answerRouterLocally(`http://127.0.0.1:${provider.address().port}`);
 config.providerKeys.paid = "fixture-key";
 config.imageGenerationModel = "fixture/image";
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
+
 test.after(async () => { provider.closeAllConnections?.(); provider.close(); await client.close(); });
 
 let counter = 0;

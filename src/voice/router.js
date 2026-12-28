@@ -26,7 +26,7 @@ const transcriptJson = express.json({ limit: TRANSCRIPT_JSON_LIMIT });
 // history as ordinary conversations.
 // server.js answers the same two paths first, ahead of the JSON parser; this copy keeps the
 // router correct if it is ever mounted without that.
-export const VOICE_REMOVED = { error: "Voice is no longer available in VibhavGPT.", code: "voice-removed" };
+export const VOICE_REMOVED = { error: "Voice is no longer available in VibhavOS.", code: "voice-removed" };
 voiceRouter.post(["/transcribe", "/live/session"], (req, res) => res.status(410).json(VOICE_REMOVED));
 
 // A reservation becomes billable only once the caller's WebRTC peer is

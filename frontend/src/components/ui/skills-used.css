@@ -1,0 +1,8 @@
+/* "Skill used" under a reply: the skills the server says this reply used, as quiet chips; any it couldn't use, as plain text. */
+.skills-used{display:grid;gap:4px;margin:10px 0 0}
+.skills-used__line{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0;color:var(--muted);font:450 12.5px/1.5 var(--font-body,sans-serif)}
+.skills-used__label{color:var(--muted)}
+.skills-used__chip{display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border:1px solid var(--line);border-radius:var(--r-pill);color:var(--ink-2)}
+.skills-used__mark{color:var(--muted);font-weight:700}
+.skills-used__how{color:var(--muted);font-size:11.5px}
+.skills-used__line--skipped .skills-used__skipped+.skills-used__skipped::before{content:"· ";color:var(--muted)}

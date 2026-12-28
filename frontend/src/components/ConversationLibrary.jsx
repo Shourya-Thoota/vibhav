@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Briefcase, ChevronRight, FolderInput, GraduationCap, MoreHorizontal, Pencil, Plus, SquarePen, Trash2,
+  Briefcase, ChevronDown, ChevronRight, FolderInput, GraduationCap, MoreHorizontal, Pencil, Plus, SquarePen, Trash2,
 } from "lucide-react";
+import { groupHistory, readFoldedSections, writeFoldedSections } from "../sidebar-history.js";
 import { Field, Menu, MenuItem, MenuSeparator, Modal } from "./ui.jsx";
 import "../library.css";
 
@@ -51,14 +52,13 @@ function ConversationRow({ conversation, active, onOpen, onRename, onMove, onDel
     <div className="conversation-item" data-active={active || undefined}>
       <button type="button" className="conversation-item__open" title={name} aria-current={active ? "page" : undefined} onClick={() => onOpen(conversation.id)}>
         <span>{name}</span>
-        <small>{relativeConversationTime(conversation.updatedAt)}</small>
       </button>
       <Menu
         label={`Options for ${name}`}
         align="end"
         trigger={({ ref, open, toggle }) => (
           <button ref={ref} type="button" className="conversation-item__actions" aria-label={`Options for ${name}`} aria-haspopup="menu" aria-expanded={open} onClick={toggle}>
-            <MoreHorizontal size={17} strokeWidth={2} />
+            <MoreHorizontal size={16} strokeWidth={2} aria-hidden="true" />
           </button>
         )}
       >
@@ -77,19 +77,16 @@ function ProjectRow({ project, open, count, onToggle, children, menu }) {
       <div className="library-group__row">
         <button type="button" className="library-group__toggle" aria-expanded={open} onClick={onToggle}>
           <ChevronRight className="library-group__caret" size={14} strokeWidth={2.2} aria-hidden="true" />
-          <Icon className="library-group__icon" size={15} strokeWidth={1.9} aria-hidden="true" />
+          <Icon className="library-group__icon" size={16} strokeWidth={1.75} aria-hidden="true" />
           <span className="library-group__name">{project.name}</span>
-          <small className="library-group__type-badge" data-mode={project.mode}>
-            {project.mode === "study" ? "Learning" : "Work"}
-          </small>
-          {count > 0 && <small className="library-group__count">{count}</small>}
+          <span className="sr-only">{project.mode === "study" ? ", Learning project" : ", Work project"}{count > 0 ? `, ${count} ${count === 1 ? "conversation" : "conversations"}` : ""}</span>
         </button>
         <Menu
           label={`Actions for ${project.name}`}
           align="end"
           trigger={({ ref, open: menuOpen, toggle }) => (
-            <button ref={ref} type="button" className="conversation-item__actions" aria-label={`Actions for ${project.name}`} aria-expanded={menuOpen} onClick={toggle}>
-              <MoreHorizontal size={17} strokeWidth={2} />
+            <button ref={ref} type="button" className="conversation-item__actions" aria-label={`Actions for ${project.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={toggle}>
+              <MoreHorizontal size={16} strokeWidth={2} aria-hidden="true" />
             </button>
           )}
         >
@@ -118,6 +115,8 @@ export default function ConversationLibrary({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [openIds, setOpenIds] = useState(() => readOpen());
+  // Sections folded away (Projects, the main list), remembered on this device. Searching chats is the header's search (Ctrl/Cmd K).
+  const [folded, setFolded] = useState(() => readFoldedSections());
   // One dialog at a time: { type: "rename" | "move" | "notebook", ... }.
   const [dialog, setDialog] = useState(null);
   const [draft, setDraft] = useState({ name: "", instructions: "", mode: "chat", target: "", memoryUse: true, memorySave: true });
@@ -169,7 +168,8 @@ export default function ConversationLibrary({
         }
       }
 
-      if (targetProjectId) {
+      // With Projects hidden, project chats join the main list rather than vanishing.
+      if (targetProjectId && showProjects) {
         if (!chatsByProject.has(targetProjectId)) chatsByProject.set(targetProjectId, []);
         chatsByProject.get(targetProjectId).push(conversation);
       } else {
@@ -185,7 +185,7 @@ export default function ConversationLibrary({
       chatsIn: (projectId) => chatsByProject.get(projectId) ?? [],
       unfiled: loose,
     };
-  }, [conversations, groups, productMode]);
+  }, [conversations, groups, productMode, showProjects]);
 
   const countIn = (project) => chatsIn(project.id).length;
 
@@ -285,6 +285,29 @@ export default function ConversationLibrary({
 
   /* -- Render ------------------------------------------------------------- */
 
+  const foldKey = (section) => `${productMode}:${section}`;
+  const isFolded = (section) => folded.has(foldKey(section));
+  const toggleFold = (section) => setFolded((current) => {
+    const next = new Set(current);
+    if (next.has(foldKey(section))) next.delete(foldKey(section)); else next.add(foldKey(section));
+    writeFoldedSections(next);
+    return next;
+  });
+  const foldButton = (section, label, controls) => (
+    <button type="button" className="library__fold" aria-expanded={!isFolded(section)} aria-controls={controls}
+      aria-label={`${isFolded(section) ? "Show" : "Hide"} ${label}`} title={`${isFolded(section) ? "Show" : "Hide"} ${label}`} onClick={() => toggleFold(section)}>
+      <ChevronDown size={14} strokeWidth={2.2} aria-hidden="true" />
+    </button>
+  );
+  const datedRows = (items) => groupHistory(items).map((group) => (
+    <div className="library__when-group" key={group.label} role="group" aria-label={group.label}>
+      <p className="library__when" aria-hidden="true">{group.label}</p>
+      {chatRows(group.items)}
+    </div>
+  ));
+  const projectsId = `library-projects-${productMode}`;
+  const recentId = `library-recent-${productMode}`;
+
   const rowProps = { onOpen, onRename: startRename, onMove: startMove, onDelete: remove };
   const chatRows = (items) => items.map((conversation) => (
     <ConversationRow key={conversation.id} conversation={conversation} active={conversation.id === activeId} {...rowProps} />
@@ -306,13 +329,14 @@ export default function ConversationLibrary({
     <section className="conversation-history library" aria-label={`Projects and ${heading.toLowerCase()}`}>
       <div className="conversation-history__list" data-projects={showProjects ? undefined : "hidden"}>
         {showProjects && <div className="library__section" data-section="projects">
-          <div className="library__head">
-            <span>Projects</span>
+          <div className="library__head sb-section__head">
+            <h2 className="sb-section__title">Projects</h2>
+            <button type="button" className="library__add sb-section__action" aria-label="New project" title="New project" onClick={() => startProject()}>
+              <Plus size={15} strokeWidth={2} aria-hidden="true" />
+            </button>
+            {foldButton("projects", "Projects", projectsId)}
           </div>
-          <button type="button" className="library__new" onClick={() => startProject()}>
-            <Plus size={20} strokeWidth={1.6} aria-hidden="true" />
-            <span>New project</span>
-          </button>
+          <div className="library__fold-body" id={projectsId} hidden={isFolded("projects")}>
           {projects.map((project) => {
             const newLabel = project.mode === "study" ? "New study session here" : "New chat here";
             return (
@@ -335,25 +359,23 @@ export default function ConversationLibrary({
               </ProjectRow>
             );
           })}
-          {!loading && !projects.length && (
-            <button type="button" className="library__hint" onClick={() => startProject()}>
-              Group related chats and give them shared instructions.
-            </button>
-          )}
+          {!loading && !projects.length && <p className="library-group__empty">No projects yet.</p>}
+          </div>
         </div>}
 
         {/* The heading sits above the list, never inside it: only the rows scroll, so no row can pass under or through it. */}
         <div className="library__section" data-section="recent">
-          <div className="library__head">
-            <span>{heading}</span>
-            {loading && <small>Loading…</small>}
+          <div className="library__head sb-section__head">
+            <h2 className="sb-section__title">{heading}</h2>
+            {loading && <span className="sb-section__status" role="status">Loading…</span>}
+            {foldButton("recent", heading, recentId)}
           </div>
-          <div className="library__rows" data-scroll="history">
+          <div className="library__rows" data-scroll="history" id={recentId} hidden={isFolded("recent")}>
             {error && <p className="conversation-history__error">{error}</p>}
             {!loading && !unfiled.length && (
               <p className="conversation-history__empty">{conversations.length ? `Every ${productMode === "study" ? "session" : "chat"} here is in a project.` : emptyLabel}</p>
             )}
-            {chatRows(unfiled)}
+            {datedRows(unfiled)}
           </div>
         </div>
       </div>

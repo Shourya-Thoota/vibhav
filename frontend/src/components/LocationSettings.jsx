@@ -20,6 +20,12 @@ export function geolocationProblem(error) {
   return "Your position could not be found. Enter a city instead.";
 }
 
+// How long the page waits for the browser's position, and then for the nearest city, before it stops and says so (2026-11-26: the
+// browser's own timeout alone could leave "Finding your location…" showing forever).
+export const DEVICE_WAIT_MS = 12000;
+export const RESOLVE_WAIT_MS = 15000;
+export const DEVICE_WAIT_MESSAGE = "Your browser didn't return a position. Check that location is turned on for this device and allowed for this site, then try again, or enter a city instead.";
+
 export default function LocationSettings() {
   const [state, setState] = useState({ loading: true, location: { mode: "off" }, error: "" });
   const [changing, setChanging] = useState(false);
@@ -66,23 +72,48 @@ export default function LocationSettings() {
     finally { setBusy(false); }
   }
 
-  function useDevice() {
+  // One attempt at a time; an answer from an attempt that was given up on is ignored.
+  const attempt = useRef(0);
+  useEffect(() => () => { attempt.current += 1; }, []);
+
+  async function useDevice() {
     setError(""); setNotice("");
     if (!globalThis.isSecureContext || !navigator.geolocation) { setError("This browser can't share a position here. Enter a city instead."); return; }
+    const ticket = ++attempt.current;
+    const current = () => ticket === attempt.current;
+    const stop = (message) => { if (!current()) return; attempt.current += 1; setBusy(false); setDeviceStep(null); if (message) setError(message); };
     setBusy(true);
     setDeviceStep("locating");
-    // Asked for now, once, because the person pressed the button. One reading, no watching, no cached position.
+    // Already blocked for this site: say so at once instead of waiting on a request the browser will not show.
+    try {
+      const permission = await navigator.permissions?.query?.({ name: "geolocation" });
+      if (permission?.state === "denied") { stop(geolocationProblem({ code: 1 })); return; }
+    } catch { /* The permission state is optional; the request below still runs. */ }
+    if (!current()) return;
+    // The browser's own timeout is not enough: some browsers never call back at all (for example when the device's location service is
+    // off), which left this step waiting forever. This page keeps its own limit, and an answer after it is ignored.
+    const watchdog = setTimeout(() => stop(DEVICE_WAIT_MESSAGE), DEVICE_WAIT_MS);
+    // Asked for now, once, because the person pressed the button. One reading, no watching; a reading the browser already has from the
+    // last few minutes is accepted, so the answer is usually immediate.
     navigator.geolocation.getCurrentPosition(
       async (position) => {
+        clearTimeout(watchdog);
+        if (!current()) return;
         setDeviceStep("saving");
+        const abort = new AbortController();
+        const limit = setTimeout(() => abort.abort(), RESOLVE_WAIT_MS);
         try {
-          const result = await api("/api/me/location/resolve", { method: "POST", body: JSON.stringify({ latitude: position.coords.latitude, longitude: position.coords.longitude }) });
+          const result = await api("/api/me/location/resolve", { method: "POST", body: JSON.stringify({ latitude: position.coords.latitude, longitude: position.coords.longitude }), signal: abort.signal });
+          if (!current()) return;
+          attempt.current += 1;
           done(result.location, "Location saved. Only the city was kept, not your position.");
-        } catch (failure) { setError(failure?.message || "That couldn't be saved. Please try again."); }
-        finally { setBusy(false); setDeviceStep(null); }
+          setBusy(false); setDeviceStep(null);
+        } catch (failure) {
+          stop(abort.signal.aborted ? "Finding your nearest city took too long. Try again, or enter a city instead." : failure?.message || "That couldn't be saved. Please try again.");
+        } finally { clearTimeout(limit); }
       },
-      (failure) => { setBusy(false); setDeviceStep(null); setError(geolocationProblem(failure)); },
-      { enableHighAccuracy: false, maximumAge: 0, timeout: 15000 },
+      (failure) => { clearTimeout(watchdog); stop(geolocationProblem(failure)); },
+      { enableHighAccuracy: false, maximumAge: 10 * 60 * 1000, timeout: DEVICE_WAIT_MS - 2000 },
     );
   }
 
@@ -99,7 +130,7 @@ export default function LocationSettings() {
   return (
     <div className="saved-avatars location-settings">
       <p className="saved-avatars__intro">
-        Helps answers with local weather, time and places. VibhavGPT stores only your city, region and timezone — never exact coordinates. Off by default.
+        Helps answers with local weather, time and places. VibhavOS stores only your city, region and timezone — never exact coordinates. Off by default.
       </p>
       {state.loading && <p className="saved-avatars__note" role="status">Loading…</p>}
       {state.error && <p className="note note--error" role="alert">{state.error}</p>}
@@ -110,7 +141,7 @@ export default function LocationSettings() {
           <span><strong>{placeText(state.location)}</strong>{state.location.timezone ? <small> · {state.location.timezone}</small> : null}</span>
         </div>
       )}
-      {!state.loading && !on && <p className="saved-avatars__note"><strong>Off.</strong> VibhavGPT does not know where you are.</p>}
+      {!state.loading && !on && <p className="saved-avatars__note"><strong>Off.</strong> VibhavOS does not know where you are.</p>}
 
       {!state.loading && chooser && (
         <div className="location__choose">
@@ -128,7 +159,7 @@ export default function LocationSettings() {
           )}
           {matches && matches.length === 0 && <p className="saved-avatars__note">No city matches that. Check the spelling, or add the country.</p>}
           <div className="saved-avatars__bar">
-            <button type="button" className="btn btn--secondary" disabled={busy} onClick={useDevice}><LocateFixed size={16} /> Use device location</button>
+            <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => void useDevice()}><LocateFixed size={16} /> Use device location</button>
             {changing && <button type="button" className="btn btn--quiet" disabled={busy} onClick={() => { setChanging(false); setQuery(""); setMatches(null); }}>Cancel</button>}
           </div>
           {deviceStep && <p className="saved-avatars__note" role="status">{deviceStep === "locating" ? "Finding your location… Your browser may ask for permission." : "Finding your nearest city…"}</p>}
@@ -145,7 +176,7 @@ export default function LocationSettings() {
 
       {error && <p className="note note--error" role="alert">{error}</p>}
       {notice && !error && <p className="note" role="status">{notice}</p>}
-      <p className="saved-avatars__hint">Place data from <a className="link" href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a> (CC BY 4.0). Processed privately on VibhavGPT servers.</p>
+      <p className="saved-avatars__hint">Place data from <a className="link" href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a> (CC BY 4.0). Processed privately on VibhavOS servers.</p>
     </div>
   );
 }

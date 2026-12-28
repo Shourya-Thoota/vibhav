@@ -42,6 +42,10 @@ for (const [engine, launch] of ENGINES) describe(`Pricing footnote contrast in $
     await context.addInitScript((sky) => { try { localStorage.setItem("vibhavgpt-theme", sky); localStorage.setItem("vibhavgpt-theme-chosen", "1"); } catch {} }, theme);
     const page = await context.newPage();
     await page.goto(`${base}/pricing`, { waitUntil: "networkidle" });
+    // The footnote closes the full comparison, which is folded under "Compare all features": open it, as a visitor reading the
+    // footnote has, so the line is laid out on the page and can pass under the bar.
+    await page.locator("details.compare > summary").click();
+    assert.equal(await page.locator("details.compare").evaluate((d) => d.open), true, "the comparison opens");
     await page.waitForTimeout(500);
     const geometry = await page.evaluate(() => { const p = document.querySelector(".compare__footnote"); const nav = document.querySelector(".public-nav").getBoundingClientRect(); return { top: p.getBoundingClientRect().top + scrollY, navBottom: nav.bottom, text: p.textContent.trim().slice(0, 36) }; });
     // Found by its element, not its wording: the footnote's copy changes with the plans (and with credits on), its position does not.

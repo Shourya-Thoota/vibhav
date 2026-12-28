@@ -68,6 +68,17 @@ test("exact integer money arithmetic and 10% markup rounding with exact pico-dol
   assert.equal(zeroResult.shadowDeductionPico, "0");
 });
 
+test("OpenRouter moderation pricing is pinned to the verified model, router and provider", () => {
+  const moderation = resolvePricingContract({ tier: "moderation", modelIdentifier: "openai/gpt-oss-safeguard-20b", provider: "openrouter", transport: "router" });
+  assert.ok(moderation);
+  assert.equal(moderation.contractId, "moderation_openrouter_bedrock_zdr_v1");
+  assert.equal(moderation.input, 0.07);
+  assert.equal(moderation.output, 0.20);
+  assert.equal(moderation.pricingConfidence, "listed");
+  assert.equal(resolvePricingContract({ tier: "moderation", modelIdentifier: "openai/gpt-oss-safeguard-20b", provider: "groq", transport: "router" }), null);
+  assert.equal(resolvePricingContract({ tier: "moderation", modelIdentifier: "openai/other-model", provider: "openrouter", transport: "router" }), null);
+});
+
 test("pricing identity binds model, provider, transport and guards against model change reuse", () => {
   // Router Vulcan contract: OpenRouter with x-ai/grok-4.7 or openai/gpt-6.1-terra
   const routerVesper = resolvePricingContract({

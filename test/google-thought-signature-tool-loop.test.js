@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { verifyRoutesBeforeEachTest, verifyRoutesForTests } from "./route-verification.js";
 
 process.env.DATABASE_URL ||= "postgresql://unused:unused@127.0.0.1:9/unused";
 process.env.BETTER_AUTH_SECRET ||= "test-only-auth-secret-not-used-for-anything-real";
@@ -176,6 +177,7 @@ async function createHarness(t, { userId = "tool-loop-user", streaming = true } 
   config.lumenPaidZdrProviders = ["route-a/fp4"];
   config.weatherApiKey = "fixture-weather-key";
   config.weatherApiUrl = "https://mock-weather.test/weather";
+  verifyRoutesForTests(); // this test sets the route config above, so verify the routes for it
 
   let server = null;
   // Register cleanup immediately after installing shared replacements
@@ -212,6 +214,11 @@ async function createHarness(t, { userId = "tool-loop-user", streaming = true } 
       }
 
       const parsedBody = JSON.parse(init.body);
+      // The request classifier checks the message on the router before the chat model runs; it answers as the verified route does
+      // and is not one of the model's turns.
+      if (parsedBody.model === config.moderationModel) {
+        return Response.json({ model: config.moderationModel, provider: "Amazon Bedrock", choices: [{ message: { content: '{"flagged": false, "category": ""}' } }] });
+      }
       outboundModelRequests.push(parsedBody);
 
       // Turn 1: Model requests weather tool with Google thought signature
@@ -317,6 +324,9 @@ async function createHarness(t, { userId = "tool-loop-user", streaming = true } 
     getCapturedLogs: () => capturedLogs,
   };
 }
+
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
 
 test("streaming tool-loop: executes tool and preserves Google thought_signature on next outbound request", async (t) => {
   const userId = "streaming-tool-user";

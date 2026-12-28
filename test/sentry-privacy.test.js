@@ -130,7 +130,9 @@ test("the app wires monitoring in once, early, and only for real faults", () => 
   const generation = read("../src/generation/router.js");
   assert.doesNotMatch(generation, /captureException/, "no duplicate report before next(error)");
   const chat = read("../src/chat/router.js");
-  assert.equal(chat.match(/reportChatReplyFailure\(error, \{ requestId, phase \}\)/g)?.length, 3);
+  // Four exclusive branches report a failed reply, one each: exhausted, a reply that ran out of time (2026-11-21: the 120 s cut-off was
+  // found in these reports, so a timeout stays visible), unavailable, and unexpected. None reports twice.
+  assert.equal(chat.match(/reportChatReplyFailure\(error, \{ requestId, phase \}\)/g)?.length, 4);
   assert.match(chat, /if \(error instanceof InferenceUnavailableError && !abortController\.signal\.aborted\) reportChatReplyFailure/);
   const frontend = read("../frontend/src/sentry.js");
   assert.match(frontend, /if \(dsn\) Sentry\.init\(sentryOptions\(dsn, import\.meta\.env\.MODE\)\);/);

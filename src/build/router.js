@@ -8,6 +8,7 @@ import { uploadLimitsForUser } from "../uploads/service.js";
 import * as esbuild from "esbuild";
 import { BuildProjectError, projectForConversation, restoreRevision, revisionFile, revisionFiles, revisionZip } from "./projects.js";
 import { PREVIEW_RUNTIME_MARKER, PreviewError, buildPreviewDocument } from "../../frontend/src/build-preview.js";
+import { inlinePreviewImages } from "./stock-images.js";
 
 // The live preview's bundling (owner request, 2026-11-15). The browser cannot run the bundler: the app's Content-Security-Policy does not
 // allow WebAssembly, and it is not loosened for this. So the API bundles a version's files here with esbuild, which reads and joins them but
@@ -56,10 +57,15 @@ export function createBuildRouter({ session = requireSession, limitsFor = upload
       previewsRunning += 1;
       let timer;
       try {
-        const html = await Promise.race([
+        const bundled = await Promise.race([
           buildPreviewDocument(version, { esbuild, loadRuntime: async () => PREVIEW_RUNTIME_MARKER }),
           new Promise((_, reject) => { timer = setTimeout(() => reject(new PreviewError("The preview took too long to build. Download the ZIP to run the project yourself.")), PREVIEW_TIMEOUT_MS); }),
         ]);
+        // Photos are fetched here and inlined, so the preview's own policy (images only from inside the document) stays as it is (Batch 5).
+        // Leaving the preview cancels the photo downloads it started (Batch 6).
+        const cancelled = new AbortController();
+        res.on("close", () => { if (!res.writableEnded) cancelled.abort(); });
+        const html = version.kind === "model" ? bundled : await inlinePreviewImages(bundled, version.files, { signal: cancelled.signal });
         noStore(res).set({ "X-Content-Type-Options": "nosniff" });
         return res.status(200).json({ revision: version.revision, html, runtime: html.includes(PREVIEW_RUNTIME_MARKER) });
       } finally {

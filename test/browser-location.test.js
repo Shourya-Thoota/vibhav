@@ -36,18 +36,27 @@ for (const [engine, launch] of ENGINES) describe(`Settings > Location in ${engin
 
   // `location` is the saved setting the stub server returns; `searchPlaces` answers city searches; the stub geolocation always reports
   // "permission denied" (code 1) unless `position` is given.
-  async function open({ viewport = { width: 1440, height: 900 }, location = OFF, searchPlaces = [AUSTIN_PLACE] } = {}) {
+  // `geo`: "deny" (the default) answers permission denied; "hang" never answers, as some browsers do when the device's location service is
+  // off; "ok" gives a position. `clock` installs a controllable clock, so the page's own wait can be run past without waiting for it.
+  async function open({ viewport = { width: 1440, height: 900 }, location = OFF, searchPlaces = [AUSTIN_PLACE], geo = "deny", clock = false } = {}) {
     const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
+    await context.addInitScript((mode) => { window.__geoMode = mode; }, geo);
     await context.addInitScript(() => {
       try { localStorage.setItem("vibhavgpt-theme", "light"); localStorage.setItem("vibhavgpt-theme-chosen", "1"); } catch {}
       window.__geo = { calls: 0 };
       Object.defineProperty(navigator, "geolocation", { configurable: true, value: {
-        getCurrentPosition(success, failure) { window.__geo.calls += 1; setTimeout(() => failure?.({ code: 1, message: "User denied Geolocation" }), 10); },
+        getCurrentPosition(success, failure) {
+          window.__geo.calls += 1;
+          if (window.__geoMode === "hang") return;
+          if (window.__geoMode === "ok") { setTimeout(() => success?.({ coords: { latitude: 30.27, longitude: -97.74, accuracy: 900 }, timestamp: Date.now() }), 10); return; }
+          setTimeout(() => failure?.({ code: 1, message: "User denied Geolocation" }), 10);
+        },
         watchPosition() { window.__geo.calls += 1; return 0; },
         clearWatch() {},
       } });
     });
     const page = await context.newPage();
+    if (clock) await page.clock.install();
     const state = { current: structuredClone(location), puts: [], deletes: [], searches: [], resolves: [], problems: [] };
     page.on("pageerror", (error) => state.problems.push(`pageerror: ${error.message.slice(0, 140)}`));
     await page.route("**/api/me", (r) => json(r, { user: { id: "usr_design_sample", name: "Avery Sample", email: "avery@example.com", surveyCompleted: true } }));
@@ -74,7 +83,7 @@ for (const [engine, launch] of ENGINES) describe(`Settings > Location in ${engin
     if (skip(t)) return;
     const { context, page, state } = await open();
     await page.getByText("Off.", { exact: false }).first().waitFor();
-    assert.equal(await page.getByText("VibhavGPT does not know where you are.").count(), 1);
+    assert.equal(await page.getByText("VibhavOS does not know where you are.").count(), 1);
     assert.equal(await page.evaluate(() => window.__geo.calls), 0, "the browser was not asked for a position on load");
     assert.equal(await page.getByPlaceholder("Enter a city, for example Austin, Texas").count(), 1, "the city search is offered");
     assert.deepEqual(state.searches, [], "nothing was searched");
@@ -123,9 +132,51 @@ for (const [engine, launch] of ENGINES) describe(`Settings > Location in ${engin
     await page.getByRole("button", { name: "Remove" }).click();
     await page.getByText("Location removed.").waitFor();
     assert.equal(state.deletes.length, 1, "one removal request was sent");
-    await page.getByText("VibhavGPT does not know where you are.").waitFor();
+    await page.getByText("VibhavOS does not know where you are.").waitFor();
     assert.equal(await page.locator(".location__current").count(), 0, "the location is no longer shown");
     await context.close();
+  });
+
+  test("Use device location never hangs: a browser that never answers is given up on, the button comes back, and a later answer is ignored", async (t) => {
+    if (skip(t)) return;
+    const { context, page, state } = await open({ geo: "hang", clock: true });
+    try {
+      const button = page.getByRole("button", { name: "Use device location" });
+      await button.click();
+      await page.getByText("Finding your location", { exact: false }).waitFor();
+      assert.equal(await button.isDisabled(), true, "busy while it waits");
+      await page.clock.runFor(12500);
+      await page.getByText("Your browser didn't return a position.", { exact: false }).waitFor();
+      assert.equal(await page.getByText("Finding your location", { exact: false }).count(), 0, "the waiting line is gone");
+      assert.equal(await button.isDisabled(), false, "the button is usable again");
+      assert.deepEqual(state.resolves, [], "nothing was sent");
+      assert.deepEqual(state.problems, []);
+    } finally { await context.close(); }
+  });
+
+  test("Use device location with a position: the nearest city is saved and shown, and the busy state clears", async (t) => {
+    if (skip(t)) return;
+    const { context, page, state } = await open({ geo: "ok" });
+    try {
+      await page.getByRole("button", { name: "Use device location" }).click();
+      await page.getByText("Location saved. Only the city was kept, not your position.").waitFor();
+      assert.equal(state.resolves.length, 1, "one lookup");
+      assert.equal(await page.getByText("Finding your", { exact: false }).count(), 0, "no waiting line left");
+      assert.equal(await page.getByText("VibhavOS does not know where you are.").count(), 0, "no longer shown as off");
+      assert.deepEqual(state.problems, []);
+    } finally { await context.close(); }
+  });
+
+  test("Use device location when permission is declined: says so at once and the button comes back", async (t) => {
+    if (skip(t)) return;
+    const { context, page } = await open({ geo: "deny" });
+    try {
+      const button = page.getByRole("button", { name: "Use device location" });
+      await button.click();
+      await page.getByText("Permission to use your location was declined.", { exact: false }).waitFor();
+      assert.equal(await button.isDisabled(), false);
+      assert.equal(await page.getByText("Finding your location", { exact: false }).count(), 0);
+    } finally { await context.close(); }
   });
 
   test("on a phone the location controls fit the screen with touch-sized targets and no sideways scroll", async (t) => {

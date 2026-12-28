@@ -8,8 +8,11 @@
 .eligibility__birth legend { padding: 0; font-weight: 600; }
 .eligibility__hint { font-size: 0.85rem; }
 .eligibility__row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.eligibility__row label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--color-ink-2); }
-.eligibility__row select { min-height: 44px; padding: 0 10px; border: 1px solid var(--color-rule-2); border-radius: 10px; background: var(--color-paper); color: var(--color-ink); }
+.eligibility__row label { position: relative; display: grid; gap: 4px; font-size: 0.85rem; color: var(--color-ink-2); }
+/* The browser's own arrow sat almost on the right edge, so it is replaced by a chevron 14px in from the edge, drawn in the theme's ink
+   (light and dark), with room on the right so the chosen month or year never runs under it. Height and font size are unchanged. */
+.eligibility__row select { min-height: 44px; padding: 0 38px 0 14px; border: 1px solid var(--color-rule-2); border-radius: 10px; background: var(--color-paper); color: var(--color-ink); appearance: none; -webkit-appearance: none; }
+.eligibility__row label::after { content: ""; position: absolute; right: 15px; bottom: 19px; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; color: var(--color-ink-2); transform: rotate(45deg); pointer-events: none; }
 .eligibility__accept { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45; }
 .eligibility__accept input { width: 20px; height: 20px; margin-top: 2px; flex: 0 0 auto; }
 .eligibility__accept a { color: var(--color-accent-text); text-decoration: underline; }

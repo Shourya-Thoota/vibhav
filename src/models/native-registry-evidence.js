@@ -241,6 +241,27 @@ const TIER_EVIDENCE = {
 const ENDPOINT_KEY = (endpoint) => `${endpoint.providerName}|${endpoint.transportType}`;
 
 /**
+ * Owner attestation (2026-12-16 ~11:42 p.m. ET, not tool-verified proof):
+ * ZDR is enabled on the exact production OpenAI org/project used by INFERENCE_DIRECT,
+ * Responses features are covered, and the data-sharing / model-improvement toggle is OFF.
+ * Default OpenAI API 30-day abuse-monitoring retention remains the fallback note if ZDR
+ * were absent or unverified. Runtime CHAT_ZENITH_DIRECT_ZDR_VERIFIED default stays false.
+ */
+export const ZENITH_DIRECT_OWNER_ATTESTATION = Object.freeze({
+  tier: "zenith",
+  model: "gpt-6.2-sol",
+  connection: "INFERENCE_DIRECT",
+  api: "responses",
+  verification: "owner-attestation",
+  attestedAt: "2026-12-16 ~11:42 p.m. ET",
+  zdrEnabled: true,
+  responsesCovered: true,
+  dataSharingOff: true,
+  fallbackRetentionNote: "OpenAI API default without org/project ZDR retains abuse-monitoring logs up to 30 days.",
+  runtimeFlagDefaultFalse: "CHAT_ZENITH_DIRECT_ZDR_VERIFIED",
+});
+
+/**
  * The desired registry: the repository inventory (pending by construction) plus the
  * researched pricing snapshots and evidence. Approval fields are forced to a neutral
  * pending shape; nothing is carried over from configuration flags as an approval.

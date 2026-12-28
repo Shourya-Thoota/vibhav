@@ -819,9 +819,9 @@ test("existing chat routing is unaffected whether registry is empty or populated
   const vesperConfig = getModelConfig("vesper");
   const studyConfig = getModelConfig("study");
 
-  assert.equal(lumenConfig.displayName, "VibhavGPT Lumen");
-  assert.equal(vesperConfig.displayName, "VibhavGPT Vulcan");
-  assert.equal(studyConfig.displayName, "VibhavGPT Study");
+  assert.equal(lumenConfig.displayName, "VibhavOS Lumen");
+  assert.equal(vesperConfig.displayName, "VibhavOS Vulcan");
+  assert.equal(studyConfig.displayName, "VibhavOS Study");
   assert.equal(MODEL_ALIASES.spark, "lumen");
 
   // Seed registry in DB with verified production observation

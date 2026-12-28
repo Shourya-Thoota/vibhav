@@ -29,7 +29,7 @@ export function AllowancePanel({ userId }) {
         )}
       </header>
 
-      {!view && loading && <p className="allowance-panel__loading" role="status">Loading your AI allowance…</p>}
+      {!view && loading && <p className="allowance-panel__loading" role="status"><span className="vg-loader vg-loader--inline" aria-hidden="true" />Loading your AI allowance…</p>}
 
       {(status === ALLOWANCE_LOAD_STATES.ERROR || status === ALLOWANCE_LOAD_STATES.SESSION_EXPIRED) && (
         <div className="note note--error allowance-panel__error" role="alert">

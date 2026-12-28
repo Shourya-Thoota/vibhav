@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>VibhavGPT</title>
+  <link rel="stylesheet" href="panel.css">
+  <script src="panel.js" defer></script>
+</head>
+<body>
+  <header><strong>VibhavGPT</strong><button id="clear" type="button">Clear</button></header>
+  <main id="selection-mode">
+    <h1>Ask about a selection</h1>
+    <p>Select text on a page, then choose the VibhavGPT toolbar icon to allow access to that tab.</p>
+    <button id="read" type="button">Review selected text</button>
+    <button id="title" type="button">Review tab title</button>
+    <section id="review" aria-label="Selections for review" hidden>
+      <p>Only checked quotes go into the draft. Site labels stay here. Check titles for private details.</p>
+      <ol id="quotes"></ol>
+      <button id="append" type="button">Add quotes to draft</button>
+      <button id="cancel" type="button">Cancel selections</button>
+    </section>
+    <label for="draft">Your draft</label>
+    <textarea id="draft" placeholder="Write a question or add selected text…" spellcheck="false" autocomplete="off"></textarea>
+    <p id="status" role="status">Review before copying. Nothing is sent automatically.</p>
+    <button id="copy" type="button" disabled>Copy draft</button>
+    <details id="screenshot">
+      <summary>Include a screenshot</summary>
+      <p id="image-help">Choose a PNG or JPEG up to 8 MB. Check for private information before copying. Paste the image and draft separately in chat.</p>
+      <input type="file" id="file" aria-label="Choose screenshot" aria-describedby="image-help" accept="image/png,image/jpeg">
+      <canvas hidden id="preview" role="img" aria-label="Selected screenshot preview"></canvas>
+      <p id="image-status" role="status"></p>
+      <button id="copy-image" type="button" hidden>Copy screenshot</button>
+      <button id="remove-image" type="button" hidden>Remove screenshot</button>
+    </details>
+    <a href="https://vibhavgpt.com/app/chat" target="_blank" rel="noopener noreferrer">Open VibhavGPT chat ↗</a>
+    <p>Paste the draft in chat and send it when ready. Clearing this draft leaves your clipboard unchanged.</p>
+  </main>
+</body>
+</html>

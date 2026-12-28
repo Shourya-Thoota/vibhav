@@ -17,15 +17,20 @@ const KEEP_AFTER_DONE_MS = 60_000;
 // A reply's events are capped; past the cap a late attach cannot replay it and reloads the saved conversation instead.
 const MAX_EVENTS = 20_000;
 const MAX_BYTES = 4 * 1024 * 1024;
+// The longest a reply can legitimately run: the chat turn's cap (CHAT_TURN_MAX_MS in router.js, 5 minutes) plus a minute for saving. A run
+// still open past this never reached its finish (a hang, a lost error path): it is stopped and finished here, so it is never listed as
+// running and the "reply in progress" indicator cannot point at it. test/chat-stream-timeout.test.js keeps the two numbers in step.
+export const MAX_RUN_MS = 6 * 60_000;
 
 /** Starts tracking a reply. abort() stops its inference (the same signal a disconnect used to send). */
-export function startLiveReply({ userId, conversationId = null, mode = "chat", abort }) {
+export function startLiveReply({ id = randomUUID(), userId, conversationId = null, mode = "chat", abort }) {
   const entry = {
-    id: randomUUID(),
+    id,
     userId,
     conversationId,
     mode: mode === "study" ? "study" : mode === "build" ? "build" : "chat",
     startedAt: new Date().toISOString(),
+    startedAtMs: Date.now(),
     phase: "preparing",
     events: [],
     bytes: 0,
@@ -61,12 +66,22 @@ export function recordLiveEvent(entry, event, data) {
   return seq;
 }
 
+/**
+ * A web-searched reply without search-result storage rights. Its events stay in this process's memory only (never in the database), so
+ * the page that asked can follow it again after its stream drops (a background tab, a sleeping phone), and for longer after it ends,
+ * because the saved conversation cannot give the answer back.
+ */
+export function markLiveTransient(entry) {
+  entry.transient = true;
+}
+const TRANSIENT_KEEP_AFTER_DONE_MS = 10 * 60_000;
+
 export function finishLiveReply(entry) {
   if (entry.done) return;
   entry.done = true;
   for (const listener of entry.listeners) listener.onEnd();
   entry.listeners.clear();
-  const timer = setTimeout(() => { if (replies.get(entry.id) === entry) replies.delete(entry.id); }, KEEP_AFTER_DONE_MS);
+  const timer = setTimeout(() => { if (replies.get(entry.id) === entry) replies.delete(entry.id); }, entry.transient ? TRANSIENT_KEEP_AFTER_DONE_MS : KEEP_AFTER_DONE_MS);
   timer.unref?.();
 }
 
@@ -76,10 +91,19 @@ export function liveReplyFor(userId, replyId) {
   return entry && userId && entry.userId === userId ? entry : null;
 }
 
-/** This person's replies that are still running, newest first. */
-export function runningRepliesFor(userId) {
+/** Finishes a run that has been open longer than any reply can run (see MAX_RUN_MS). Returns true if it did. */
+function expireIfOrphaned(entry, now = Date.now()) {
+  if (entry.done || now - entry.startedAtMs <= MAX_RUN_MS) return false;
+  entry.expired = true;
+  try { entry.abort?.(); } catch { /* the run is gone either way */ }
+  finishLiveReply(entry);
+  return true;
+}
+
+/** This person's replies that are still running, newest first. A run past its maximum is finished here and not listed. */
+export function runningRepliesFor(userId, now = Date.now()) {
   return [...replies.values()]
-    .filter((entry) => entry.userId === userId && !entry.done)
+    .filter((entry) => entry.userId === userId && !entry.done && !expireIfOrphaned(entry, now))
     .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))
     .map((entry) => ({ replyId: entry.id, conversationId: entry.conversationId, mode: entry.mode, startedAt: entry.startedAt, phase: entry.phase }));
 }

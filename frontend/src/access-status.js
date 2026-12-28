@@ -19,7 +19,7 @@ export function accessStatus(input = {}) {
   const messages = {
     plan: `${feature} isn't included with your current plan.`,
     quota: `You've reached your ${feature === "This feature" ? "usage" : feature} allowance.`,
-    credits: `You need more image & document credits to use ${feature === "This feature" ? "this feature" : feature}.`,
+    credits: `You need more usage credits to use ${feature === "This feature" ? "this feature" : feature}.`,
     service: `${feature} is temporarily unavailable. Please try again shortly.`,
     network: "Couldn't connect. Check your internet connection and try again.",
     permission: "Permission is required to use this feature. Allow access in your device settings.",
@@ -30,7 +30,7 @@ export function accessStatus(input = {}) {
     rate: "You're sending requests too quickly. Please wait a moment and try again.",
   };
   const actions = {
-    plan: ["plans", "See plans"], quota: ["usage", "View usage"], credits: ["credits", "View image & document credits"],
+    plan: ["plans", "See plans"], quota: ["usage", "View usage"], credits: ["credits", "View usage credits"],
     service: ["retry", "Try again"], network: ["retry", "Try again"], permission: ["permission", "Check permissions"],
     device: ["retry", "Try again"], "entitlement-sync": ["restore", "Restore subscription"],
     restricted: ["support", "Contact support"], storage: ["storage", "Manage files"], rate: ["retry", "Try again"],

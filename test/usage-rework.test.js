@@ -79,11 +79,11 @@ test("the checkout carries exactly what the screen showed: the charge in cents a
   assert.equal(params.metadata.credits, "1250");
   assert.equal(params.metadata.amountCents, "1250");
   assert.equal(params.metadata.kind, "credit_purchase");
-  assert.match(params.line_items[0].price_data.product_data.name, /image & document credits \(1250\)/, "named for what it is, not Flex");
-  assert.match(params.custom_text.submit.message, /one-time purchase of VibhavGPT image & document credits\. It does not renew\./);
-  assert.equal(purchaseButtonLabel(500), "Buy 500 credits for $5.00");
-  assert.equal(purchaseButtonLabel(100), "Buy 100 credits for $1.00");
-  assert.equal(purchaseButtonLabel(1250), "Buy 1,250 credits for $12.50");
+  assert.match(params.line_items[0].price_data.product_data.name, /usage credits \(1250\)/, "named for what it is, not Flex");
+  assert.match(params.custom_text.submit.message, /one-time purchase of VibhavOS usage credits\. It does not renew\./);
+  // The button reads "Buy usage credits" (2026-11-27); the amount and the credits are in the preview line right above it.
+  assert.equal(purchaseButtonLabel(500), "Buy usage credits");
+  assert.equal(purchaseButtonLabel(1250), "Buy usage credits");
   assert.equal(creditUnits(1), "1 credit");
   assert.equal(formatDollars(1250), "$12.50");
 });
@@ -240,7 +240,7 @@ test("Documents: unlimited only where it is enforced, and what an extra costs on
   assert.equal(free.message, "Document creation is not included on Free.");
   const plus = view({ tier: "plus", documentsUsed: 6 }).documents;
   assert.equal(plus.headline.value, "14 of 20");
-  assert.match(plus.runOut, /After 20 in a month, each extra document uses 1 credit of image & document credits\. With none, documents wait until Tue, Dec 1, 12:00 AM UTC\./);
+  assert.match(plus.runOut, /After 20 in a month, each extra document uses 1 credit of usage credits\. With none, documents wait until Tue, Dec 1, 12:00 AM UTC\./);
   const withBalance = view({ tier: "plus", documentsUsed: 20, flex: 120 }).documents;
   assert.equal(withBalance.headline.value, "0 of 20");
   assert.match(withBalance.runOut, /\(120 credits available\)/);
@@ -248,8 +248,8 @@ test("Documents: unlimited only where it is enforced, and what an extra costs on
 
 test("the purchased balance is its own thing, named for what it is, and says it does not fund Chat & Study", () => {
   const extra = view({ tier: "plus", flex: 1250 }).extra;
-  assert.equal(extra.title, "Image & document credits");
-  assert.equal(extra.formerName, "Previously called Flex Credits.");
+  assert.equal(extra.title, "Usage credits");
+  assert.equal(extra.formerName, "Previously called image & document credits.");
   assert.equal(extra.balanceText, "1,250 credits");
   assert.match(extra.note, /don't add Chat & Study credits, and they don't expire/);
   const payload = usagePayload({ tier: "plus", flex: 77 });
@@ -320,8 +320,9 @@ test("a purchase made under the old name keeps its meaning in the history, and t
   assert.ok(offline.every((h) => h.amountCents === null && h.status === "recorded"));
   const component = read("frontend/src/components/CreditPurchase.jsx");
   assert.match(component, /Amount unavailable/);
-  assert.match(component, /\{creditUnits\(purchase\.creditsGranted\)\} added/);
-  assert.match(component, /STATUS = \{ paid: "Paid", recorded: "Recorded" \}/);
+  // PayPal refunds and reversals (Batch 7): a returned purchase reads "reversed", never "added", and keeps its own status.
+  assert.match(component, /\{creditUnits\(purchase\.creditsGranted\)\} \{\["refunded", "reversed"\]\.includes\(purchase\.status\) \? "reversed" : "added"\}/);
+  assert.match(component, /STATUS = \{ paid: "Paid", recorded: "Recorded", "partially refunded": "Partially refunded", refunded: "Refunded", reversed: "Reversed" \}/);
 });
 
 test("past its documents on Plus, no credits means a plain refusal that names what ran out and when it renews", async () => {
@@ -331,7 +332,7 @@ test("past its documents on Plus, no credits means a plain refusal that names wh
     assert.equal(error.reason, "credits");
     assert.equal(error.feature, "Document generation");
     assert.equal(error.status, 402);
-    assert.match(error.message, /^You've used your 20 documents for this period and have no image & document credits left\./);
+    assert.match(error.message, /^You've used your 20 documents for this period and have no usage credits left\./);
     assert.ok(Number.isFinite(new Date(error.resetAt).getTime()), "with the renewal time");
     assert.doesNotMatch(error.message, /Chat|Study|AI credits/);
     return true;
@@ -361,7 +362,7 @@ test("the purchased balance has one name everywhere, and no copy promises what i
     assert.doesNotMatch(text, /3 (Flex )?[Cc]redits each|cost 3 credits|image generations beyond the (included|plan) allowance (use|cost)/, `${file}: images were never payable with credits`);
     assert.doesNotMatch(text, /credits can be spent on (chat|study)/i);
   }
-  assert.equal(FLEX_NAME, "Image & document credits");
+  assert.equal(FLEX_NAME, "Usage credits");
   assert.equal(CREDIT_SPEND.extraDocument, 1);
   assert.equal(read("frontend/src/App.jsx").includes("CREDIT_PRESETS"), false, "the screen no longer has its own presets");
 });
@@ -378,13 +379,13 @@ test("each allowance that can run out says which one it is, and a purchased bala
     const paid = authorizeImageGeneration(plan, limit);
     assert.equal(paid.error.status, 429);
     assert.match(paid.error.message, new RegExp(`used all ${limit} images included with your plan`));
-    assert.match(paid.error.message, /Image & document credits can't buy extra images/);
+    assert.match(paid.error.message, /Usage credits can't buy extra images/);
     assert.doesNotMatch(paid.error.message, /buy credits|add credits|top up/i, "no purchase is suggested for something a purchase cannot fix");
   }
   // Documents: the one place a purchase helps, and the message says so and when the allowance renews.
   const documents = documentCreditsError({ limit: 20, resetAt: "2026-12-01T00:00:00.000Z" });
   assert.equal(documents.status, 402);
-  assert.match(documents.message, /used your 20 documents for this period and have no image & document credits left/);
+  assert.match(documents.message, /used your 20 documents for this period and have no usage credits left/);
   assert.match(documents.message, /renews on the date shown, or you can buy credits/);
   // None of the three is worded like the Chat & Study message.
   const chat = usageOverviewView(usagePayload({ tier: "plus", spentCredits: 60, spentAt: new Date("2026-11-11T14:00:00.000Z") }), { locale: "en-US", timeZone: "UTC", now: NEXT_NOW });

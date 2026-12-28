@@ -65,7 +65,7 @@ test("4. Chat error handling preserves message draft and suppresses duplicate re
 
   // On plan restriction error, draft is preserved and failed/retry is suppressed
   assert.match(appJsx, /const isPlanRestriction = err\.access\?\.reason === "plan" \|\| err\.code === "free_restricted_to_green_dot"/);
-  assert.match(appJsx, /if \(isPlanRestriction\) \{\s*setDraft\(content\);/);
+  assert.match(appJsx, /if \(isPlanRestriction \|\| isVulcanLock\) \{\s*setDraft\(content\);\s*if \(turnMentions\.quote\) setQuote\(turnMentions\.quote\);\s*if \(selectedAttachments\?\.length\) setAttachments\(selectedAttachments\);\s*setFailed\(null\);\s*\} else/);
   assert.match(appJsx, /setFailed\(null\);/);
 });
 
@@ -88,7 +88,7 @@ test("6. Sidebar account footer: dedicated settings button, stable layout, and 4
 
   // Sidebar renders account-row with separate settings button
   assert.match(sidebarJsx, /className="account-row"/);
-  assert.match(sidebarJsx, /className="account__settings-btn"/);
+  assert.match(sidebarJsx, /className="account__settings-btn[ "]/);
   assert.match(sidebarJsx, /onClick=\{\(event\) => navigate\(event, "settings"\)\}/);
 
   // No display: contents breaking the footer layout
@@ -97,4 +97,7 @@ test("6. Sidebar account footer: dedicated settings button, stable layout, and 4
   // Settings button and account row styling have minimum 44px touch targets
   assert.match(stylesCss, /\.account__settings-btn \{\s*display: inline-flex;[\s\S]*?min-width: 44px;\s*min-height: 44px;/);
   assert.match(referenceCss, /\.workspace \.account__settings-btn \{\s*display: inline-flex;[\s\S]*?min-width: 44px;\s*min-height: 44px;/);
+  // The sidebar of 2026-12-12 (nav.css) draws it at 36px for a mouse, and 44px on any touch screen and in the phone drawer.
+  const navCss = await readFile(new URL("../frontend/src/nav.css", import.meta.url), "utf8");
+  assert.match(navCss, /@media \(pointer: coarse\) \{\s*\.workspace \.sidebar :is\([^)]*\.account__settings-btn[^)]*\) \{ min-width: 44px; min-height: 44px; \}/);
 });

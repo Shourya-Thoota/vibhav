@@ -7,17 +7,17 @@ import { join } from "node:path";
 import { isDesktopApp, visibleAppLinks, WINDOWS_DOWNLOAD_PATH } from "../frontend/src/desktop-app.js";
 import { SOURCE_REPO_URL } from "../frontend/src/source-repo.js";
 
-// The Resources section of the web sidebar: where the old Apps section sat, above the
-// history, with three plain links (Apps, Sources, Merch Store). Most of these tests
-// render the real Sidebar to markup (react-dom/server) and read the anchors'
-// attributes; a few read source text, and say so.
+// Apps, Sources and the merch store. Since the redesign of 2026-12-12, Sources is a row of the main navigation, beside
+// Extensions, in every workspace; Apps and the Merch Store moved into the account menu, which keeps the permanent column
+// short. Most of these tests render the real Sidebar (react-dom/server) and the account menu's links (ResourceMenuItems,
+// the component the menu renders) to markup and read the anchors' attributes; a few read source text, and say so.
 //
 // WHAT THIS DOES NOT PROVE: rendered markup is not a click, a new tab, or a layout.
 // Nothing here opens the store, checks spacing, focus rings or touch targets on a
 // phone, or shows how the Windows app or the Android app handle the links. Those
 // need a real browser and the real apps (see the manual checks in the change notes).
 const STORE = "https://store.vibhavgpt.com";
-const BROWSER_ORDER = ["Apps", "Sources", "Merch Store"];
+const MENU_ORDER = ["Apps", "Merch Store"];
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
 async function loadSidebar() {
@@ -26,8 +26,9 @@ async function loadSidebar() {
   const result = await esbuild.build({
     stdin: {
       contents: `import { renderToStaticMarkup } from "react-dom/server";
-        import Sidebar from "./components/Sidebar.jsx";
+        import Sidebar, { ResourceMenuItems } from "./components/Sidebar.jsx";
         const noop = () => {};
+        export const renderMenu = (hidden) => renderToStaticMarkup(<ResourceMenuItems hidden={hidden} />);
         export const render = (props) => renderToStaticMarkup(<Sidebar api={async () => ({ conversations: [], groups: [] })} user={{ name: "Ada Learner", email: "ada@example.com" }}
           appearance={{}} rail={false} sidebarOpen={false} setSidebarOpen={noop} setCollapsed={noop} brand={<span>VibhavGPT</span>} tierKey="free" tierLabel="Free"
           page="chat" go={noop} newChat={noop} newChatInGroup={noop} openConversation={noop} onOpenImageSession={noop} onOpenWritingTools={noop} onSignOut={noop} {...props} />);`,
@@ -41,30 +42,30 @@ async function loadSidebar() {
   try {
     const file = join(dir, "sidebar.cjs");
     writeFileSync(file, result.outputFiles[0].text);
-    return createRequire(import.meta.url)(file).render;
+    return createRequire(import.meta.url)(file);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
-const render = await loadSidebar();
+const { render, renderMenu } = await loadSidebar();
 
-// The Resources section's anchors, as plain objects: attributes, visible label text, and whether the icon is hidden from assistive tech.
-function resources(html) {
-  const nav = /<nav class="sidebar__nav sidebar__apps" aria-label="Resources">[\s\S]*?<\/nav>/.exec(html)?.[0] ?? null;
-  if (!nav) return null;
-  const anchors = [...nav.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attributes, inner]) => {
+// Anchors in some markup, as plain objects: attributes, visible label text, and whether the icon is hidden from assistive tech.
+function anchors(html) {
+  return [...html.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attributes, inner]) => {
     const attribute = (name) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attributes)?.[1];
     return {
       href: attribute("href"), className: attribute("class"), target: attribute("target"), rel: attribute("rel"),
-      title: attribute("title"), ariaLabel: attribute("aria-label"), railLabel: attribute("data-rail-label"),
-      label: /<span>([^<]*)<\/span>/.exec(inner)?.[1] ?? null,
-      iconHidden: /<svg[^>]*aria-hidden="true"/.test(inner),
+      title: attribute("title"), ariaLabel: attribute("aria-label"), railLabel: attribute("data-rail-label"), role: attribute("role"),
+      label: /<span class="(?:sb-row__label|ui-menu__name)">([^<]*)<\/span>/.exec(inner)?.[1] ?? null,
+      iconHidden: /<svg[^>]*aria-hidden="true"/.test(inner) || /<span class="ui-menu__icon" aria-hidden="true">/.test(inner),
       visibleText: inner.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, "").trim(),
     };
   });
-  return { nav, heading: /<span class="sidebar__apps-label">([^<]*)<\/span>/.exec(nav)?.[1] ?? null, anchors, labels: anchors.map((anchor) => anchor.label ?? anchor.ariaLabel) };
 }
-const merch = (group) => group.anchors.find((anchor) => anchor.href === STORE);
+const mainNav = (html) => /<nav[^>]*aria-label="Main"[^>]*>[\s\S]*?<\/nav>/.exec(html)?.[0] ?? "";
+const sources = (html) => anchors(mainNav(html)).find((anchor) => anchor.href === "/sources");
+const menu = (hidden) => anchors(renderMenu(hidden));
+const merch = (links) => links.find((anchor) => anchor.href === STORE);
 
 // Sets a browser-like global for one render and restores it, so the Electron checks never leak.
 async function withGlobals(values, work) {
@@ -75,93 +76,90 @@ async function withGlobals(values, work) {
   }
 }
 
-test("the Resources section sits where Apps did, headed Resources, with Apps, Sources and Merch Store in that order", () => {
+test("Sources is a row of the main navigation, after Extensions; Apps and the Merch Store are in the account menu, in that order", () => {
   const html = render({ variant: "chat", rail: false });
-  const group = resources(html);
-  assert.equal(group.heading, "Resources", "the section heading");
-  assert.deepEqual(group.labels, BROWSER_ORDER);
-  const at = (needle) => { const index = html.indexOf(needle); assert.ok(index >= 0, needle); return index; };
-  assert.ok(at('href="/app/billing"') < at('aria-label="Resources"') && at('aria-label="Resources"') < at('class="conversation-history'), "after the Chat/Memory/Plan nav and above the history");
-  assert.equal(html.split('aria-label="Resources"').length - 1, 1, "one Resources navigation");
+  const nav = mainNav(html);
+  assert.ok(nav, "the main navigation");
+  const at = (needle) => { const index = nav.indexOf(needle); assert.ok(index >= 0, needle); return index; };
+  assert.ok(at('href="/app/extensions"') < at('href="/sources"'), "Sources follows Extensions");
+  assert.equal(html.split('href="/sources"').length - 1, 1, "one Sources link");
+  assert.deepEqual(menu().map((anchor) => anchor.label), MENU_ORDER);
+  assert.equal(html.includes(STORE) || html.includes('href="/apps"'), false, "the closed account menu adds nothing to the column");
 });
 
-test("the five old entries are gone: no Android, Windows, Source code or YouTube link in the sidebar", () => {
-  const html = render({ variant: "chat", rail: false });
-  for (const gone of ['href="/android"', 'href="/vibhavgpt-windows"', SOURCE_REPO_URL, "youtube.com", ">Source code<", ">YouTube<", ">Android<", ">Windows<"]) {
-    assert.equal(html.includes(gone), false, `no ${gone}`);
+test("the five old entries are gone: no Android, Windows, Source code or YouTube link in the sidebar or its account menu", () => {
+  for (const html of [render({ variant: "chat", rail: false }), renderMenu()]) {
+    for (const gone of ['href="/android"', 'href="/vibhavgpt-windows"', SOURCE_REPO_URL, "youtube.com", ">Source code<", ">YouTube<", ">Android<", ">Windows<"]) {
+      assert.equal(html.includes(gone), false, `no ${gone}`);
+    }
   }
-  assert.equal(resources(html).anchors.length, 3, "five links became three");
+  assert.equal(menu().length, 2, "the menu holds Apps and the store");
 });
 
-test("Apps and Sources are plain internal links in the same class as before, with no new-tab rules", () => {
-  const group = resources(render({ variant: "chat", rail: false }));
-  for (const [href, label] of [["/apps", "Apps"], ["/sources", "Sources"]]) {
-    const anchor = group.anchors.find((candidate) => candidate.href === href);
-    assert.ok(anchor, `${label} link`);
-    assert.equal(anchor.label, label);
-    assert.equal(anchor.className, "sidebar__link", "the same class the old Apps links had");
-    assert.equal(anchor.target, undefined, `${label} opens in the same tab, like the download pages did`);
-    assert.equal(anchor.rel, undefined);
-    assert.equal(anchor.ariaLabel, undefined, "the visible text is the name");
-    assert.equal(anchor.iconHidden, true);
-  }
-});
-
-test("the expanded Merch Store link is a labelled, safe new-tab link with a hidden icon and an explicit name", () => {
+test("Apps and Sources are plain internal links, with no new-tab rules", () => {
   const html = render({ variant: "chat", rail: false });
-  const link = merch(resources(html));
+  const link = sources(html);
+  assert.ok(link, "Sources link");
+  assert.equal(link.label, "Sources");
+  assert.equal(link.className, "sb-row", "a row of the main navigation");
+  assert.equal(link.target, undefined, "Sources opens in the same tab");
+  assert.equal(link.rel, undefined);
+  assert.equal(link.ariaLabel, undefined, "the visible text is the name");
+  assert.equal(link.iconHidden, true);
+  const apps = menu().find((anchor) => anchor.href === "/apps");
+  assert.ok(apps, "Apps link");
+  assert.equal(apps.label, "Apps");
+  assert.equal(apps.role, "menuitem");
+  assert.equal(apps.target, "_self", "Apps opens in the same tab, like the download pages did");
+  assert.equal(apps.rel, undefined);
+  assert.equal(apps.iconHidden, true);
+});
+
+test("the Merch Store link is a labelled, safe new-tab link with a hidden icon", () => {
+  const link = merch(menu());
   assert.equal(link.href, "https://store.vibhavgpt.com");
-  assert.equal(link.label, "Merch Store", "the visible label");
+  assert.equal(link.label, "Merch Store", "the visible label is the name");
+  assert.equal(link.visibleText, "Merch Store");
   assert.equal(link.target, "_blank");
   assert.equal(link.rel, "noopener noreferrer", "no opener, no referrer");
-  assert.equal(link.className, "sidebar__link", "the same class as its siblings");
+  assert.equal(link.role, "menuitem");
   assert.equal(link.iconHidden, true, "the icon stays out of the accessible name");
-  assert.equal(link.ariaLabel, "Merch Store", "an explicit accessible name");
-  assert.equal(link.title, undefined, "no native tooltip: the rail has its own, for hover and focus");
-  assert.equal(html.split(STORE).length - 1, 1, "the address appears once in the whole sidebar");
+  assert.equal(link.title, undefined, "no native tooltip");
+  assert.equal(renderMenu().split(STORE).length - 1, 1, "the address appears once");
 });
 
-test("the collapsed rail names every Resources link explicitly, with no heading and no visible label", () => {
-  const group = resources(render({ variant: "chat", rail: true }));
-  assert.equal(group.heading, null, "no heading in the rail");
-  assert.equal(group.anchors.length, 3);
-  for (const anchor of group.anchors) {
-    assert.ok(anchor.ariaLabel, `${anchor.href}: an explicit accessible name`);
-    assert.equal(anchor.railLabel, anchor.ariaLabel, `${anchor.href}: the tooltip text is the same name`);
-    assert.equal(anchor.title, undefined, `${anchor.href}: no native title doubling the tooltip`);
-    assert.equal(anchor.label, null, `${anchor.href}: no label span`);
-    assert.equal(anchor.visibleText, "", `${anchor.href}: nothing visible but the icon`);
-    assert.equal(anchor.iconHidden, true);
-  }
-  assert.deepEqual(group.labels, BROWSER_ORDER, "the same order, named explicitly");
-  assert.equal(merch(group).target, "_blank");
-  assert.equal(merch(group).rel, "noopener noreferrer");
+test("the collapsed rail names Sources explicitly, with no visible label and the same tooltip text", () => {
+  const link = sources(render({ variant: "chat", rail: true }));
+  assert.ok(link, "Sources stays in the rail");
+  assert.equal(link.ariaLabel, "Sources", "an explicit accessible name");
+  assert.equal(link.railLabel, link.ariaLabel, "the tooltip text is the same name");
+  assert.equal(link.title, undefined, "no native title doubling the tooltip");
+  assert.equal(link.label, null, "no label span");
+  assert.equal(link.visibleText, "", "nothing visible but the icon");
+  assert.equal(link.iconHidden, true);
 });
 
-test("the mobile drawer shows the same Resources section, labelled", () => {
+test("the mobile drawer is the same sidebar, with the same navigation", () => {
   // The drawer is this same Sidebar, with the rail always off and the drawer open.
   const html = render({ variant: "chat", rail: false, sidebarOpen: true });
-  assert.match(html, /^<aside class="sidebar" data-open="true" data-variant="chat"/);
-  const group = resources(html);
-  assert.equal(group.heading, "Resources");
-  assert.deepEqual(group.labels, BROWSER_ORDER);
-  assert.equal(merch(group).ariaLabel, "Merch Store");
-  assert.equal(merch(group).target, "_blank");
-  assert.equal(html.split("sidebar__apps").length - 1, 2, "one section: its class and its heading, not a mobile copy beside a desktop copy");
+  // The drawer's outer element, by its attributes rather than their order in the markup.
+  const aside = /^<aside ([^>]*)>/.exec(html)?.[1] ?? "";
+  for (const attribute of ['class="sidebar sb"', 'data-open="true"', 'data-variant="chat"']) assert.ok(aside.includes(attribute), `the drawer has ${attribute}`);
+  assert.equal(sources(html)?.label, "Sources");
+  assert.equal(html.split('aria-label="Main"').length - 1, 1, "one navigation, not a mobile copy beside a desktop copy");
 });
 
-test("Study and Image keep their previous placement: no Resources section, no store link, no chat-only additions", () => {
-  // The old Apps section was Chat-only, and so is this one. Study and Image stay as they were:
-  // Study has New session and its history (Writing Tools open in place on the Study home, with no sidebar item); Image has its history alone.
-  for (const variant of ["study", "image"]) {
+test("every workspace has the same column: Study and Image keep Sources, and none shows the store", () => {
+  // One column for every workspace, so nothing moves when you switch (the redesign of 2026-12-12). Study keeps New session
+  // and its history (Writing Tools open in place on the Study home, with no sidebar item); Image has its history.
+  for (const variant of ["chat", "study", "image"]) {
     const html = render({ variant });
-    assert.equal(resources(html), null, `${variant}: no Resources section`);
-    assert.equal(html.includes(STORE), false, `${variant}: no store address`);
-    assert.equal(html.includes('href="/apps"') || html.includes('href="/sources"'), false, `${variant}: no Apps or Sources link`);
+    assert.equal(sources(html)?.label, "Sources", `${variant}: Sources`);
+    assert.equal(html.includes(STORE), false, `${variant}: no store address in the column`);
+    assert.equal(html.includes('href="/apps"'), false, `${variant}: Apps is in the account menu`);
   }
   assert.match(render({ variant: "study" }), /New study session/);
   assert.doesNotMatch(render({ variant: "study" }), /Writing Tools/);
-  assert.equal(render({ variant: "image" }).includes("sidebar__new"), false, "Image still has no New button of its own");
 });
 
 test("a browser on Windows is not the desktop app: every link shows", async () => {
@@ -171,24 +169,31 @@ test("a browser on Windows is not the desktop app: every link shows", async () =
   assert.equal(isDesktopApp({ navigator: electronAgent }), false, "nor is a user agent: only the app's own preload counts");
   assert.equal(isDesktopApp({ desktop: { isDesktop: false } }), false);
   for (const navigator of [windowsBrowser, electronAgent]) {
-    const labels = await withGlobals({ navigator }, () => resources(render({ variant: "chat" })).labels);
-    assert.deepEqual(labels, BROWSER_ORDER);
+    const labels = await withGlobals({ navigator }, () => menu().map((anchor) => anchor.label));
+    assert.deepEqual(labels, MENU_ORDER);
+    assert.ok(await withGlobals({ navigator }, () => sources(render({ variant: "chat" }))));
   }
 });
 
-test("inside the Electron desktop app Apps and Merch Store are hidden, expanded and in the rail, and Sources stays", async () => {
+test("inside the Electron desktop app Apps and Merch Store are hidden, and Sources stays, expanded and in the rail", async () => {
   for (const preload of [{ desktopAPI: {} }, { desktop: { isDesktop: true, platform: "win32" } }]) {
+    const where = `${Object.keys(preload)[0]} preload`;
+    assert.equal(await withGlobals(preload, () => renderMenu()), "", `${where}: the menu has no Apps or store link, and no stray separator`);
     for (const rail of [false, true]) {
-      const group = await withGlobals(preload, () => resources(render({ variant: "chat", rail })));
-      const where = `${Object.keys(preload)[0]} preload, rail ${rail}`;
-      assert.deepEqual(group.labels, ["Sources"], where);
-      assert.equal(group.anchors.some((anchor) => anchor.href === STORE), false, `${where}: no store link`);
-      assert.equal(group.anchors.some((anchor) => anchor.href === "/apps"), false, `${where}: no Apps link`);
-      assert.equal(group.anchors.some((anchor) => anchor.href === WINDOWS_DOWNLOAD_PATH), false, `${where}: no Windows download link`);
-      assert.equal(group.anchors[0].target, undefined, `${where}: Sources is an internal page`);
+      const html = await withGlobals(preload, () => render({ variant: "chat", rail }));
+      const link = sources(html);
+      assert.ok(link, `${where}, rail ${rail}: Sources stays`);
+      assert.equal(link.target, undefined, `${where}: Sources is an internal page`);
+      assert.equal(html.includes(STORE) || html.includes(WINDOWS_DOWNLOAD_PATH), false, `${where}: no store or Windows download link`);
     }
   }
-  assert.equal(render({ variant: "chat" }).includes(STORE), true, "and a browser render afterwards is unaffected");
+  assert.equal(renderMenu().includes(STORE), true, "and a browser render afterwards is unaffected");
+});
+
+test("hiding an item in Settings removes it from the account menu", () => {
+  assert.deepEqual(menu(new Set(["merch"])).map((anchor) => anchor.label), ["Apps"]);
+  assert.equal(renderMenu(new Set(["apps", "merch"])), "");
+  assert.equal(sources(render({ variant: "chat", hiddenItems: ["sources"] })), undefined, "and Sources from the navigation");
 });
 
 test("visibleAppLinks drops webOnly links only in the desktop app, and never changes the list it is given", () => {
@@ -208,16 +213,12 @@ test("visibleAppLinks drops webOnly links only in the desktop app, and never cha
 });
 
 // Source-text checks (not rendering): the fixed addresses, the entries, and the documented meaning of webOnly.
-test("source: the addresses are fixed in code, Apps and the store are flagged webOnly, and webOnly is documented as desktop-app-only", () => {
+test("the addresses are fixed, Apps and the store are web-only, and webOnly is documented as desktop-app-only", async () => {
+  // The rendered links, not the source: the exact addresses in a browser, and in the desktop app the web-only ones (Apps, the store) gone.
+  assert.deepEqual(menu().map((anchor) => [anchor.label, anchor.href]), [["Apps", "/apps"], ["Merch Store", STORE]]);
+  assert.equal(sources(render({ variant: "chat", rail: false })).href, "/sources");
+  assert.equal(await withGlobals({ desktopAPI: {} }, () => renderMenu()), "", "Apps and the store are web-only");
   const sidebar = read("frontend/src/components/Sidebar.jsx");
-  assert.match(sidebar, /const MERCH_STORE_URL = "https:\/\/store\.vibhavgpt\.com";/);
-  assert.match(sidebar, /const APPS_HUB_PATH = "\/apps";/);
-  assert.match(sidebar, /const SOURCES_PATH = "\/sources";/);
-  const entries = sidebar.slice(sidebar.indexOf("const RESOURCE_LINKS = ["), sidebar.indexOf("];", sidebar.indexOf("const RESOURCE_LINKS = [")));
-  assert.deepEqual([...entries.matchAll(/label: "([^"]+)"/g)].map((match) => match[1]), BROWSER_ORDER);
-  assert.match(entries, /\{ href: APPS_HUB_PATH, label: "Apps", icon: <LayoutGrid size=\{20\} strokeWidth=\{1\.6\} \/>, webOnly: true \}/);
-  assert.match(entries, /\{ href: SOURCES_PATH, label: "Sources", icon: <Code size=\{20\} strokeWidth=\{1\.6\} \/> \}/, "Sources is not webOnly: it stays in the desktop app");
-  assert.match(entries, /\{ href: MERCH_STORE_URL, label: "Merch Store", icon: <ShoppingBag size=\{20\} strokeWidth=\{1\.6\} \/>, external: true, webOnly: true/);
   assert.doesNotMatch(sidebar, /fetch\([^)]*store\.vibhavgpt|store\.vibhavgpt[^"']*\?utm|sendBeacon|analytics/i, "no requests to the store and no tracking");
   assert.doesNotMatch(sidebar, /youtube\.com|github\.com|SOURCE_REPO_URL/i, "the repository and channel addresses live on the Sources page, not here");
   const desktop = read("frontend/src/desktop-app.js");

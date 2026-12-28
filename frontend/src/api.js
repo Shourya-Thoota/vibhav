@@ -2,15 +2,19 @@ import { accessStatus } from "./access-status.js";
 
 export const API_BASE = import.meta.env?.VITE_API_URL ?? "";
 
-export function responseError(data = {}, status) {
+// `inline`: access reasons the caller shows itself (the chat's own banner, with its Retry). Those are not announced again at the top of the
+// page, so one failure is one banner.
+export function responseError(data = {}, status, { inline = [] } = {}) {
   const access = accessStatus(data.access ? { ...data.access, publicMessage: data.access.message } : data);
   const error = Object.assign(new Error(access?.message ?? data.error ?? data.message ?? "Couldn't complete this request. Please try again."), {
     code: data.code, status, access,
     ...(data.action ? { action: data.action } : {}),
+    // A Build change still running for this project (Batch 5): the page follows that reply instead of starting another.
+    ...(data.code === "build_in_progress" && typeof data.replyId === "string" ? { replyId: data.replyId } : {}),
     // The included-model choices travel with an exhausted allowance, for the chat to offer.
     ...(data.code === "allowance_exceeded" && data.allowance ? { allowance: data.allowance } : {}),
   });
-  if (access && typeof window !== "undefined") window.dispatchEvent(new CustomEvent("vibhavgpt:access-status", { detail: access }));
+  if (access && !inline.includes(access.reason) && typeof window !== "undefined") window.dispatchEvent(new CustomEvent("vibhavgpt:access-status", { detail: access }));
   return error;
 }
 
@@ -30,7 +34,7 @@ export function isPrivateFileUrl(value) {
   catch { return false; }
 }
 
-export async function apiRequest(path, options = {}) {
+export async function apiRequest(path, { inlineAccess = [], ...options } = {}) {
   const headers = new Headers(options.headers);
   if (options.body != null && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -39,11 +43,11 @@ export async function apiRequest(path, options = {}) {
   try { response = await fetch(`${API_BASE}${apiPath(path)}`, { ...options, headers, credentials: "include" }); }
   catch (error) {
     if (options.signal?.aborted || error.name === "AbortError") throw error;
-    throw responseError({ code: "network-error" });
+    throw responseError({ code: "network-error" }, undefined, { inline: inlineAccess });
   }
   if (!response.ok) {
     const data = await response.json().catch(() => null);
-    throw responseError(data ?? {}, response.status);
+    throw responseError(data ?? {}, response.status, { inline: inlineAccess });
   }
   return response;
 }

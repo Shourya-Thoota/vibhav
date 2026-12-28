@@ -24,13 +24,13 @@ const lineupWith = (ids) => ({
 const LINEUP = lineupWith(THIRD_PARTY_MODELS.map((m) => m.id));
 // A Plus account: Lumen open; Vulcan (Pro) and Zenith (Max) locked; GPT-6 Luna open, Terra (Pro), Sol and Astra (Max) locked; GLM open.
 const EXPECTED = [
-  { name: "Lumen", section: "VibhavGPT", brand: "vibhavgpt", locked: false },
-  { name: "Vulcan", section: "VibhavGPT", brand: "vibhavgpt", locked: true },
-  { name: "Zenith", section: "VibhavGPT", brand: "vibhavgpt", locked: true },
+  { name: "Lumen", section: "VibhavOS", brand: "vibhavgpt", locked: false },
+  { name: "Vulcan", section: "VibhavOS", brand: "vibhavgpt", locked: true },
+  { name: "Zenith", section: "VibhavOS", brand: "vibhavgpt", locked: true },
   { name: "GPT-6 Luna", section: "OpenAI", brand: "openai", locked: false },
   { name: "GPT-6.1 Terra", section: "OpenAI", brand: "openai", locked: true },
   { name: "GPT-6.2 Sol", section: "OpenAI", brand: "openai", locked: true },
-  { name: "GPT-6.2 Astra", section: "OpenAI", brand: "openai", locked: true },
+  { name: "GPT-6.3 Astra", section: "OpenAI", brand: "openai", locked: true },
   { name: "GLM 5.3", section: "Z.AI", brand: "zai", locked: false },
   { name: "GLM 5.3 Flash", section: "Z.AI", brand: "zai", locked: false },
 ];
@@ -100,7 +100,7 @@ for (const width of [1280, 375]) {
       assert.ok(Math.abs((dialog.x + dialog.width / 2) - width / 2) < width * 0.08, "centered horizontally");
       const rows = await readRows(page);
       assert.deepEqual(rows.map(({ name, section, brand, locked }) => ({ name, section, brand, locked })), EXPECTED);
-      assert.deepEqual(await page.locator(".model-modal__heading").allInnerTexts(), ["VibhavGPT", "OpenAI", "Z.AI"]);
+      assert.deepEqual(await page.locator(".model-modal__heading").allInnerTexts(), ["VibhavOS", "OpenAI", "Z.AI"]);
       for (const row of rows) {
         assert.equal(row.src, SRC[row.brand], `${row.name}: the official local mark`);
         assert.ok(row.loaded, `${row.name}: mark loaded`);
@@ -115,16 +115,19 @@ for (const width of [1280, 375]) {
       assert.deepEqual(external, [], "no hotlinked images");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
 
-      // Choose GPT-6 Luna: the dialog stays open, and holds no thinking level (owner request, 2026-11-14: that is the composer's).
+      // Choose GPT-6 Luna: it applies at once and the picker closes, with no Done step. Reopened, it shows Luna chosen and holds no thinking
+      // level (owner request, 2026-11-14: that is the composer's).
       await page.locator(".model-modal__option", { hasText: "GPT-6 Luna" }).click();
-      await page.waitForTimeout(250);
+      await page.locator(".model-modal").waitFor({ state: "detached" });
+      assert.equal(await page.locator(".model-modal__done").count(), 0, "no Done button");
+      await openPicker(page, width);
       assert.equal(await page.locator(".model-modal__level").count(), 0, "no thinking levels in the picker");
       assert.doesNotMatch(await page.locator(".model-modal").innerText(), /Thinking level|Not adjustable/);
       const after = await readRows(page);
       assert.deepEqual(after.filter((r) => r.checked).map((r) => r.name), ["GPT-6 Luna"]);
       assert.ok(after.find((r) => r.name === "GPT-6 Luna").check, "a check on the chosen row");
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `picker-modal-${width}-${sky}.png`) });
-      await page.locator(".model-modal__done").click();
+      await page.keyboard.press("Escape");
       await page.locator(".model-modal").waitFor({ state: "detached" });
       if (width >= 500) {
         const trigger = page.locator(".model-trigger").first();
@@ -151,7 +154,9 @@ test("GLM offers the three unified levels (Low, Medium, High) in the composer, M
   const { context, page } = await open({ width: 1280, sky: "light" });
   await openPicker(page, 1280);
   await page.locator(".model-modal__option", { hasText: "GLM 5.3 Flash" }).click();
-  await page.waitForTimeout(200);
+  // The choice applies at once and closes the picker; reopened, it holds no thinking levels.
+  await page.locator(".model-modal").waitFor({ state: "detached" });
+  await openPicker(page, 1280);
   assert.equal(await page.locator(".model-modal__level").count(), 0, "no thinking levels in the picker");
   // Keyboard: focus moves down the rows, Home and End jump.
   await page.locator(".model-modal__option").first().focus();
@@ -176,7 +181,7 @@ test("with no third-party model listed (or no catalog), the picker shows the hou
     const { context, page } = await open({ width: 1280, sky: "light", catalog });
     await openPicker(page, 1280);
     assert.deepEqual((await readRows(page)).map((r) => r.name), ["Lumen", "Vulcan", "Zenith"]);
-    assert.deepEqual(await page.locator(".model-modal__heading").allInnerTexts(), ["VibhavGPT"]);
+    assert.deepEqual(await page.locator(".model-modal__heading").allInnerTexts(), ["VibhavOS"]);
     await context.close();
   }
 });

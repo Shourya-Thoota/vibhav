@@ -14,6 +14,8 @@ import {
   InferenceUnavailableError,
 } from "../src/chat/providers.js";
 import { reasoningParameter, MODEL_REASONING, PROVIDER_EFFORTS } from "../src/chat/reasoning-effort.js";
+import { verifyRoutesBeforeEachTest } from "./route-verification.js";
+import { resetRoutePolicyStateForTests } from "../src/chat/route-policy-guard.js";
 config.databaseUrl = "postgresql://unused:unused@127.0.0.1:9/unused";
 config.authSecret = "test-only-auth-secret-not-used-for-anything-real";
 const { responseTokenBudget, buildStructuredToolExchange, executeToolCall } = await import("../src/chat/router.js");
@@ -21,7 +23,8 @@ const { requestedToolCall, CHAT_TOOLS } = await import("../src/chat/tool-calls.j
 const { normalizeThinkingEffort, thinkingUsageFor, actualApiCostUsd } = await import("../src/usage/service.js");
 
 const DIRECT_BASE = "https://direct.test/v1";
-const ROUTER_BASE = "https://router.test/v1";
+// The router's address: a Vulcan route on the router is closed on any other base. fetchImpl answers every request here.
+const ROUTER_BASE = "https://openrouter.ai/api/v1";
 const DIRECT_KEY = "test-direct-key-sk-proj-fixture";
 const ROUTER_KEY = "test-router-key-sk-or-fixture";
 
@@ -53,6 +56,9 @@ function sseStream(chunks) {
 // -----------------------------------------------------------------------------
 // 1. Privacy Gate: Default-Deny Verification Gate (Streaming and Non-Streaming)
 // -----------------------------------------------------------------------------
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
+
 test("1. Privacy gate: Unverified Vulcan blocks outbound requests in both streaming and non-streaming", async () => {
   config.vesperDataPolicyVerified = false;
   let outboundCalls = 0;
@@ -914,6 +920,10 @@ test("12. Capability assumptions, mapping verification, and answer budgets", () 
   // Nebula uses doubled headroom (floor 8,192) for mandatory thinking; other tiers use standard budgets
   assert.equal(responseTokenBudget("normal", "simple question", "vesper"), 2048);
   assert.equal(responseTokenBudget("normal", "simple question", "nebula"), 8192);
+  // Zenith thinks at Medium: its reply budget leaves room for the thinking as well as the answer.
+  assert.equal(responseTokenBudget("medium", "what's the latest news this week", "zenith"), 8192);
+  assert.equal(responseTokenBudget("high", "write python script", "zenith"), 8192);
+  assert.equal(responseTokenBudget("max", "complex reasoning", "zenith"), 16384);
   assert.equal(responseTokenBudget("normal", "simple question", "nova"), 2048);
   assert.equal(responseTokenBudget("high", "write python script", "vesper"), 4096);
   assert.equal(responseTokenBudget("max", "complex reasoning", "vesper"), 8192);
@@ -1286,10 +1296,11 @@ test("14. Structured output translation: Responses uses text.format while Chat C
 test("15. Backward-compatible Vulcan transport selection, isolation, and fail-closed policies", async () => {
   const testMessages = [{ role: "user", content: "Vulcan transport test" }];
 
-  // 1. Default transport preserves existing router configuration (OpenRouter host, router key, data_collection: deny, allow_fallbacks: false)
+  // 1. Default transport preserves existing router configuration (OpenRouter host, router key, data_collection: deny, allow_fallbacks: false) and enforces strict ZDR host pinning
   config.vesperTransport = "router";
   config.chatModels.vesper = "x-ai/grok-4.7";
-  config.vesperDataPolicyVerified = false; // Works without direct privacy gate
+  config.vesperDataPolicyVerified = false; // Works without direct privacy gate when router policy is verified
+  resetRoutePolicyStateForTests("vesper", { status: "verified", reason: "verified", model: "x-ai/grok-4.7", hosts: config.vesperProviders.join("|"), checkedAt: Date.now(), allowedHosts: [...config.vesperProviders], verifiedHosts: [...config.vesperProviders], evidence: {}, positiveEvidence: false });
   let routerRequestUrl = null;
   let routerRequestHeaders = null;
   let routerRequestBody = null;
@@ -1307,7 +1318,7 @@ test("15. Backward-compatible Vulcan transport selection, isolation, and fail-cl
   assert.equal(routerRequestUrl, `${ROUTER_BASE}/chat/completions`);
   assert.equal(routerRequestHeaders.Authorization, `Bearer ${ROUTER_KEY}`);
   assert.equal(routerRequestBody.model, "x-ai/grok-4.7");
-  assert.deepEqual(routerRequestBody.provider, { allow_fallbacks: false, data_collection: "deny" });
+  assert.deepEqual(routerRequestBody.provider, { order: [...config.vesperProviders], only: [...config.vesperProviders], allow_fallbacks: false, data_collection: "deny" });
   assert.equal(routerRequestBody.store, undefined);
 
   // 2. Preparing direct-model configuration (CHAT_MODEL_VESPER_DIRECT) does not change router behavior
@@ -1325,7 +1336,7 @@ test("15. Backward-compatible Vulcan transport selection, isolation, and fail-cl
     },
   });
   assert.equal(preparedRouterBody.model, "x-ai/grok-4.7", "Router transport continues using CHAT_MODEL_VESPER");
-  assert.deepEqual(preparedRouterBody.provider, { allow_fallbacks: false, data_collection: "deny" });
+  assert.deepEqual(preparedRouterBody.provider, { order: [...config.vesperProviders], only: [...config.vesperProviders], allow_fallbacks: false, data_collection: "deny" });
 
   // 3. Direct transport denied without privacy approval
   config.vesperTransport = "direct";

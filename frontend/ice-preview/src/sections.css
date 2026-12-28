@@ -1,0 +1,70 @@
+/* Under the first screen of the entrance (HomeSections.tsx): the plans, the questions and the site's footer. Colours are the
+   entrance's own (index.html), so both themes follow. */
+.home-more { width: 100%; max-width: 1347px; margin: 0 auto; }
+.home-section__title {
+  margin: 0;
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: clamp(2.25rem, 1.2rem + 2.9vw, 3.6rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.home-plans { padding-top: clamp(88px, 14vh, 152px); scroll-margin-top: 72px; }
+.home-plans__period { display: flex; width: fit-content; gap: 4px; margin: clamp(28px, 5vh, 48px) auto 0; padding: 4px; border-radius: 14px; background: var(--home-field); }
+.home-plans__period button { min-height: 44px; padding: 0 24px; border: 0; border-radius: 10px; background: none; color: var(--home-ink-2); font: inherit; font-size: 0.9375rem; font-weight: 500; cursor: pointer; }
+.home-plans__period button[aria-pressed="true"] { background: var(--home-card); color: var(--home-ink); box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); }
+.home-plans__saving { margin: 12px 0 0; color: var(--home-ink-2); font-size: 0.875rem; text-align: center; }
+.home-plans__cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin: clamp(32px, 5vh, 48px) 0 0; padding: 0; list-style: none; }
+.home-plan { display: flex; flex-direction: column; min-width: 0; padding: 36px 30px; border: 1px solid var(--home-rule); border-radius: 24px; background: var(--home-card); }
+.home-plan .plan__mark { color: var(--home-ink); }
+.home-plan .plan__moon { fill: var(--home-card); }
+.home-plan__name { margin: 28px 0 0; font-family: "Source Serif 4", Georgia, serif; font-size: 2.25rem; font-weight: 500; letter-spacing: -0.015em; line-height: 1.1; }
+.home-plan__blurb { min-height: 3em; margin: 10px 0 0; color: var(--home-ink-2); font-size: 1rem; line-height: 1.5; }
+.home-plan__price { display: grid; gap: 4px; margin: 24px 0 0; }
+.home-plan__price b { font-size: 1.75rem; font-weight: 650; letter-spacing: -0.02em; }
+.home-plan__price span { color: var(--home-ink-2); font-size: 0.8125rem; line-height: 1.5; }
+.home-plan__cta { display: flex; align-items: center; justify-content: center; min-height: 46px; margin-top: 24px; border-radius: 12px; background: var(--home-primary); color: var(--home-primary-ink); font-weight: 550; text-decoration: none; }
+.home-plan__cta:hover { background: var(--home-primary-hover); }
+.home-plan__trial { min-height: 2.6em; margin: 10px 0 0; color: var(--home-ink-2); font-size: 0.8125rem; line-height: 1.3; text-align: center; }
+.home-plan__includes { margin-top: 20px; padding-top: 24px; border-top: 1px solid var(--home-rule); }
+.home-plan__more { margin: 0 0 14px; font-size: 0.9375rem; font-weight: 650; }
+.home-plan__includes ul { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.home-plan__includes li { display: flex; gap: 12px; font-size: 0.9375rem; line-height: 1.55; }
+.home-plan__includes svg { flex: 0 0 auto; margin-top: 4px; }
+.home-plans__footnote { margin: 32px 0 0; color: var(--home-ink-2); font-size: 0.9375rem; text-align: center; }
+.home-plans__footnote a { color: var(--home-ink); text-underline-offset: 3px; }
+
+.home-faq { max-width: 760px; margin: 0 auto; padding-top: clamp(88px, 14vh, 152px); }
+.home-faq .home-section__title { margin-bottom: clamp(28px, 5vh, 48px); }
+.home-faq__item { border-top: 1px solid var(--home-rule); }
+.home-faq__item:last-child { border-bottom: 1px solid var(--home-rule); }
+.home-faq h3 { margin: 0; font-size: 1.0625rem; font-weight: 500; line-height: 1.45; }
+.home-faq button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 72px; padding: 16px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.home-faq__chevron { display: inline-flex; flex: 0 0 auto; color: var(--home-ink-2); transition: transform 180ms ease; }
+.home-faq__item[data-open] .home-faq__chevron { transform: rotate(90deg); }
+.home-faq__answer { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 180ms ease, opacity 180ms ease, visibility 0s linear 180ms; }
+.home-faq__answer > div { min-height: 0; overflow: hidden; }
+.home-faq__item[data-open] > .home-faq__answer { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition-delay: 0s; }
+.home-faq__answer p { margin: 0; padding: 0 4px 24px; color: var(--home-ink-2); line-height: 1.7; }
+
+.home-start > .site-footer { width: 100%; max-width: 1347px; margin-top: clamp(96px, 16vh, 168px); }
+.home-start .site-footer :is(a, button):focus-visible { outline-color: var(--sf-focus); }
+
+/* Without script the period switch can do nothing, and the answers are simply shown. */
+.home-static .home-plans__period, .home-static .home-plans__saving, .home-static .home-faq__chevron { display: none; }
+.home-static .home-faq__answer { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+
+@media (max-width: 1180px) {
+  .home-plans__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .home-plans__cards { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .home-plan { padding: 28px 22px; }
+  .home-plan__blurb, .home-plan__trial { min-height: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-faq__chevron, .home-faq__answer { transition: none; }
+}

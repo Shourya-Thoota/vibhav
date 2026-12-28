@@ -99,7 +99,7 @@ test("the landing page's source link is a plain footer link that nothing overlay
   // The redesigned footer sits in normal page flow at the end of the page.
   const footer = html.match(/<footer class="site-footer">([\s\S]*?)<\/footer>/);
   assert.ok(footer, "the footer is there");
-  assert.match(footer[1], /Made by Vibhav Thoota/);
+  assert.match(footer[1], /© 2026 Vibhav Thoota/);
   assert.match(footer[1], /<a href="https:\/\/github\.com\/Shourya-Thoota\/vibhavgpt" target="_blank" rel="noopener noreferrer" aria-label="Source code \(opens in a new tab\)">Source code<\/a>/);
   assert.doesNotMatch(html, /<footer[^>]*position:fixed/, "not a fixed overlay strip");
 });

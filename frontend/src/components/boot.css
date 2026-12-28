@@ -1,0 +1,45 @@
+/* The loading screen after its first frame (components/BootScreen.jsx). The mark, the name's wipe and the status line are styled in
+   index.html so the first frame and the app's screen are one design; only what appears later lives here: the slow line, which sits below the
+   status line without moving it, the wipe that takes the screen away, and the wipe inside the app. */
+.boot__slow {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: calc(50% + 104px);
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+  animation: boot-slow-in 240ms ease-out both;
+}
+.boot__slow p { margin: 0; font-size: 16px; line-height: 24px; color: var(--boot-text); }
+.boot__retry {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--boot-accent);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.boot__retry:hover { background: color-mix(in srgb, var(--boot-accent) 12%, transparent); }
+.boot__retry:focus-visible { outline: 2px solid var(--boot-accent); outline-offset: 3px; }
+@keyframes boot-slow-in { from { opacity: 0; } to { opacity: 1; } }
+:root[data-motion="reduce"] .boot__slow { animation: none; }
+
+/* Leaving (boot-exit.js): the screen's copy wipes upward and the blue band follows it. */
+.boot-exit { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; }
+.boot-exit__band, .boot-exit__face { position: absolute; inset: 0; min-height: 0; }
+.boot-exit__band { background: var(--boot-accent); animation: boot-leave 560ms cubic-bezier(0.77, 0, 0.18, 1) 110ms both; }
+.boot-exit__face { animation: boot-leave 560ms cubic-bezier(0.77, 0, 0.18, 1) both; }
+/* It leaves with the name whole, not half way through another wipe. */
+.boot-exit__face .boot__block { display: none; }
+.boot-exit__face .boot__word::after { opacity: 1; animation: none; }
+@keyframes boot-leave { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 100% 0); } }
+
+/* The same wipe inside the app. */
+.brand-wipe { display: grid; justify-items: center; gap: 10px; color: var(--boot-text); }
+.brand-wipe__label { font-size: 0.9rem; }

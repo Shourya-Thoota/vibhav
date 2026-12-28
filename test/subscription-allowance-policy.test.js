@@ -157,6 +157,11 @@ async function seedTestCatalog(db) {
   return { lumenFam, terraFam };
 }
 
+// setupUser's default paid period runs 2026-10-01 to 2026-12-01. A test that relies on it reads the clock at this fixed instant inside
+// that period, never the real clock, so it does not start failing once the real date passes the period's end.
+const IN_DEFAULT_PERIOD = new Date("2026-10-30T10:00:00Z");
+const DEFAULT_PERIOD_ENDS_AT = new Date("2026-12-01T00:00:00Z");
+
 async function setupUser(db, userId, tier = "plus", currentPeriodStartedAt = null, currentPeriodEndsAt = null) {
   await db.execute(sql`INSERT INTO "user" (id, email) VALUES (${userId}, ${userId + "@example.com"}) ON CONFLICT (id) DO NOTHING;`);
   await db.insert(subscriptions).values({
@@ -164,7 +169,7 @@ async function setupUser(db, userId, tier = "plus", currentPeriodStartedAt = nul
     tier,
     status: "active",
     currentPeriodStartedAt: currentPeriodStartedAt || new Date("2026-10-01T00:00:00Z"),
-    currentPeriodEndsAt: currentPeriodEndsAt || new Date("2026-12-01T00:00:00Z"),
+    currentPeriodEndsAt: currentPeriodEndsAt || DEFAULT_PERIOD_ENDS_AT,
   });
 }
 
@@ -187,7 +192,7 @@ test("1. Plan table and display pricing: Plus $5, Pro $12, Max $30, Free $0.11",
   // Max plan details: annual launch authorized, internal cost language removed
   const maxPlan = PRODUCT_KNOWLEDGE.plans.find((p) => p.id === "max");
   assert.equal(maxPlan.monthly, "$49.99");
-  assert.equal(maxPlan.yearly, "$499.90");
+  assert.equal(maxPlan.yearly, "$499.99");
   assert.doesNotMatch(maxPlan.details.join(" "), /\$30 of actual AI cost/);
 });
 
@@ -293,11 +298,12 @@ test("4. Server-authoritative Max entitlement and capability inheritance", async
 test("5. Reservation and settlement consistency with actual-cost deduction", async (t) => {
   const { db } = await createDatabase(t);
   await seedTestCatalog(db);
+  const now = IN_DEFAULT_PERIOD;
   const userId = "u_consist_user";
   await setupUser(db, userId, "plus");
 
   // Plus user has $5.00 (5,000,000 micro-dollars)
-  const initialBal = await getAvailableAllowance(userId, {}, db);
+  const initialBal = await getAvailableAllowance(userId, { now }, db);
   assert.equal(initialBal.availableMicros, 5_000_000);
 
   const result = await executeWithCoordinator({
@@ -311,6 +317,8 @@ test("5. Reservation and settlement consistency with actual-cost deduction", asy
       usage: { prompt_tokens: 100, completion_tokens: 200 },
     }),
     db,
+    now: () => now,
+    options: { now },
   });
 
   assert.equal(result.success, true);
@@ -323,7 +331,7 @@ test("5. Reservation and settlement consistency with actual-cost deduction", asy
   assert.equal(row.rawCostMicros, 900); // 100% actual cost, no markup!
 
   // Final user balance reflects exact deduction of actual cost
-  const finalBal = await getAvailableAllowance(userId, {}, db);
+  const finalBal = await getAvailableAllowance(userId, { now }, db);
   assert.equal(finalBal.availableMicros, 5_000_000 - 900);
 });
 
@@ -585,6 +593,7 @@ test("9. Missing usage remains pending reconciliation without invented charges",
 test("10. Zero customer debt: upstream overrun is capped at authorized hold with no surprise card charges", async (t) => {
   const { db } = await createDatabase(t);
   await seedTestCatalog(db);
+  const now = IN_DEFAULT_PERIOD;
   const userId = "u_zero_debt_user";
   await setupUser(db, userId, "plus");
 
@@ -600,6 +609,8 @@ test("10. Zero customer debt: upstream overrun is capped at authorized hold with
       usage: { prompt_tokens: 100, completion_tokens: 3000 }, // 3000 tokens returned!
     }),
     db,
+    now: () => now,
+    options: { now },
   });
 
   assert.equal(result.success, true);
@@ -613,7 +624,7 @@ test("10. Zero customer debt: upstream overrun is capped at authorized hold with
   assert.ok(row.metadata.overrunMicros > 0);
 
   // Customer balance was deducted only by the capped hold; never negative, no carryover debt!
-  const balance = await getAvailableAllowance(userId, {}, db);
+  const balance = await getAvailableAllowance(userId, { now }, db);
   assert.ok(balance.availableMicros >= 0);
   assert.equal(balance.availableMicros, 5_000_000 - row.settledCostMicros);
 });
@@ -664,4 +675,48 @@ test("11. Plus/Pro annual subscriptions: monthly allowance grants and date-clamp
 
   // Max annual launch authorized
   assert.equal(VALID_PRICE_LOOKUP_KEYS.has("vibhavgpt_max_yearly"), true);
+});
+
+test("12. An expired subscription loses its paid entitlements: Free allowance and no paid models once the period has ended", async (t) => {
+  const { db } = await createDatabase(t);
+  await seedTestCatalog(db);
+  const userId = "u_expired_plus";
+  await setupUser(db, userId, "plus"); // the default period, which ends at DEFAULT_PERIOD_ENDS_AT
+  const justBefore = new Date(DEFAULT_PERIOD_ENDS_AT.getTime() - 1);
+  const justAfter = new Date(DEFAULT_PERIOD_ENDS_AT.getTime() + 1);
+
+  // Up to the end of the period the row is still Plus.
+  const before = await getAvailableAllowance(userId, { now: justBefore }, db);
+  assert.equal(before.plan, "plus");
+  assert.equal(before.monthly.limitMicros, PLAN_ALLOWANCES.plus.monthlyAllowanceMicros);
+
+  // From the end of the period it grants only Free, with the Free limits.
+  const after = await getAvailableAllowance(userId, { now: justAfter }, db);
+  assert.equal(after.plan, "free");
+  assert.equal(after.monthly.limitMicros, PLAN_ALLOWANCES.free.monthlyAllowanceMicros);
+  assert.equal(after.availableMicros, PLAN_ALLOWANCES.free.dailyAllowanceMicros);
+
+  // A paid model is refused before anything is reserved or sent.
+  let sent = false;
+  await assert.rejects(
+    executeWithCoordinator({
+      userId,
+      logicalRequestId: "req_expired_terra",
+      modelKey: "gpt-6.1-terra",
+      prompt: "Hello Terra",
+      context: { estimatedInputTokens: 100, maxOutputTokens: 500 },
+      transport: async () => { sent = true; return { text: "should not run", usage: { prompt_tokens: 1, completion_tokens: 1 } }; },
+      db,
+      now: () => justAfter,
+      options: { now: justAfter },
+    }),
+    (err) => {
+      assert.ok(err instanceof CoordinatorRoutingError);
+      assert.match(err.customerMessage, /not available on your current plan/i);
+      return true;
+    },
+  );
+  assert.equal(sent, false, "nothing was sent upstream");
+  const rows = await db.select().from(shadowCostLedger).where(eq(shadowCostLedger.userId, userId));
+  assert.deepEqual(rows, [], "nothing was reserved or charged");
 });

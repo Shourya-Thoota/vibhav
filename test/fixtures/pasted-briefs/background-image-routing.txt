@@ -1,0 +1,35 @@
+P0: Background execution failure and incorrect image routing.
+
+Production reproduction:
+- Submit a development brief discussing document and image generation.
+- Switch to another browser tab.
+- Return to VibhavGPT.
+- The request fails with "Image generation is temporarily unavailable."
+- Two redundant error banners appear.
+
+Required fixes:
+
+1. Background execution
+- Generation must continue when the browser tab loses focus.
+- Investigate browser visibility events, timer throttling, streaming disconnects, request cancellation and server-side job execution.
+- Reconnect to active jobs when returning to the conversation.
+- Recover completed responses and artifacts without duplicate requests or charges.
+- Test tab switching, navigation, refresh and temporary network interruptions.
+
+2. Tool routing
+- Determine the actual intent before invoking any tool.
+- Distinguish discussing image generation from requesting an image.
+- Fix this centrally across search, images, documents, spreadsheets, presentations and Skills.
+- Stop relying on brittle keyword-based routing.
+
+3. Error handling
+- Remove duplicate error banners.
+- Automatically recover from transient provider failures where possible.
+- Preserve completed work.
+- Never charge twice for retries.
+
+4. Production verification
+- Reproduce the exact reported behavior.
+- Test using real providers and an actual signed-in session.
+- Verify background execution across desktop and mobile.
+- Do not claim completion based solely on mocked tests.

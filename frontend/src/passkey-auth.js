@@ -48,21 +48,21 @@ export function passkeyErrorMessage(error, kind) {
   // Errors from our own API (the verify step) carry the server's code.
   switch (error?.code) {
     case "network-error":
-      return "Couldn't reach VibhavGPT. Check your connection and try again.";
+      return "Couldn't reach VibhavOS. Check your connection and try again.";
     case "PASSKEY_NOT_FOUND":
-      return "That passkey isn't linked to a VibhavGPT account any more. Sign in another way, then add a new passkey in Settings.";
+      return "That passkey isn't linked to a VibhavOS account any more. Sign in another way, then add a new passkey in Settings.";
     case "CHALLENGE_NOT_FOUND":
       return "The passkey request expired. Try again.";
     case "PREVIOUSLY_REGISTERED":
       return "This device already has a passkey for your account.";
     case "AUTHENTICATION_FAILED":
-      return "VibhavGPT couldn't verify that passkey. Try again, or sign in another way.";
+      return "VibhavOS couldn't verify that passkey. Try again, or sign in another way.";
     case "FAILED_TO_VERIFY_REGISTRATION":
-      return "VibhavGPT couldn't verify the new passkey. Try again.";
+      return "VibhavOS couldn't verify the new passkey. Try again.";
     case "USER_NOT_FOUND":
       return "That passkey's account no longer exists. Create an account or sign in another way.";
     case "UNABLE_TO_CREATE_SESSION":
-      return "Your passkey was accepted, but VibhavGPT couldn't start your session. Try again.";
+      return "Your passkey was accepted, but VibhavOS couldn't start your session. Try again.";
     case "YOU_ARE_NOT_ALLOWED_TO_REGISTER_THIS_PASSKEY":
     case "SESSION_REQUIRED":
     case "UNAUTHORIZED":
@@ -73,7 +73,7 @@ export function passkeyErrorMessage(error, kind) {
       break;
   }
   if (error?.status === 401) {
-    return signIn ? "VibhavGPT couldn't verify that passkey. Try again, or sign in another way." : "Your session has expired. Sign in again, then add the passkey.";
+    return signIn ? "VibhavOS couldn't verify that passkey. Try again, or sign in another way." : "Your session has expired. Sign in again, then add the passkey.";
   }
   if (Number.isInteger(error?.status)) {
     return signIn ? "Passkey sign-in didn't work. Try again, or sign in another way." : "The passkey couldn't be added. Try again.";
@@ -87,7 +87,7 @@ export function passkeyErrorMessage(error, kind) {
     return "This device already has a passkey for your account.";
   }
   if (code === "ERROR_INVALID_DOMAIN" || code === "ERROR_INVALID_RP_ID" || name === "SecurityError") {
-    return "Passkeys only work at vibhavgpt.com. Open VibhavGPT there and try again.";
+    return "Passkeys only work at vibhavgpt.com. Open VibhavOS there and try again.";
   }
   if (code === "ERROR_AUTHENTICATOR_MISSING_DISCOVERABLE_CREDENTIAL_SUPPORT") {
     return "This security key can't store a passkey. Try your device's built-in passkeys, or a different key.";
@@ -96,7 +96,7 @@ export function passkeyErrorMessage(error, kind) {
     return "This authenticator can't confirm it's you with a PIN or biometrics. Try another one.";
   }
   if (code === "ERROR_AUTHENTICATOR_NO_SUPPORTED_PUBKEYCREDPARAMS_ALG" || name === "NotSupportedError") {
-    return "This device doesn't support the kind of passkey VibhavGPT uses.";
+    return "This device doesn't support the kind of passkey VibhavOS uses.";
   }
   if (name === "NotAllowedError" || code === "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY") {
     // The Android app shows VibhavGPT in a system WebView, which turns down
@@ -107,7 +107,7 @@ export function passkeyErrorMessage(error, kind) {
         : "Passkeys can't be added inside the Android app yet. Open vibhavgpt.com in a browser to add one.";
     }
     return signIn
-      ? "No passkey was used. The prompt was closed or timed out, or this device has no passkey for VibhavGPT. Try again, or sign in another way."
+      ? "No passkey was used. The prompt was closed or timed out, or this device has no passkey for VibhavOS. Try again, or sign in another way."
       : "The passkey wasn't created. The prompt was closed or timed out, or this device couldn't make one. Try again with Device or phone, or choose a passkey security key.";
   }
   return signIn

@@ -160,6 +160,9 @@ export const auth = betterAuth({
   secret: config.authSecret,
   database: pool,
   trustedOrigins: config.authTrustedOrigins,
+  // Cookie names and attributes stay as they were (2026-11-23 incident): the Secure-prefixed rename in c84e101 would sign every
+  // existing session out, and it shipped with the better-auth 1.7.27 upgrade that broke every auth route in production. A cookie
+  // migration needs its own change that reads both names during a transition (test/auth-cookie-unchanged.test.js guards this).
   // Without this, an OAuth failure whose state cannot be read (so no
   // errorCallbackURL is known) lands on api.vibhavgpt.com/api/auth/error,
   // which bounces to the API root and 404s. Send it to the sign-in screen,
@@ -198,7 +201,7 @@ export const auth = betterAuth({
       sendVerificationOTP: sendOtpEmail,
     }),
     twoFactor({
-      issuer: "VibhavGPT",
+      issuer: "VibhavOS",
       allowPasswordless: true,
       otpOptions: {
         ...TWO_FACTOR_EMAIL_OTP_CONFIG,
@@ -212,7 +215,7 @@ export const auth = betterAuth({
     }),
     passkey({
       rpID: passkeyRpId,
-      rpName: "VibhavGPT",
+      rpName: "VibhavOS",
       origin: passkeyOrigin,
       // Sign-in starts without an email (the browser offers this site's
       // passkeys), which only finds discoverable credentials. "preferred"

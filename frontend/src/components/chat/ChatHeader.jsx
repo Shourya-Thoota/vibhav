@@ -25,7 +25,7 @@ const CORE_MODELS = [
   {
     id: "lumen",
     name: "Lumen",
-    fullName: "VibhavGPT Lumen",
+    fullName: "VibhavOS Lumen",
     description: "Fast everyday answers with minimal latency.",
     brandId: "vibhavgpt",
     orbColor: "#10b981",
@@ -35,7 +35,7 @@ const CORE_MODELS = [
   {
     id: "nova",
     name: "Nova",
-    fullName: "VibhavGPT Nova",
+    fullName: "VibhavOS Nova",
     description: "General-purpose with balanced reasoning capacity.",
     brandId: "vibhavgpt",
     orbColor: "#eab308",
@@ -45,7 +45,7 @@ const CORE_MODELS = [
   {
     id: "nebula",
     name: "Nebula",
-    fullName: "VibhavGPT Nebula",
+    fullName: "VibhavOS Nebula",
     description: "Advanced coding and deep research capacity.",
     brandId: "vibhavgpt",
     orbColor: "#f97316",
@@ -55,7 +55,7 @@ const CORE_MODELS = [
   {
     id: "vesper",
     name: "Vulcan",
-    fullName: "VibhavGPT Vulcan",
+    fullName: "VibhavOS Vulcan",
     description: "Frontier reasoning model. Strictest request privacy.",
     brandId: "vibhavgpt",
     orbColor: "#ef4444",
@@ -113,7 +113,7 @@ export function ChatHeader({
     CORE_MODELS.find((m) => m.id === normalizedModelId) || {
       id: "lumen",
       name: "Lumen",
-      fullName: "VibhavGPT Lumen",
+      fullName: "VibhavOS Lumen",
       brandId: "vibhavgpt",
       description: "Fast everyday answers with minimal latency.",
       supportsReasoning: false,
@@ -302,7 +302,7 @@ export function ChatHeader({
             className="chat-header__pill chat-header__pill--extensions"
             onClick={onOpenExtensions}
             aria-label="Open Extensions Hub"
-            title="Manage Composio connectors, tool plugins, and custom skills"
+            title="Manage connectors, tool plugins, and custom skills"
           >
             <Blocks size={14} strokeWidth={2} className="chat-header__blocks-icon" aria-hidden="true" />
             <span>Extensions</span>

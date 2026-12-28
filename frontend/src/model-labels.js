@@ -2,13 +2,13 @@
 // Each saved reply carries the key of the model that wrote it (the server
 // stores it with the reply), so its label never follows the model selected
 // now. A missing or unknown key, as on replies saved before models were
-// recorded, reads as plain "VibhavGPT".
+// recorded, reads as plain "VibhavOS".
 
-export const NEUTRAL_REPLY_LABEL = "VibhavGPT";
-export const IMAGE_REPLY_LABEL = "VibhavGPT Prism";
+export const NEUTRAL_REPLY_LABEL = "VibhavOS";
+export const IMAGE_REPLY_LABEL = "VibhavOS Prism";
 
 // `models` is the picker's list ({ value, label, full }). Study is left out of
-// it on purpose: Study replies read "VibhavGPT", as they always have.
+// it on purpose: Study replies read "VibhavOS", as they always have.
 export function createReplyLabels(models) {
   const labels = new Map(models.map((entry) => [entry.value, { full: entry.full, short: entry.label }]));
 

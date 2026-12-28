@@ -26,7 +26,7 @@ export function allowanceLoadErrorState(error) {
 
 export function allowanceLoadErrorMessage(state, error) {
   if (state === ALLOWANCE_LOAD_STATES.SESSION_EXPIRED) return "Your session has expired. Sign in again to see your AI allowance.";
-  if (error?.code === "network-error") return "We couldn't reach VibhavGPT to load your AI allowance. Check your connection and try again.";
+  if (error?.code === "network-error") return "We couldn't reach VibhavOS to load your AI allowance. Check your connection and try again.";
   return "We couldn't load your AI allowance right now. Try again in a moment.";
 }
 

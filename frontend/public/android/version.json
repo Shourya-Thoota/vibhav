@@ -9,5 +9,5 @@
   "releaseNotes": "Stability update: fixed the direct Android launcher crash and updated the native release shell.",
   "androidRequirements": "Android 8.0+",
   "minimumSupportedVersionCode": 1,
-  "officialNote": "This APK is officially distributed by VibhavGPT. Android may ask you to allow installation from your browser or file manager."
+  "officialNote": "This APK is officially distributed by VibhavOS. Android may ask you to allow installation from your browser or file manager."
 }

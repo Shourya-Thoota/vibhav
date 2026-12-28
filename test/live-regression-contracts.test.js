@@ -9,7 +9,7 @@ test("production image policy permits app-created blob previews", () => {
   assert.match(caddy, /object-src 'none'/);
 });
 
-test("thinking pill has a light-theme surface and visible orb glow", () => {
+test("thinking pill has a light-theme surface and a visible loading mark", () => {
   const css = readFileSync(new URL("../frontend/src/components/ui/thinking-tool.css", import.meta.url), "utf8");
   assert.match(css, /:root\[data-theme="light"\] \.thinking-tool__toggle/);
   assert.match(css, /:root\[data-theme="light"\] \.thinking-tool__orb/);
@@ -33,7 +33,7 @@ test("voice is gone: no dictation, Live Comet call, or voice module in the app",
   }
 });
 
-test("composer dictation stays on the device: no server audio, mic in both layouts", () => {
+test("built-in composer dictation sends VibhavGPT no audio, and the mic is in both layouts", () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
   const dictation = read("../frontend/src/dictation.js");
   const app = read("../frontend/src/App.jsx");

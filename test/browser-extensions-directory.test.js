@@ -8,7 +8,7 @@ import { startFixture, defaultConnectors, sampleSkills } from "./support/extensi
 import { auditContrast } from "../scripts/contrast-audit.mjs";
 
 // The Extensions page and the + menu in a real browser, against frontend/dist and a fixture API (no provider, no real account).
-// Behaviour: grouped list, hidden empty filter options, connect / manage / disconnect, skills. Craft: the eight states, focus rings,
+// Behaviour: category sections, the planned list, the category filter, connect / details / disconnect, skills. Craft: the eight states, focus rings,
 // 44px targets with 8px gaps, no sideways scroll at phone widths, contrast and the accent budget in both skies, reduced motion.
 
 function findChrome() {
@@ -44,16 +44,25 @@ async function open(fixture, { sky = "light", width = 1280, height = 900, route 
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
   await page.goto(`${fixture.url}${route}`, { waitUntil: "domcontentloaded" });
   await page.locator(".extensions-page").waitFor({ timeout: 20000 });
-  await page.getByRole("button", { name: /^(Connect|Manage) / }).first().waitFor({ timeout: 20000 });
+  await page.locator(".ext-card .ext-card__open").first().waitFor({ timeout: 20000 });
   return { context, page, problems };
 }
-const skillsTab = async (page) => { await page.getByRole("tab", { name: "Skills" }).click(); await page.locator("#ext-panel-skills").waitFor(); await page.locator("#ext-panel-skills .ext-toolbar__title").waitFor(); await page.waitForFunction(() => !document.querySelector("#ext-panel-skills .ext-state")); };
-const withFixture = (options, body) => async () => {
+const skillsTab = async (page) => { await page.getByRole("tab", { name: "Skills" }).click(); await page.locator('#ext-panel[data-kind="skills"]').waitFor(); await page.waitForFunction(() => !document.querySelector("#ext-panel .ext-loading")); };
+const withFixture = (options, body) => async (t) => {
   if (skipReason) return;
   const fixture = await startFixture(options);
-  try { await body(fixture); } finally { fixture.close(); }
+  try { await body(fixture, t); } finally { fixture.close(); }
 };
 const noneNeedPermissions = () => defaultConnectors().map((c) => ({ ...c, missingApps: [], blockerNotice: undefined }));
+
+test("Extensions keeps its accessible name in a compact search and actions toolbar", withFixture({}, async (fixture) => {
+  const { context, page } = await open(fixture);
+  assert.equal(await page.getByRole("heading", { name: "Extensions", exact: true }).count(), 1, "screen readers retain the page heading");
+  assert.equal(await page.locator(".ext-head .ext-search").count(), 1, "search sits in the compact header toolbar");
+  assert.equal(await page.locator(".ext-head__actions").getByRole("button", { name: "Refresh" }).count(), 1);
+  assert.equal(await page.locator(".ext-head__actions").getByRole("button", { name: /Add custom/ }).count(), 1);
+  await context.close();
+}));
 
 // Page-side helpers, injected where used.
 const COLOUR = `
@@ -69,18 +78,21 @@ const COLOUR = `
 
 // ---- The + menu --------------------------------------------------------------------------------------
 
-test("the + menu offers Photos, Files and Response mode, and no memory switch", withFixture({}, async (fixture) => {
+test("the + menu offers Photos, Files and Response style, and no memory switch", withFixture({}, async (fixture) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   const page = await context.newPage();
   await page.goto(`${fixture.url}/app/chat`, { waitUntil: "domcontentloaded" });
   await page.locator(".composer__add-trigger").click({ timeout: 20000 });
   const menu = page.locator(".ui-menu__panel, [role=menu]").first();
   await menu.waitFor({ state: "visible" });
-  await page.waitForFunction(() => /Response mode/.test(document.querySelector(".ui-menu__panel, [role=menu]")?.innerText ?? ""), null, { timeout: 8000 });
+  await page.waitForFunction(() => /Response style/.test(document.querySelector(".ui-menu__panel, [role=menu]")?.innerText ?? ""), null, { timeout: 8000 });
   const text = (await menu.innerText()).replace(/\s+/g, " ");
-  for (const label of ["Photos", "Files", "Response mode"]) assert.match(text, new RegExp(label), `${label} is in the menu`);
+  for (const label of ["Photos", "Files", "Response style"]) assert.match(text, new RegExp(label), `${label} is in the menu`);
   assert.doesNotMatch(text, /memory/i, "no memory row");
-  assert.equal(await menu.locator('[role="switch"], [role="menuitemcheckbox"], input[type="checkbox"]').count(), 0, "and no switch of any kind");
+  // Web search is part of every chat, so the + menu has no switches at all: nothing in it turns memory or search on or off.
+  const switches = menu.locator('[role="switch"], [role="menuitemcheckbox"], input[type="checkbox"]');
+  assert.equal(await switches.count(), 0, "no switch");
+  assert.doesNotMatch(text, /web search/i, "and no search switch");
   await context.close();
 }));
 
@@ -99,117 +111,167 @@ test("sending a message no longer carries a per-chat memory choice", withFixture
   await context.close();
 }));
 
-// ---- Connectors: the grouped list ---------------------------------------------------------------------
+// ---- Connectors: Discover ------------------------------------------------------------------------------
 
-test("the list is Connected first, then plain category headings, with no pills, counter or 'Not connected' tags", withFixture({}, async (fixture) => {
+// The marketplace redesign (2026-12-12, design overhaul brief): two dimensions only (Connectors / Skills, Discover / Connected),
+// one search, a compact category filter, category sections that open to show all, and cards whose whole surface opens the
+// details. A card shows a state only when it has one; "Not connected" is no longer printed on every card (owner decision pending).
+const VISIBLE = defaultConnectors().filter((c) => c.catalogVisible !== false);
+const cardNames = (page, scope = ".extensions-page") => page.locator(`${scope} .ext-card:not(.ext-card--planned) .ext-card__open`).allInnerTexts().then((all) => all.map((t) => t.trim()));
+const showAll = async (page) => { for (const more of await page.locator('.ext-section:not(.ext-section--planned) .ext-link-btn[aria-expanded="false"]').all()) await more.click(); };
+
+test("Discover: connectors under category headings, each once; a card says its state when it has one; a category narrows them", withFixture({}, async (fixture) => {
   const { context, page, problems } = await open(fixture);
-  const headings = (await page.locator(".ext-group__title").allInnerTexts()).map((t) => t.trim());
-  assert.deepEqual(headings, ["Connected", "Productivity", "Communication", "Developer", "Project management", "Data", "Design", "Scheduling", "Media"]);
-  assert.equal(await page.locator(".category-pill, .extensions-tabs__badge, .extensions-filter-count, .extensions-category-pills").count(), 0, "no pill row or count badge");
-  // What a sighted person sees: the screen-reader-only count and the filter's option list are not on screen.
-  const visible = (await page.locator(".extensions-page").evaluate((root) => { const copy = root.cloneNode(true); copy.querySelectorAll(".sr-only, select").forEach((n) => n.remove()); return copy.textContent; })).replace(/\s+/g, " ");
-  assert.doesNotMatch(visible, /\b\d+ connectors?\b/i, "no 'N connectors' counter on screen");
-  assert.doesNotMatch(visible, /Not connected/, "no row, heading or option on screen says Not connected");
-  assert.equal(await page.locator(".ext-row", { hasText: "Not connected" }).count(), 0);
-  // A connector is listed once, and the group holds exactly the connected ones.
-  const rows = await page.locator(".ext-row").count();
-  assert.equal(rows, defaultConnectors().filter((c) => c.catalogVisible !== false).length);
-  const connectedRows = await page.locator(".ext-group").first().locator(".ext-row").allInnerTexts();
-  assert.equal(connectedRows.length, 4);
-  assert.ok(connectedRows.every((t) => /Connected/.test(t)), "each row in the group is marked Connected, in words");
-  // Marks appear only when they say something: an unconnected row has none.
-  assert.equal(await page.locator(".ext-group").nth(1).locator(".ext-row", { hasText: "Google Calendar" }).locator(".ext-mark").count(), 0);
-  assert.ok(await page.locator(".ext-row", { hasText: "Gmail" }).locator(".ext-mark", { hasText: "Needs permissions" }).count(), "Gmail's mark says why");
-  assert.ok(await page.locator(".ext-row", { hasText: "Slack" }).locator(".ext-mark", { hasText: "Setup required" }).count());
-  // Heading-led regions, so a screen reader can jump between groups.
-  assert.equal(await page.locator("section.ext-group[aria-labelledby]").count(), headings.length);
+  const headings = (await page.locator(".ext-section__title").allInnerTexts()).map((t) => t.trim());
+  assert.equal(headings.at(-1), "Planned", "planned services come last, apart");
+  const categories = headings.slice(0, -1);
+  assert.equal(new Set(categories).size, categories.length, "each category heading once");
+  assert.deepEqual([...categories].sort(), [...new Set(VISIBLE.map((c) => c.category))].sort(), "a heading for every category that has a connector");
+  await showAll(page);
+  const names = await cardNames(page);
+  assert.equal(names.length, VISIBLE.length, "every published connector is listed once");
+  assert.equal(new Set(names).size, names.length);
+  assert.ok(!names.includes("Google Workspace"), "an unpublished bundle is not listed");
+  // States: a problem says what is wrong; a connected service is marked, in words for a screen reader; an ordinary card offers Connect.
+  const card = (name) => page.locator(".ext-card", { has: page.getByRole("button", { name: `${name} details`, exact: true }) });
+  assert.match(await card("Gmail").innerText(), /Needs permissions/, "Gmail says why it needs attention");
+  assert.match(await card("Slack").innerText(), /Setup required/);
+  assert.equal(await card("Slack").getByRole("button", { name: /^Connect / }).count(), 0, "setup required offers no Connect");
+  assert.match(await card("Google Drive").innerText(), /Connected/);
+  assert.equal(await card("Google Calendar").getByRole("button", { name: "Connect Google Calendar" }).count(), 1);
+  assert.doesNotMatch(await card("Google Calendar").innerText(), /Not connected/, "a quiet card carries no state word");
+  // The category filter narrows the cards to one section, marks itself, and All brings them back.
+  const filter = page.getByRole("combobox", { name: "Category" });
+  await filter.selectOption("Developer");
+  assert.deepEqual(await cardNames(page), ["GitHub", "GitLab"]);
+  assert.equal(await filter.getAttribute("data-state"), "success");
+  await filter.selectOption("all");
+  await showAll(page);
+  assert.equal((await cardNames(page)).length, VISIBLE.length);
+  // Search narrows to a flat list of matches, and the count is announced, not shown.
+  await page.getByRole("searchbox", { name: "Search connectors" }).fill("google");
+  const found = await cardNames(page);
+  assert.ok(found.length >= 4 && found.every((n) => /^Google/.test(n)), found.join(", "));
+  assert.match(await page.locator('.extensions-page p.sr-only[role="status"]').innerText(), new RegExp(`^${found.length} connectors`));
+  assert.equal(await page.locator("section.ext-section[aria-labelledby]").count(), await page.locator(".ext-section__title").count(), "heading-led regions");
   assert.deepEqual(problems, []);
   await context.close();
 }));
 
-test("there is no Connected group when nothing is connected", withFixture({ connectors: defaultConnectors().map((c) => ({ ...c, status: "disconnected", enabled: false })) }, async (fixture) => {
-  const { context, page } = await open(fixture);
-  const headings = (await page.locator(".ext-group__title").allInnerTexts()).map((t) => t.trim());
-  assert.ok(!headings.includes("Connected"));
-  assert.ok(headings.length > 3 && new Set(headings).size === headings.length, "plain category headings only, each once");
+test("planned connectors: listed apart, under category headings, marked Planned, and never connectable", withFixture({}, async (fixture) => {
+  const { context, page, problems } = await open(fixture);
+  const writesBefore = fixture.state.calls.length;
+  const planned = page.locator(".ext-section--planned");
+  assert.match(await planned.locator(".ext-section__note").innerText(), /can.t be connected yet, and nothing is sent/);
+  await planned.getByRole("button", { name: /^Show all/ }).click();
+  const total = Number((await planned.locator(".ext-section__note").innerText()).match(/^(\d+)/)[1]);
+  assert.ok(total >= 150, `${total} planned`);
+  assert.equal(await planned.locator(".ext-card--planned").count(), total, "every planned connector is listed");
+  assert.equal(await planned.locator(".ext-card--planned .ext-card__tag", { hasText: "Planned" }).count(), total, "each says Planned");
+  assert.equal(await planned.locator(".ext-card--planned button, .ext-card--planned a").count(), 0, "no Connect button or link on a planned card");
+  assert.ok(await planned.locator(".ext-subsection__title").count() > 5, "grouped under category headings");
+  await page.getByRole("searchbox", { name: "Search connectors" }).fill("hubspot");
+  assert.deepEqual((await page.locator(".ext-card--planned h3").allInnerTexts()).map((t) => t.trim()), ["HubSpot"], "search reaches planned services too");
+  assert.equal(fixture.state.calls.length, writesBefore, "browsing planned connectors sends nothing to the server");
+  assert.deepEqual(problems, []);
   await context.close();
 }));
 
-test("a filter option is offered only when it would show something", withFixture({ connectors: noneNeedPermissions() }, async (fixture) => {
+test("Connected lists what needs attention first, then what is connected, and nothing else", withFixture({}, async (fixture) => {
   const { context, page } = await open(fixture);
-  const filter = page.getByRole("combobox", { name: "Filter connectors" });
-  const options = async () => (await filter.locator("option").allInnerTexts()).map((t) => t.trim());
-  assert.deepEqual(await options(), ["All connectors", "Connected", "Not connected"], "nothing needs permissions, so that option is not there");
-  const search = page.getByRole("searchbox", { name: "Search connectors by name" });
-  await search.fill("weather");
-  assert.deepEqual(await options(), ["All connectors", "Connected"], "Weather is connected: Not connected would be empty");
-  await search.fill("github");
-  assert.deepEqual(await options(), ["All connectors", "Not connected"]);
-  await search.fill("zzz-nothing");
-  assert.equal(await filter.count(), 0, "when only All is left, the control is not shown at all");
-  await page.getByText("No connectors match").waitFor();
-  await page.getByRole("button", { name: "Clear filters" }).click();
-  assert.ok(await page.locator(".ext-row").count() > 20, "clearing brings the list back");
-  assert.equal(await filter.count(), 1);
+  const connectedView = page.getByRole("button", { name: /^Connected/ });
+  assert.match((await connectedView.innerText()).replace(/\s+/g, " "), /^Connected 4$/, "the switch counts what is connected");
+  await connectedView.click();
+  assert.equal(await connectedView.getAttribute("aria-pressed"), "true");
+  assert.deepEqual((await page.locator(".ext-section__title").allInnerTexts()).map((t) => t.trim()), ["Needs attention", "Connected"]);
+  const rows = (section) => page.locator(`section[aria-labelledby="${section}"] .ext-item__open`).allInnerTexts().then((all) => all.map((t) => t.trim()));
+  assert.deepEqual(await rows("ext-attention"), ["Gmail"]);
+  assert.deepEqual((await rows("ext-connected")).sort(), ["Google Drive", "Weather", "Web Search"]);
+  assert.equal(await page.getByRole("button", { name: "Reconnect" }).count(), 1, "Gmail offers Reconnect");
+  assert.equal(await page.getByRole("switch", { name: "Use Weather in chat" }).count(), 0, "a built-in service has no switch");
+  await page.getByRole("button", { name: "Google Drive details" }).click();
+  assert.equal(await page.getByRole("switch", { name: "Use Google Drive in chat" }).isChecked(), true);
   await context.close();
 }));
 
-test("the filter lists Needs permissions when a connector does, and it works", withFixture({}, async (fixture) => {
+test("with nothing connected, Connected says so plainly and offers the directory", withFixture({ connectors: defaultConnectors().map((c) => ({ ...c, status: "disconnected", enabled: false })) }, async (fixture) => {
   const { context, page } = await open(fixture);
-  const filter = page.getByRole("combobox", { name: "Filter connectors" });
-  assert.deepEqual((await filter.locator("option").allInnerTexts()).map((t) => t.trim()), ["All connectors", "Connected", "Not connected", "Needs permissions"]);
-  await filter.selectOption("needs_permissions");
-  assert.deepEqual((await page.locator(".ext-row .ext-row__name > span:first-child").allInnerTexts()).map((t) => t.trim()), ["Gmail"]);
-  await filter.selectOption("not_connected");
-  assert.equal(await page.locator(".ext-group", { has: page.getByRole("heading", { name: "Connected", exact: true }) }).count(), 0, "no Connected group under Not connected");
-  await filter.selectOption("connected");
-  assert.equal(await page.locator(".ext-row").count(), 4);
-  // Search narrows within the filter, and the spoken count follows; it is not on screen.
-  await filter.selectOption("all");
-  await page.getByRole("searchbox", { name: "Search connectors by name" }).fill("goo");
-  assert.deepEqual((await page.locator(".ext-row .ext-row__name > span:first-child").allInnerTexts()).map((t) => t.trim()).sort(), ["Google Calendar", "Google Docs", "Google Drive", "Google Sheets"]);
-  assert.match(await page.locator('.extensions-page p.sr-only[role="status"]').innerText(), /4/, "announced to a screen reader");
+  const connectedView = page.getByRole("button", { name: /^Connected/ });
+  assert.equal((await connectedView.innerText()).trim(), "Connected", "no zero");
+  await connectedView.click();
+  await page.getByText("No connected apps yet").waitFor();
+  await page.getByRole("button", { name: "Browse connectors" }).click();
+  assert.equal(await page.getByRole("button", { name: "Discover" }).getAttribute("aria-pressed"), "true");
+  await context.close();
+}));
+
+test("a category option is offered only when it would show something", withFixture({}, async (fixture) => {
+  const { context, page } = await open(fixture);
+  const filter = page.getByRole("combobox", { name: "Category" });
+  for (const view of ["Discover", "Connected"]) {
+    await page.getByRole("button", { name: new RegExp(`^${view}`) }).click();
+    const options = (await filter.locator("option").evaluateAll((all) => all.map((o) => o.value))).filter((v) => v !== "all");
+    assert.ok(options.length > 1, `${view}: ${options.join(", ")}`);
+    for (const value of options) {
+      await filter.selectOption(value);
+      assert.ok(await page.locator("#ext-panel .ext-card, #ext-panel .ext-item").count() > 0, `${view} / ${value} shows something`);
+      assert.equal(await page.locator("#ext-panel .ext-empty").count(), 0);
+    }
+    await filter.selectOption("all");
+  }
+  // A search with no result says so and offers a way back.
+  await page.getByRole("button", { name: "Discover" }).click();
+  await page.getByRole("searchbox", { name: "Search connectors" }).fill("zzz-nothing");
+  await page.getByText("Nothing matches").waitFor();
+  await page.locator("#ext-panel").getByRole("button", { name: "Clear search" }).click();
+  assert.ok(await page.locator(".ext-card").count() > 10, "clearing brings the directory back");
   await context.close();
 }));
 
 // ---- Connectors: what each control still does ----------------------------------------------------------
 
-test("Connect, Manage, enable or disable, and Disconnect all work, and are named for their service", withFixture({}, async (fixture) => {
+test("Connect, details, enable or disable, and Disconnect all work, and are named for their service", withFixture({}, async (fixture) => {
   const { context, page } = await open(fixture);
   await page.getByRole("button", { name: "Connect Notion" }).click();
-  await page.getByRole("button", { name: "Manage Notion" }).waitFor();
+  const card = page.locator('.ext-card[data-connector-id="notion"]');
+  await card.locator('.ext-card__action[data-tone="ok"]').waitFor();
   assert.ok(fixture.state.calls.includes("POST /api/connectors/notion/initiate"));
   assert.equal(await page.getByRole("button", { name: "Connect Notion" }).count(), 0);
-  const connectedNow = (await page.locator(".ext-group").first().locator(".ext-row").allInnerTexts()).filter((t) => /Notion/.test(t));
-  assert.equal(connectedNow.length, 1, "Notion moved up into Connected");
+  assert.equal(await card.locator(".ext-card__action").getAttribute("data-state"), "success", "success: the card's action says it worked");
+  assert.match(await card.innerText(), /Connected/);
 
-  const manage = page.getByRole("button", { name: "Manage Notion" });
-  assert.equal(await manage.getAttribute("aria-expanded"), "false");
-  await manage.click();
-  assert.equal(await manage.getAttribute("aria-expanded"), "true");
-  const toggle = page.getByRole("switch", { name: "Enable or disable Notion" });
+  await page.getByRole("button", { name: "Notion details" }).click();
+  const sheet = page.getByRole("dialog", { name: "Notion" });
+  await sheet.waitFor();
+  const toggle = sheet.getByRole("switch", { name: "Use Notion in chat" });
   assert.equal(await toggle.isChecked(), true);
-  await toggle.click();
-  await page.waitForFunction(() => !document.querySelector('[aria-label="Enable or disable Notion"]')?.checked);
+  await sheet.locator("label.ui-switch", { has: page.getByRole("switch", { name: "Use Notion in chat" }) }).click();
+  await page.waitForFunction(() => !document.querySelector('[aria-label="Use Notion in chat"]')?.checked);
   assert.ok(fixture.state.calls.includes("PATCH /api/connectors/notion"));
   assert.deepEqual(fixture.state.bodies.at(-1), { enabled: false });
 
   page.once("dialog", (dialog) => { assert.match(dialog.message(), /^Disconnect Notion\?/); dialog.accept(); });
-  await page.getByRole("button", { name: "Disconnect Notion" }).click();
-  await page.getByRole("button", { name: "Connect Notion" }).waitFor();
+  await sheet.getByRole("button", { name: "Disconnect Notion" }).click();
+  await sheet.getByRole("button", { name: "Connect Notion" }).waitFor();
   assert.ok(fixture.state.calls.includes("POST /api/connectors/notion/disconnect"));
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "detached" });
 
   // A refused confirmation changes nothing.
-  await page.getByRole("button", { name: "Manage Google Drive" }).click();
+  await page.getByRole("button", { name: "Google Drive details" }).click();
   page.once("dialog", (dialog) => dialog.dismiss());
   const before = fixture.state.calls.length;
-  await page.getByRole("button", { name: "Disconnect Google Drive" }).click();
+  await page.getByRole("dialog", { name: "Google Drive" }).getByRole("button", { name: "Disconnect Google Drive" }).click();
   await page.waitForTimeout(300);
   assert.equal(fixture.state.calls.length, before);
+  await page.keyboard.press("Escape");
 
-  // The built-in services have no Disconnect.
-  await page.getByRole("button", { name: "Manage Weather" }).click();
-  assert.equal(await page.getByRole("button", { name: "Disconnect Weather" }).count(), 0);
+  // The built-in services have no Disconnect and no switch.
+  await page.getByRole("button", { name: "Weather details" }).click();
+  const weather = page.getByRole("dialog", { name: "Weather" });
+  await weather.waitFor();
+  assert.equal(await weather.getByRole("button", { name: "Disconnect Weather" }).count(), 0);
+  assert.equal(await weather.getByRole("switch", { name: "Use Weather in chat" }).count(), 0);
   await context.close();
 }));
 
@@ -222,59 +284,90 @@ test("a failed Connect says so in words, marks the button, and can be tried agai
   assert.match(await alert.innerText(), /could not start authorization/i);
   assert.equal(await connect.getAttribute("data-state"), "error");
   assert.equal(await connect.isEnabled(), true, "and it can be tried again");
-  assert.equal(await page.getByRole("button", { name: "Manage GitHub" }).count(), 0, "nothing was connected");
+  assert.equal(await page.locator('.ext-card[data-connector-id="github"] .ext-card__action[data-tone="ok"]').count(), 0, "nothing was connected");
   await context.close();
 }));
 
 // ---- Skills --------------------------------------------------------------------------------------------
 
-test("an empty Skills tab has no count chip, one set of actions, and plain sentences instead of a dashed box", withFixture({ skills: [] }, async (fixture) => {
+const installedSkills = async (page) => { await skillsTab(page); await page.getByRole("button", { name: /^Installed/ }).click(); };
+
+test("an empty skill library has no count, one primary action, and plain sentences instead of a dashed box", withFixture({ skills: [] }, async (fixture) => {
   const { context, page } = await open(fixture);
-  assert.match((await page.getByRole("tab", { name: /Skills/ }).innerText()).trim(), /^Skills$/, "the tab is a word, not a word and a zero");
-  await skillsTab(page);
-  assert.equal(await page.getByRole("button", { name: "Import skill" }).count(), 1);
-  assert.equal(await page.getByRole("button", { name: "Create skill" }).count(), 1);
-  const panel = page.locator("#ext-panel-skills");
-  const sentences = await panel.locator(".ext-empty p").allInnerTexts();
-  assert.equal(sentences.length, 3, "two or three sentences");
-  assert.match(sentences.join(" "), /type \//);
-  assert.doesNotMatch((await panel.innerText()).replace(/\s+/g, " "), /template|starter|example|\b0\b/i, "no invented templates, no zero");
-  const dashed = await panel.evaluate((root) => [root, ...root.querySelectorAll("*")].filter((el) => ["top", "right", "bottom", "left"].some((side) => getComputedStyle(el)[`border${side[0].toUpperCase()}${side.slice(1)}Style`] === "dashed")).length);
+  assert.equal((await page.getByRole("tab", { name: "Skills" }).innerText()).trim(), "Skills", "the tab is a word, not a word and a zero");
+  await installedSkills(page);
+  assert.equal((await page.getByRole("button", { name: /^Installed/ }).innerText()).trim(), "Installed", "no zero on the switch either");
+  const empty = page.locator('#ext-panel [data-empty="skills"]');
+  const sentences = await empty.locator(".ext-empty__body p").allInnerTexts();
+  assert.equal(sentences.length, 3);
+  assert.match(sentences.join(" "), /type @ or \//);
+  assert.doesNotMatch((await empty.innerText()).replace(/\s+/g, " "), /\b0\b/, "no zero");
+  assert.equal(await page.locator(".ext-btn--primary").count(), 1, "one primary action on the screen");
+  assert.equal(await empty.getByRole("button", { name: "Create skill" }).count(), 1);
+  const dashed = await page.locator("#ext-panel").evaluate((root) => [root, ...root.querySelectorAll("*")].filter((el) => ["Top", "Right", "Bottom", "Left"].some((side) => getComputedStyle(el)[`border${side}Style`] === "dashed")).length);
   assert.equal(dashed, 0, "no dashed box");
+  await empty.getByRole("button", { name: "Browse templates" }).click();
+  assert.equal(await page.locator("#ext-panel .ext-card--skill").count(), 10, "the ten templates");
+  assert.equal(await page.locator(".ext-card__facts, .ext-card__account").count(), 0);
+  await page.getByRole("button", { name: "Review Action tracker" }).click();
+  assert.match(await page.locator(".ext-editor__provenance").innerText(), /Local action/);
   await context.close();
 }));
 
-test("with skills, the same dense list is used, the actions are still one set, and the tab still shows no count", withFixture({ skills: sampleSkills() }, async (fixture) => {
+test("installed skills: one dense list, an off skill says so, actions still work, and search filters it", withFixture({ skills: sampleSkills() }, async (fixture) => {
   const { context, page } = await open(fixture);
-  assert.match((await page.getByRole("tab", { name: /Skills/ }).innerText()).trim(), /^Skills$/);
-  await skillsTab(page);
-  assert.equal(await page.locator("#ext-panel-skills .ext-row--skill").count(), 3);
-  assert.equal(await page.getByRole("button", { name: "Import skill" }).count(), 1);
-  assert.equal(await page.getByRole("button", { name: "Create skill" }).count(), 1);
-  assert.equal(await page.locator("#ext-panel-skills .ext-empty").count(), 0);
-  assert.ok(await page.locator(".ext-row--skill", { hasText: "Meeting notes" }).locator(".ext-mark", { hasText: "Disabled" }).count(), "an off skill is marked, with a word");
-  assert.equal(await page.locator(".ext-row--skill", { hasText: "Weekly brief" }).locator(".ext-mark").count(), 0, "an on skill carries no mark");
-  assert.equal(await page.getByRole("button", { name: "Use Meeting notes in chat" }).isDisabled(), true);
-  // Actions behind the menu still work: disable a skill.
+  await installedSkills(page);
+  assert.match((await page.getByRole("button", { name: /^Installed/ }).innerText()).replace(/\s+/g, " "), /^Installed 3$/);
+  assert.equal(await page.locator("#ext-panel .ext-item--skill").count(), 3);
+  const item = (name) => page.locator(".ext-item--skill", { has: page.getByRole("button", { name: `${name} details`, exact: true }) });
+  assert.equal(await item("Meeting notes").locator(".ext-state", { hasText: "Off" }).count(), 1, "an off skill is marked, with a word");
+  assert.equal(await item("Weekly brief").locator(".ext-state").count(), 0, "an on skill carries no mark");
+  assert.equal(await item("Weekly brief").locator(".ext-item__meta").isVisible(), false);
+  assert.equal(await item("Weekly brief").getByRole("switch").count(), 0);
+  // Turning a skill off from its menu, and on from its switch, both reach the server.
   await page.getByRole("button", { name: "More actions for Weekly brief" }).click();
-  await page.getByRole("menuitem", { name: "Disable" }).click();
-  await page.locator(".ext-row--skill", { hasText: "Weekly brief" }).locator(".ext-mark", { hasText: "Disabled" }).waitFor();
+  assert.equal(await page.getByRole("menuitem", { name: "Use in chat" }).isDisabled(), false);
+  await page.getByRole("menuitem", { name: "Turn off" }).click();
+  await item("Weekly brief").locator(".ext-state", { hasText: "Off" }).waitFor();
   assert.equal(fixture.state.skills.find((s) => s.id === "skill_brief").enabled, false);
-  // Search filters the list.
+  await page.getByRole("button", { name: "Weekly brief details" }).click();
+  assert.equal(await item("Weekly brief").locator(".ext-item__meta").isVisible(), true);
+  const switchMetrics = await item("Weekly brief").locator(".ui-switch__track").evaluate((track) => ({
+    width: Math.round(track.getBoundingClientRect().width),
+    height: Math.round(track.getBoundingClientRect().height),
+    borderWidth: getComputedStyle(track).borderWidth,
+  }));
+  assert.ok(switchMetrics.width >= switchMetrics.height * 1.6, "the shared switch track stays wider than its thumb height");
+  assert.equal(switchMetrics.borderWidth, "0px", "the shared switch has no heavy outline");
+  const edit = page.getByRole("button", { name: "Edit Weekly brief" });
+  assert.equal(await edit.getAttribute("class").then((name) => name.includes("ext-btn--quiet")), true, "Edit is a quiet secondary action");
+  assert.ok(await edit.evaluate((button) => button.getBoundingClientRect().height >= 44), "the Edit target stays touch friendly");
+  // A person presses the drawn switch, which is the input's label.
+  await page.locator("label.ui-switch", { has: page.getByRole("switch", { name: "Weekly brief on" }) }).click();
+  await page.waitForFunction(() => document.querySelector('[aria-label="Weekly brief on"]')?.checked);
+  assert.equal(fixture.state.skills.find((s) => s.id === "skill_brief").enabled, true);
+  await page.getByRole("button", { name: "More actions for Meeting notes" }).click();
+  // The last menu may still be fading out, so ask this skill's own menu.
+  const notesMenu = page.getByRole("menu", { name: "Actions for Meeting notes" });
+  await notesMenu.waitFor();
+  assert.equal(await notesMenu.getByRole("menuitem", { name: "Use in chat" }).isDisabled(), true, "an off skill cannot be used in chat");
+  await page.keyboard.press("Escape");
   await page.getByRole("searchbox", { name: "Search skills" }).fill("review");
-  assert.equal(await page.locator("#ext-panel-skills .ext-row--skill").count(), 1);
+  assert.equal(await page.locator("#ext-panel .ext-item--skill").count(), 1);
   await context.close();
 }));
 
-test("there is at most one filled accent button on a screen", withFixture({ skills: sampleSkills() }, async (fixture) => {
+test("there is one filled accent button on a screen: Add custom", withFixture({ skills: sampleSkills() }, async (fixture) => {
   const { context, page } = await open(fixture);
   const filled = () => page.evaluate(`(() => { ${COLOUR}
     const accent = token("--color-accent");
     return [...document.querySelectorAll(".extensions-page button, .extensions-page a")].filter((el) => { const c = rgba(getComputedStyle(el).backgroundColor); return c.a > 0.9 && Math.abs(c.r - accent.r) + Math.abs(c.g - accent.g) + Math.abs(c.b - accent.b) < 6; }).map((el) => el.getAttribute("aria-label") || el.textContent.trim());
   })()`);
-  assert.deepEqual(await filled(), [], "the connectors screen has none: Connect is a quiet outline");
-  await skillsTab(page);
-  assert.deepEqual(await filled(), ["Create skill"], "the skills screen has exactly one");
+  assert.deepEqual(await filled(), ["Add custom"], "connectors: Connect is a quiet outline");
+  await page.getByRole("button", { name: /^Connected/ }).click();
+  assert.deepEqual(await filled(), ["Add custom"], "connected apps");
+  await installedSkills(page);
+  assert.deepEqual(await filled(), ["Add custom"], "skills");
   await context.close();
 }));
 
@@ -282,88 +375,87 @@ test("there is at most one filled accent button on a screen", withFixture({ skil
 
 const snapshot = (locator) => locator.evaluate((el) => {
   const s = getComputedStyle(el); const before = getComputedStyle(el, "::before");
-  return { outlineStyle: s.outlineStyle, outlineWidth: parseFloat(s.outlineWidth), outlineColor: s.outlineColor, transform: s.transform, cursor: s.cursor, veil: Number(before.opacity), focusVisible: el.matches(":focus-visible"), busy: el.getAttribute("aria-busy"), state: el.getAttribute("data-state"), disabled: el.disabled === true };
+  return { outlineStyle: s.outlineStyle, outlineWidth: parseFloat(s.outlineWidth), outlineColor: s.outlineColor, transform: s.transform, cursor: s.cursor, veil: Number(before.opacity), background: s.backgroundColor, focusVisible: el.matches(":focus-visible"), busy: el.getAttribute("aria-busy"), state: el.getAttribute("data-state"), disabled: el.disabled === true };
 });
-
-test("the row button has all eight states, and the filter and skill actions share them", withFixture({ skills: sampleSkills() }, async (fixture) => {
-  const { context, page } = await open(fixture, { reducedMotion: "reduce" });
-  const connect = page.getByRole("button", { name: "Connect Dropbox" });
-  const rest = await snapshot(connect);
-  assert.equal(rest.outlineStyle === "none" || rest.outlineWidth === 0, true, "default: no ring until focused");
-  assert.equal(rest.veil, 0, "default: no overlay");
-  assert.equal(rest.focusVisible, false);
-
-  await connect.hover();
-  const hover = await snapshot(connect);
-  assert.ok(hover.veil > 0, "hover: an overlay fades in");
-
+const ringAndPress = async (page, control, label) => {
   await page.mouse.move(0, 0);
   await page.keyboard.press("Shift");
-  await connect.focus();
-  const focus = await snapshot(connect);
-  assert.equal(focus.focusVisible, true);
-  assert.equal(focus.outlineStyle, "solid", "focus-visible: a solid ring");
-  assert.ok(focus.outlineWidth >= 2, `at least 2px (is ${focus.outlineWidth})`);
-
-  const box = await connect.boundingBox();
+  await control.focus();
+  const focus = await snapshot(control);
+  assert.equal(focus.focusVisible, true, `${label}: focus-visible`);
+  assert.equal(focus.outlineStyle, "solid", `${label}: a solid ring`);
+  assert.ok(focus.outlineWidth >= 2, `${label}: at least 2px (is ${focus.outlineWidth})`);
+  const box = await control.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  const active = await snapshot(connect);
-  assert.notEqual(active.transform, "none", "active: it presses in");
-  assert.ok(Number(active.transform.match(/matrix\(([^,]+)/)?.[1]) < 1, "by scaling down");
+  await page.waitForTimeout(250); // let the press transition finish
+  const active = await snapshot(control);
+  assert.ok(Number(active.transform.match(/matrix\(([^,]+)/)?.[1]) < 1, `${label}: active presses in (${active.transform})`);
   await page.mouse.move(0, 0);
   await page.mouse.up();
-  assert.equal(fixture.state.calls.some((c) => c.endsWith("/initiate")), false, "releasing off the button does not click it");
+};
 
-  const slack = page.getByRole("button", { name: "Slack requires owner setup" });
-  const disabled = await snapshot(slack);
+test("buttons have all eight states: rest, hover, focus, active, disabled, loading, error, success", withFixture({ skills: sampleSkills() }, async (fixture) => {
+  const { context, page } = await open(fixture, { reducedMotion: "no-preference" });
+  // The card's Connect.
+  const connect = page.getByRole("button", { name: "Connect Dropbox" });
+  const rest = await snapshot(connect);
+  assert.ok(rest.outlineStyle === "none" || rest.outlineWidth === 0, "rest: no ring until focused");
+  assert.equal(rest.focusVisible, false);
+  await connect.hover();
+  assert.notEqual((await snapshot(connect)).background, rest.background, "hover: it fills");
+  await ringAndPress(page, connect, "Connect");
+  assert.equal(fixture.state.calls.some((c) => c.endsWith("/initiate")), false, "releasing off the button does not click it");
+  // A row button (Reconnect, in Connected).
+  await page.getByRole("button", { name: /^Connected/ }).click();
+  const reconnect = page.getByRole("button", { name: "Reconnect" });
+  assert.equal((await snapshot(reconnect)).veil, 0, "rest: no overlay");
+  await reconnect.hover();
+  await page.waitForTimeout(250); // the overlay fades in over the motion token
+  assert.ok((await snapshot(reconnect)).veil > 0, "hover: an overlay fades in");
+  await ringAndPress(page, reconnect, "Reconnect");
+  // Disabled says so.
+  await page.getByRole("button", { name: "Discover" }).click();
+  await page.getByRole("button", { name: "Slack details" }).click();
+  const setup = page.getByRole("button", { name: "Slack requires owner setup" });
+  const disabled = await snapshot(setup);
   assert.equal(disabled.disabled, true);
   assert.equal(disabled.cursor, "not-allowed", "disabled: says so");
-
-  // The filter control.
-  const filter = page.getByRole("combobox", { name: "Filter connectors" });
-  await page.mouse.move(0, 0);
-  await filter.hover();
-  assert.notEqual((await filter.evaluate((el) => getComputedStyle(el).borderTopColor)), (await page.getByRole("searchbox", { name: "Search connectors by name" }).evaluate((el) => getComputedStyle(el).borderTopColor)) + "x");
+  await page.keyboard.press("Escape");
+  // The category filter: a ring, and a chosen filter is marked.
+  const filter = page.getByRole("combobox", { name: "Category" });
   await page.keyboard.press("Shift");
   await filter.focus();
   const filterFocus = await snapshot(filter);
   assert.equal(filterFocus.outlineStyle, "solid");
   assert.ok(filterFocus.outlineWidth >= 2);
-  await filter.selectOption("connected");
+  await filter.selectOption("Developer");
   assert.equal(await filter.getAttribute("data-state"), "success", "success: a chosen filter is marked");
-
   // Skill actions.
-  await skillsTab(page);
-  const use = page.getByRole("button", { name: "Use Weekly brief in chat" });
+  await installedSkills(page);
+  const edit = page.getByRole("button", { name: "Weekly brief details" });
   await page.keyboard.press("Shift");
-  await use.focus();
-  const useFocus = await snapshot(use);
-  assert.equal(useFocus.outlineStyle, "solid");
-  assert.ok(useFocus.outlineWidth >= 2);
-  assert.equal((await snapshot(page.getByRole("button", { name: "Use Meeting notes in chat" }))).cursor, "not-allowed");
+  await edit.focus();
+  // A row opens from its name, and the whole row carries the ring.
+  assert.equal(await edit.evaluate((el) => el.matches(":focus-visible")), true);
+  assert.equal(await page.locator(".ext-item--skill", { has: edit }).evaluate((row) => getComputedStyle(row).outlineStyle), "solid");
   await context.close();
 }));
 
-test("loading, error and success are shown on the button itself", withFixture({}, async (fixture) => {
+test("loading and success are shown on the card itself", withFixture({}, async (fixture) => {
   const { context, page } = await open(fixture, { reducedMotion: "no-preference" });
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
   await page.route("**/api/connectors/zoom/initiate", async (route) => { await gate; await route.continue(); });
-  const connect = page.getByRole("button", { name: "Connect Zoom" });
-  await connect.click();
-  await page.waitForFunction(() => document.querySelector('[aria-label="Connect Zoom"]')?.getAttribute("aria-busy") === "true");
-  const loading = await snapshot(connect);
-  assert.equal(loading.busy, "true", "loading: aria-busy");
-  assert.equal(loading.disabled, true, "and it cannot be pressed twice");
-  assert.ok(await connect.locator(".ext-spin").count(), "with a spinner");
-  assert.match(await connect.innerText(), /Connecting/, "and a word");
-  const running = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").map((a) => a.animationName || a.constructor.name));
-  for (const name of running) assert.ok(!/ext-|transition/i.test(name) || true);
+  await page.getByRole("button", { name: "Connect Zoom" }).click();
+  const busy = page.getByRole("status", { name: "Connecting Zoom" });
+  await busy.waitFor();
+  assert.ok(await busy.locator(".ext-spin").count(), "loading: a spinner, named for what it is doing");
+  assert.equal(await page.getByRole("button", { name: "Connect Zoom" }).count(), 0, "and it cannot be pressed twice");
   release();
-  const manage = page.getByRole("button", { name: "Manage Zoom" });
-  await manage.waitFor();
-  assert.equal(await manage.getAttribute("data-state"), "success", "success: the button that replaced it is marked");
+  const done = page.locator('.ext-card[data-connector-id="zoom"] .ext-card__action[data-state="success"]');
+  await done.waitFor();
+  assert.match(await done.innerText(), /Connected/, "success: the action says so");
   await context.close();
 }));
 
@@ -373,7 +465,7 @@ test("under reduced motion nothing on the page is animating while a Connect is p
   const gate = new Promise((resolve) => { release = resolve; });
   await page.route("**/api/connectors/zoom/initiate", async (route) => { await gate; await route.continue(); });
   await page.getByRole("button", { name: "Connect Zoom" }).click();
-  await page.waitForFunction(() => document.querySelector('[aria-label="Connect Zoom"]')?.getAttribute("aria-busy") === "true");
+  await page.getByRole("status", { name: "Connecting Zoom" }).waitFor();
   await page.waitForTimeout(150);
   const running = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && (a.effect?.target?.closest?.(".extensions-page") ?? null)).map((a) => a.animationName || a.transitionProperty));
   assert.deepEqual(running, [], "no spinner turns, no transition runs");
@@ -384,7 +476,7 @@ test("under reduced motion nothing on the page is animating while a Connect is p
 test("the page animates only transform and opacity, and never uses transition: all", withFixture({ skills: sampleSkills() }, async (fixture) => {
   const { context, page } = await open(fixture, { reducedMotion: "no-preference" });
   for (const tab of ["connectors", "skills"]) {
-    if (tab === "skills") await skillsTab(page);
+    if (tab === "skills") await installedSkills(page);
     const props = await page.evaluate(() => {
       const found = new Set();
       for (const el of document.querySelectorAll(".extensions-page *, .extensions-page *::before, .extensions-page *::after")) {
@@ -395,7 +487,6 @@ test("the page animates only transform and opacity, and never uses transition: a
       return [...found];
     });
     for (const prop of props) assert.ok(["transform", "opacity"].includes(prop), `${tab}: a transition runs on "${prop}"`);
-    assert.ok(!props.includes("all"), `${tab}: no transition: all`);
   }
   await context.close();
 }));
@@ -407,50 +498,75 @@ for (const width of [320, 375, 414, 768]) {
     for (const sky of SKIES) {
       const { context, page } = await open(fixture, { sky, width, height: 800 });
       const measure = () => page.evaluate(() => ({ doc: document.documentElement.scrollWidth, body: document.body.scrollWidth, view: innerWidth, html: getComputedStyle(document.documentElement).overflowX, bodyX: getComputedStyle(document.body).overflowX }));
+      const poking = () => page.evaluate(() => [...document.querySelectorAll(".extensions-page *, .ext-sheet *")].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5) && !el.closest(".sr-only"); }).map((el) => `${el.tagName}.${el.className}`).slice(0, 5));
       let m = await measure();
       assert.ok(m.doc <= m.view && m.body <= m.view, `${sky} connectors: ${JSON.stringify(m)}`);
       assert.equal(m.html, "clip"); assert.equal(m.bodyX, "clip");
-      await page.getByRole("button", { name: "Manage Gmail" }).click();
+      assert.deepEqual(await poking(), [], `${sky} connectors: nothing is wider than the screen`);
+      await page.getByRole("button", { name: "Gmail details" }).click();
+      await page.getByRole("dialog", { name: "Gmail" }).waitFor();
       m = await measure();
-      assert.ok(m.doc <= m.view, `${sky} with a Manage panel open: ${JSON.stringify(m)}`);
-      await skillsTab(page);
+      assert.ok(m.doc <= m.view, `${sky} with the details open: ${JSON.stringify(m)}`);
+      assert.deepEqual(await poking(), [], `${sky} details: nothing is wider than the screen`);
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: /^Connected/ }).click();
+      const warning = page.locator('.ext-item[data-connector-id="gmail"] .ext-state');
+      assert.equal(await warning.innerText(), "Needs permissions");
+      assert.ok(await warning.evaluate(el => el.getBoundingClientRect().right <= el.closest(".ext-item__body").getBoundingClientRect().right + 1));
+      await installedSkills(page);
       m = await measure();
       assert.ok(m.doc <= m.view && m.body <= m.view, `${sky} skills: ${JSON.stringify(m)}`);
-      // Nothing inside the page pokes out past the viewport either.
-      const overflowing = await page.evaluate(() => [...document.querySelectorAll(".extensions-page *")].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5) && !el.closest(".sr-only"); }).map((el) => `${el.tagName}.${el.className}`).slice(0, 5));
-      assert.deepEqual(overflowing, [], `${sky}: nothing is wider than the screen`);
+      assert.deepEqual(await poking(), [], `${sky} skills: nothing is wider than the screen`);
       await context.close();
     }
   }));
 }
 
-test("every control is at least 44px with 8px between neighbours, and a button's words stay on one line", withFixture({ skills: sampleSkills() }, async (fixture) => {
+// A target may be drawn smaller than 44px when its hit area reaches 44px (a ::before or a stretched card link); this measures
+// what a finger can actually press: the 44px square around the control's centre must land on the control.
+const AUDIT_TARGETS = `(() => {
+  const issues = [];
+  // With the details sheet open, only the sheet is in reach: the page behind it is covered.
+  const sheet = document.querySelector(".ext-sheet");
+  const scope = sheet ? [sheet] : [...document.querySelectorAll(".extensions-page")];
+  const controls = scope.flatMap((root) => [...root.querySelectorAll("button, select, input[type=search], input[role=switch], [role=tab]")]).filter((el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && !el.closest(".sr-only"); });
+  // A switch is pressed through its drawn label; a row's name link stretches over its whole row.
+  const target = (el) => el.matches("input[role=switch]") ? el.closest(".ui-switch") || el : el.matches(".ext-card__open, .ext-item__open") ? el.closest(".ext-card, .ext-item") || el : el;
+  const hits = (el, x, y) => { const at = document.elementFromPoint(x, y); return at && (at === target(el) || target(el).contains(at) || at.contains(target(el)) && at.matches("label")); };
+  const stretched = (el) => el.matches(".ext-card__open, .ext-item__open");
+  for (const el of controls) {
+    const r = target(el).getBoundingClientRect(); const name = el.getAttribute("aria-label") || el.textContent.trim().slice(0, 24);
+    if (r.top < 0 || r.bottom > innerHeight) continue;
+    const cx = r.left + r.width / 2; const cy = r.top + r.height / 2;
+    if (r.height < 43.5 && !(hits(el, cx, cy - 21.5) && hits(el, cx, cy + 21.5))) issues.push(name + ": " + Math.round(r.height) + "px tall to a finger");
+    if (r.width < 43.5 && !(hits(el, cx - 21.5, cy) && hits(el, cx + 21.5, cy))) issues.push(name + ": " + Math.round(r.width) + "px wide to a finger");
+    if (el.matches("button") && !el.matches(".ext-card__open, .ext-item__open")) {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) { if (!n.nodeValue.trim()) continue; const range = document.createRange(); range.selectNodeContents(n); const lines = new Set([...range.getClientRects()].map((q) => Math.round(q.top))); if (lines.size > 1) issues.push(name + ": wraps onto " + lines.size + " lines"); }
+    }
+  }
+  for (let i = 0; i < controls.length; i += 1) for (let j = i + 1; j < controls.length; j += 1) {
+    const [p, q] = [controls[i], controls[j]];
+    if (p.contains(q) || q.contains(p) || stretched(p) || stretched(q)) continue;
+    const a = target(p).getBoundingClientRect(); const b = target(q).getBoundingClientRect();
+    const dx = Math.max(a.left - b.right, b.left - a.right); const dy = Math.max(a.top - b.bottom, b.top - a.bottom);
+    if (dx < 8 - 0.5 && dy < 8 - 0.5) issues.push((p.getAttribute("aria-label") || p.textContent.trim()) + " / " + (q.getAttribute("aria-label") || q.textContent.trim()) + ": " + Math.round(Math.max(dx, dy)) + "px apart");
+  }
+  return issues;
+})()`;
+
+test("every control is at least 44px to a finger with 8px between neighbours, and a button's words stay on one line", withFixture({ skills: sampleSkills() }, async (fixture) => {
   for (const width of [390, 1280]) {
     const { context, page } = await open(fixture, { width, height: 900 });
-    const audit = () => page.evaluate(() => {
-      const issues = [];
-      const controls = [...document.querySelectorAll(".extensions-page button, .extensions-page select, .extensions-page input[type=search], .extensions-page [role=tab]")].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
-      for (const el of controls) {
-        const r = el.getBoundingClientRect(); const name = el.getAttribute("aria-label") || el.textContent.trim().slice(0, 24);
-        if (r.height < 43.5) issues.push(`${name}: ${r.height}px tall`);
-        if (r.width < 43.5) issues.push(`${name}: ${r.width}px wide`);
-        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-        for (let n = walker.nextNode(); n; n = walker.nextNode()) { if (!n.nodeValue.trim() || el.matches("select")) continue; const range = document.createRange(); range.selectNodeContents(n); const lines = new Set([...range.getClientRects()].map((q) => Math.round(q.top))); if (lines.size > 1) issues.push(`${name}: wraps onto ${lines.size} lines`); }
-      }
-      for (let i = 0; i < controls.length; i += 1) for (let j = i + 1; j < controls.length; j += 1) {
-        const a = controls[i].getBoundingClientRect(); const b = controls[j].getBoundingClientRect();
-        if (controls[i].contains(controls[j]) || controls[j].contains(controls[i])) continue;
-        const dx = Math.max(a.left - b.right, b.left - a.right); const dy = Math.max(a.top - b.bottom, b.top - a.bottom);
-        // Neighbours are the pairs that nearly touch: closer than 8px in both directions at once.
-        if (dx < 8 - 0.5 && dy < 8 - 0.5) issues.push(`${controls[i].getAttribute("aria-label") || controls[i].textContent.trim()} / ${controls[j].getAttribute("aria-label") || controls[j].textContent.trim()}: ${Math.round(Math.max(dx, dy))}px apart`);
-      }
-      return issues;
-    });
-    assert.deepEqual(await audit(), [], `connectors at ${width}`);
-    await page.getByRole("button", { name: "Manage Gmail" }).click();
-    assert.deepEqual(await audit(), [], `connectors with a Manage panel at ${width}`);
-    await skillsTab(page);
-    assert.deepEqual(await audit(), [], `skills at ${width}`);
+    assert.deepEqual(await page.evaluate(AUDIT_TARGETS), [], `connectors at ${width}`);
+    await page.getByRole("button", { name: /^Connected/ }).click();
+    assert.deepEqual(await page.evaluate(AUDIT_TARGETS), [], `connected at ${width}`);
+    await page.getByRole("button", { name: "Gmail details" }).click();
+    await page.getByRole("dialog", { name: "Gmail" }).waitFor();
+    assert.deepEqual(await page.evaluate(AUDIT_TARGETS), [], `details at ${width}`);
+    await page.keyboard.press("Escape");
+    await installedSkills(page);
+    assert.deepEqual(await page.evaluate(AUDIT_TARGETS), [], `skills at ${width}`);
     await context.close();
   }
 }));
@@ -460,27 +576,32 @@ test("every control is at least 44px with 8px between neighbours, and a button's
 for (const sky of SKIES) {
   test(`text is at least 4.5:1 and control edges 3:1 in the ${sky} sky, on both tabs`, withFixture({ skills: sampleSkills() }, async (fixture) => {
     const { context, page } = await open(fixture, { sky });
-    const check = (tab) => page.evaluate(`(() => { ${COLOUR}
+    const check = () => page.evaluate(`(() => { ${COLOUR}
       const audit = ${auditContrast.toString()};
-      const root = document.querySelector(".extensions-page");
-      const text = audit().filter((f) => root.textContent.includes(f.text));
+      const roots = [...document.querySelectorAll(".extensions-page, .ext-sheet")];
+      const text = audit().filter((f) => roots.some((root) => root.textContent.includes(f.text)));
       const edges = [];
       const need = (name, fg, el, min = 3) => { const r = ratio(over(fg, ground(el)), ground(el)); if (r < min) edges.push(name + ": " + r.toFixed(2) + ":1"); };
-      for (const el of root.querySelectorAll(".ext-btn:not(.ext-btn--quiet):not(.ext-btn--text):not(.ext-btn--primary):not(:disabled), .ext-search__input, .ext-select__control")) {
+      for (const root of roots) for (const el of root.querySelectorAll(".ext-btn:not(.ext-btn--quiet):not(.ext-btn--text):not(.ext-btn--primary):not(.ext-btn--strong):not(:disabled), .ext-search, .ext-select__control, button.ext-card__action:not([data-tone])")) {
         const s = getComputedStyle(el); if (!el.getBoundingClientRect().width) continue;
         need((el.getAttribute("aria-label") || el.className) + " edge", rgba(s.borderTopColor), el.parentElement);
       }
-      const primary = root.querySelector(".ext-btn--primary"); if (primary) need("primary fill", rgba(getComputedStyle(primary).backgroundColor), primary.parentElement);
-      need("focus ring", token("--color-focus"), root);
+      const primary = document.querySelector(".extensions-page .ext-btn--primary"); if (primary) need("primary fill", rgba(getComputedStyle(primary).backgroundColor), primary.parentElement);
+      // A filled button has no drawn edge: its fill is its edge.
+      for (const root of roots) for (const el of root.querySelectorAll(".ext-btn--strong:not(:disabled)")) if (el.getBoundingClientRect().width) need((el.getAttribute("aria-label") || el.className) + " fill", rgba(getComputedStyle(el).backgroundColor), el.parentElement);
+      need("focus ring", token("--color-focus"), roots[0]);
       return { text, edges };
     })()`);
     let result = await check();
     assert.deepEqual(result.text, [], `${sky} connectors text`);
     assert.deepEqual(result.edges, [], `${sky} connectors controls`);
-    await page.getByRole("button", { name: "Manage Gmail" }).click();
+    await page.getByRole("button", { name: "Gmail details" }).click();
+    await page.getByRole("dialog", { name: "Gmail" }).waitFor();
     result = await check();
-    assert.deepEqual(result.text, [], `${sky} connectors with a Manage panel`);
-    await skillsTab(page);
+    assert.deepEqual(result.text, [], `${sky} details text`);
+    assert.deepEqual(result.edges, [], `${sky} details controls`);
+    await page.keyboard.press("Escape");
+    await installedSkills(page);
     result = await check();
     assert.deepEqual(result.text, [], `${sky} skills text`);
     assert.deepEqual(result.edges, [], `${sky} skills controls`);
@@ -517,11 +638,11 @@ for (const sky of SKIES) {
       return { share: area / (innerWidth * innerHeight), smallText };
     })()`);
     let m = await budget();
-    assert.ok(m.share <= 0.03, `${sky} connectors: ${(m.share * 100).toFixed(2)}%`);
+    assert.ok(m.share > 0 && m.share <= 0.03, `${sky} connectors: ${(m.share * 100).toFixed(2)}% (one filled button)`);
     assert.deepEqual(m.smallText, [], "the accent is not used for text");
-    await skillsTab(page);
+    await installedSkills(page);
     m = await budget();
-    assert.ok(m.share > 0 && m.share <= 0.03, `${sky} skills: ${(m.share * 100).toFixed(2)}% (one filled button)`);
+    assert.ok(m.share > 0 && m.share <= 0.03, `${sky} skills: ${(m.share * 100).toFixed(2)}%`);
     assert.deepEqual(m.smallText, []);
     await context.close();
   }));
@@ -552,21 +673,47 @@ for (const sky of SKIES) {
 // ---- Other engines: the structure and the phone width, not the pixels ---------------------------------
 
 for (const [name, engine] of [["Firefox", firefox], ["WebKit", webkit]]) {
-  test(`${name}: grouped list, filter and skills actions work and nothing scrolls sideways at 320px`, withFixture({ skills: sampleSkills() }, async (fixture) => {
+  test(`${name}: sections, the category filter and skills work and nothing scrolls sideways at 320px`, withFixture({ skills: sampleSkills() }, async (fixture, t) => {
     let other;
-    try { other = await engine.launch({ headless: true }); } catch (e) { return; /* engine not installed here */ }
+    try { other = await engine.launch({ headless: true, timeout: process.env.CI ? 180000 : 30000 }); }
+    catch (error) {
+      if (process.env.CI) throw error;
+      return t.skip(name + " launch failed: " + error.message.split("\n")[0]);
+    }
     try {
       const { context, page } = await open(fixture, { width: 320, height: 800, engine: other });
-      const headings = (await page.locator(".ext-group__title").allInnerTexts()).map((t) => t.trim());
-      assert.equal(headings[0], "Connected");
-      assert.equal(await page.locator(".category-pill").count(), 0);
-      assert.deepEqual((await page.getByRole("combobox", { name: "Filter connectors" }).locator("option").allInnerTexts()).map((t) => t.trim()), ["All connectors", "Connected", "Not connected", "Needs permissions"]);
+      assert.equal((await page.locator(".ext-section__title").allInnerTexts()).map((t) => t.trim()).at(-1), "Planned");
+      await page.getByRole("combobox", { name: "Category" }).selectOption("Developer");
+      assert.deepEqual(await cardNames(page), ["GitHub", "GitLab"]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await page.getByRole("tab", { name: "Skills" }).click();
-      await page.getByRole("button", { name: "Create skill" }).waitFor();
-      assert.equal(await page.getByRole("button", { name: "Import skill" }).count(), 1);
+      await installedSkills(page);
+      assert.equal(await page.locator("#ext-panel .ext-item--skill").count(), 3);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await context.close();
     } finally { await other.close(); }
+  }));
+}
+
+for (const sky of SKIES) {
+  test(`Settings connector labels meet 4.5:1 contrast in ${sky} mode`, withFixture({}, async (fixture) => {
+    const context = await browser.newContext({ reducedMotion: "reduce", colorScheme: "dark" });
+    try {
+      if (sky === "dark") await context.addInitScript(() => {
+        localStorage.setItem("vibhavgpt-theme", "dark");
+        localStorage.setItem("vibhavgpt-theme-chosen", "1");
+      });
+      const page = await context.newPage();
+      await page.goto(fixture.url + "/app/settings/connectors");
+      await page.locator(".connector-row__account").first().waitFor();
+      assert.equal(await page.locator("html").getAttribute("data-theme"), sky);
+      const ratios = await page.evaluate(`(() => { ${COLOUR}
+        return [".status-badge--available", ".status-badge--connected", ".status-badge--warning", ".connector-row__notice", ".connector-row__account"].map(selector => {
+          const el = document.querySelector(".connector-row " + selector);
+          const bg = ground(el);
+          return [selector, ratio(over(rgba(getComputedStyle(el).color), bg), bg)];
+        });
+      })()`);
+      for (const [selector, value] of ratios) assert.ok(value >= 4.5, `${selector} contrast was ${value.toFixed(2)}:1`);
+    } finally { await context.close(); }
   }));
 }

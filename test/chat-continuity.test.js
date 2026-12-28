@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { verifyRoutesBeforeEachTest } from "./route-verification.js";
 
 process.env.DATABASE_URL ||= "postgresql://unused:unused@127.0.0.1:9/unused";
 process.env.BETTER_AUTH_SECRET ||= "test-only-auth-secret-not-used-for-anything-real";
@@ -27,10 +28,12 @@ mock.module(new URL("../src/middleware/require-session.js", import.meta.url).hre
 
 const { config } = await import("../src/config.js");
 config.moderationApiKey = "";
+// The classifier falls back to the router key since moderation moved there (43fa86f); its approval is what keeps it off here.
+config.moderationDataPolicyApproved = false;
 config.providerKeys.primaryFree = "";
 config.providerKeys.paid = "fixture-paid-key";
 config.providerKeys.direct = "fixture-direct-key";
-config.providerBaseUrls.paid = "https://mock-paid.vibhavgpt.test/v1";
+config.providerBaseUrls.paid = "https://openrouter.ai/api/v1";
 config.providerBaseUrls.direct = "https://mock-direct.vibhavgpt.test/v1";
 // These requests run on Lumen's production route type (the router's paid zero-retention route) with the fixture engine. (Nova, which
 // this suite used before, was retired on 2026-11-14.)
@@ -103,6 +106,9 @@ async function stream(base, body) {
   });
   return parseEvents(await response.text());
 }
+
+// Every route on the router is closed until verified; each test starts with them verified for the config as it stands.
+verifyRoutesBeforeEachTest();
 
 test("switching models across turns in the same conversation preserves id, message order, and cumulative context", async (t) => {
   const userId = "continuity-turns-user";
@@ -218,8 +224,10 @@ test("cross-conversation isolation ensures switching models does not cross-polli
 
 test("frontend changeModel guards against mid-stream tier switching", async () => {
   const appCode = await readFile(new URL("../frontend/src/App.jsx", import.meta.url), "utf8");
-  // changeModel must check busyRef.current or modelSaving before proceeding
-  assert.match(appCode, /async function changeModel\(nextModel\) \{\s*if \(modelSaving \|\| busyRef\.current \|\| nextModel === model\) return;/);
+  // A model change while a reply runs is checked on the rendered app (test/browser-app-wiring.test.js: the model control is disabled while
+  // the reply runs and no model change is sent); this keeps only the guard's presence, wherever the function's other lines move.
+  const changeModel = appCode.slice(appCode.indexOf("async function changeModel("), appCode.indexOf("\n  }\n", appCode.indexOf("async function changeModel(")));
+  assert.match(changeModel, /if \(modelSaving \|\| busyRef\.current \|\| nextModel === model\) return;/);
 });
 
 test("context-aware image composition keeps latest explicit user request authoritative", async () => {

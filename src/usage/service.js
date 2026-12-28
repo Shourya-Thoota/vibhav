@@ -3,13 +3,14 @@ import { houseEffortFor } from "../../frontend/src/thinking-levels.js";
 import { and, desc, eq, gt, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { creditLedger, marketplaceCharges, subscriptions, usageEvents, shadowCostLedger } from "../db/schema.js";
-import { COMPLIMENTARY_SUBSCRIPTION, isCompPlanAccount } from "../billing/comp-accounts.js";
+import { COMPLIMENTARY_SUBSCRIPTION, compStatusForAccount, paidPlanIsCurrent } from "../billing/comp-accounts.js";
 import { rowMayGrant } from "../billing/plan-source.js";
-import { isThirdPartyModel, thirdPartyModel, providerName, planIncludesThirdPartyModel, plansFrom, thirdPartyMinPlan } from "../../frontend/src/model-marketplace.js";
+import { currentThirdPartyKey, isThirdPartyModel, thirdPartyModel, providerName, planIncludesThirdPartyModel, plansFrom, thirdPartyMinPlan } from "../../frontend/src/model-marketplace.js";
 import { rawCostForTurn, settlementPrice, thirdPartyCharge } from "../models/marketplace.js";
 import { accessError } from "../../frontend/src/access-status.js";
 import { CREDIT_SPEND } from "../../frontend/src/flex-credits.js";
 import { requestTokenEstimate } from "../chat/context-window.js";
+import { noteHold } from "../chat/run-store.js";
 import {
   calculateUnifiedLedgerDeductionMicros,
   calculateUsageMultiplier,
@@ -40,7 +41,7 @@ export {
 
 import { TOKEN_QUOTAS, TOKEN_MODEL_NAMES, ROLLING_TOKEN_WINDOW_MS, canonicalModelKey } from "../../frontend/src/token-quotas.js";
 export const LIMITS = { ...TOKEN_QUOTAS, paid: TOKEN_QUOTAS.pro, max: TOKEN_QUOTAS.max || TOKEN_QUOTAS.pro };
-export const MODEL_DISPLAY_NAMES = Object.fromEntries(Object.entries(TOKEN_MODEL_NAMES).map(([key, name]) => [key, `VibhavGPT ${name}`]));
+export const MODEL_DISPLAY_NAMES = Object.fromEntries(Object.entries(TOKEN_MODEL_NAMES).map(([key, name]) => [key, `VibhavOS ${name}`]));
 export const CREDIT_COSTS = {};
 export const CREDITS_PER_DOLLAR = 100;
 export const CREDIT_MARKUP = 300;
@@ -118,13 +119,23 @@ export async function getActiveSubscription(userId, executor = db) {
     .limit(1);
   // A complimentary account (COMP_PLAN_ACCOUNTS) is marked, so every plan read sees Max whatever the row says; without a row of its
   // own it is shown the complimentary subscription. No query is made when the list is empty.
-  if (await isCompPlanAccount(userId, executor)) return { ...(subscription ?? COMPLIMENTARY_SUBSCRIPTION), compPlan: true };
+  const comp = await compStatusForAccount(userId, executor);
+  if (comp === "unlimited") return { ...(subscription ?? COMPLIMENTARY_SUBSCRIPTION), compPlan: true };
+  // A limited complimentary account (COMP_LIMITED_ACCOUNTS) is on Max's VibhavGPT models, but its limits are enforced: it is never
+  // marked compPlan (which turns limits off). It carries its own monthly AI credits and whether third-party models are open to it.
+  // A real, current Max subscription of its own is kept; anything else shows the complimentary one.
+  if (comp?.limits) {
+    const base = subscription && subscription.tier === "max" && paidPlanIsCurrent(subscription) ? subscription : COMPLIMENTARY_SUBSCRIPTION;
+    return { ...base, compLimited: comp.limits };
+  }
   return subscription ?? null;
 }
 
 export function tierForSubscription(subscription, now = new Date()) {
   // Complimentary accounts are always Max: a cancelled, lapsed or missing subscription never lowers them.
   if (subscription?.compPlan === true) return "max";
+  // A limited complimentary account (COMP_LIMITED_ACCOUNTS) is on Max too; its limits come from compLimited, not from this tier.
+  if (subscription?.compLimited) return "max";
   // A store (Android) row grants its tier only while it still verifies (src/billing/plan-source.js); a leftover grants nothing.
   if (subscription && !rowMayGrant(subscription, now)) return "free";
   const isCurrent =
@@ -239,13 +250,13 @@ function insufficientCreditsError() {
   return accessError("credits");
 }
 
-// A Plus account past its included documents with no image & document credits left: say which allowance ran out, that credits are what is
+// A Plus account past its included documents with no usage credits left: say which allowance ran out, that credits are what is
 // empty, and when the allowance renews (resetAt is carried for the screen to word in the reader's own time).
 export function documentCreditsError({ limit, resetAt }) {
   return accessError("credits", {
     feature: "Document generation",
     resetAt,
-    publicMessage: `You've used your ${limit} documents for this period and have no image & document credits left. Your allowance renews on the date shown, or you can buy credits.`,
+    publicMessage: `You've used your ${limit} documents for this period and have no usage credits left. Your allowance renews on the date shown, or you can buy credits.`,
   });
 }
 
@@ -527,7 +538,7 @@ export async function getCreditsSummary(userId, executor = db, now = new Date(),
   // A complimentary account's use is not counted against it, so its credits are always Max's full allocation (never used up).
   const complimentary = subscription?.compPlan === true;
   const events = complimentary ? [] : await creditsPeriodEvents(userId, countFromFor(period, policy), executor);
-  const decision = evaluateCreditAdmission({ plan: tier, period, now, carryMode: policy.carryMode, activatedAt: policy.activatedAt, events, incomingHoldMicros: 0, ...creditAccounting });
+  const decision = evaluateCreditAdmission({ plan: tier, monthlyCredits: subscription?.compLimited?.monthlyCredits, period, now, carryMode: policy.carryMode, activatedAt: policy.activatedAt, events, incomingHoldMicros: 0, ...creditAccounting });
   const summary = creditsSummary({
     policy, plan: tier, period, schedule: decision.schedule, balance: decision.balance,
     flexCreditBalance: flexCreditBalance ?? await getCreditBalance(userId, executor),
@@ -535,12 +546,26 @@ export async function getCreditsSummary(userId, executor = db, now = new Date(),
   return complimentary ? { ...summary, complimentary: true } : summary;
 }
 
+const MARKETPLACE_INTELLIGENCE_MU = Object.freeze({
+  fast: 0.85,
+  balanced: 1.25,
+  smart: 2.5,
+  advanced: 5.0,
+  best: 12.0,
+});
+
 export function getModelMu(modelKey) {
-  const seed = findSeedModelByKey(modelKey);
+  const raw = String(modelKey ?? "").trim().toLowerCase();
+  const catalogKey = raw.startsWith("chatgpt-") ? raw.slice("chatgpt-".length) : raw;
+  const marketplace = thirdPartyModel(currentThirdPartyKey(catalogKey));
+  if (marketplace) {
+    return MARKETPLACE_INTELLIGENCE_MU[marketplace.intelligence] ?? 2.5;
+  }
+  const seed = findSeedModelByKey(catalogKey) ?? findSeedModelByKey(raw);
   if (seed && Number.isFinite(Number(seed.multiplier))) {
     return Number(seed.multiplier);
   }
-  let canonical = canonicalModelKey(modelKey);
+  let canonical = canonicalModelKey(catalogKey || modelKey);
   if (canonical.startsWith("vibhavgpt/")) canonical = canonical.slice(10);
   if (canonical === "nova") return 1.25;
   if (canonical === "nebula") return 2.475;
@@ -622,7 +647,7 @@ export async function countTierPromptsInWindow(userId, since, executor = db) {
 // when AI credits are active, plan usage is governed by spendable AI credits.
 export async function reserveUsage(userId, modelKey, requestedEffort, tokenBudget = 0, executor = db, now = new Date(), { enforceLimits = true, enforceThrottles = true, enforceEligibility = true, estimatedInputTokens = 0, maxOutputTokens = 0 } = {}) {
   modelKey = canonicalModelKey(modelKey);
-  return executor.transaction(async (tx) => {
+  const reserved = await executor.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}))`);
     const subscription = await getActiveSubscription(userId, tx);
     const tier = tierForSubscription(subscription, now);
@@ -734,7 +759,7 @@ export async function reserveUsage(userId, modelKey, requestedEffort, tokenBudge
       const events = await creditsPeriodEvents(userId, countFromFor(period, creditsPolicy), tx);
       const incomingHold = estimateTurnReservationHoldMicros(modelKey, tokenBudget, { estimatedInputTokens, maxOutputTokens });
       const decision = evaluateCreditAdmission({
-        plan: tier, period, now, carryMode: creditsPolicy.carryMode, activatedAt: creditsPolicy.activatedAt, events, incomingHoldMicros: incomingHold, ...creditAccounting,
+        plan: tier, monthlyCredits: subscription?.compLimited?.monthlyCredits, period, now, carryMode: creditsPolicy.carryMode, activatedAt: creditsPolicy.activatedAt, events, incomingHoldMicros: incomingHold, ...creditAccounting,
       });
       if (!decision.ok) throw creditDenial({ balance: decision.balance, incomingHoldMicros: incomingHold });
       // Per-model token caps are gone, but a model the plan does not include is still refused.
@@ -804,6 +829,9 @@ export async function reserveUsage(userId, modelKey, requestedEffort, tokenBudge
 
     return { ...event, creditCost: 0, thinkingEffort: thinking.effort, providerEffort: thinking.providerEffort, userPlan: usage.tier };
   });
+  // A reservation taken inside a streamed reply is recorded against its run (chat/run-store.js), so it is reconciled if the run is interrupted.
+  await noteHold(reserved, modelKey);
+  return reserved;
 }
 
 export async function finalizeUsage(eventId, usage = {}, executor = db, modelKey = "", { userId = null } = {}) {
@@ -917,7 +945,7 @@ export function createUsageTracker(userId, modelKey, effort, executor = db, { re
         // Keep a conservative hold only until its original deadline. Never
         // remove its expiry or restart the clock after a failed confirmation.
         pending = null;
-        throw Object.assign(new Error("VibhavGPT could not confirm token usage. Please try again shortly."), { code: "usage-unavailable", status: 503 });
+        throw Object.assign(new Error("VibhavOS could not confirm token usage. Please try again shortly."), { code: "usage-unavailable", status: 503 });
       }
       const event = pending; pending = null;
       // A failed settlement leaves the existing bounded hold intact.
@@ -943,6 +971,8 @@ export function createUsageTracker(userId, modelKey, effort, executor = db, { re
         },
       }, executor).catch(() => {});
     },
+    /** The reservation for the call about to be sent, so the run can record its dispatch and the provider's id. */
+    pendingId() { return pending?.id ?? null; },
     async release() {
       if (pending) { const event = pending; pending = null; await cancelUsageReservation(event.id, null, executor); }
     },
@@ -953,7 +983,7 @@ export function createUsageTracker(userId, modelKey, effort, executor = db, { re
 // pretending to be a chat-model usage event. The same reservation/refund
 // ledger semantics apply, so a failed provider call never burns credits.
 export async function reserveGenerationCredits(userId, creditCost, model = "__generation__") {
-  return db.transaction(async (tx) => {
+  const event = await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}))`);
     const usage = await getCurrentUsage(userId, tx);
     if ((usage.creditBalance ?? 0) < creditCost) {
@@ -963,13 +993,15 @@ export async function reserveGenerationCredits(userId, creditCost, model = "__ge
     const [reservation] = await tx.insert(creditLedger).values({ userId, credits: -creditCost, kind: "generation_reservation", usageEventId: event.id }).returning({ id: creditLedger.id });
     return { ...event, creditReservationId: reservation.id, creditCost };
   });
+  await noteHold(event, model);
+  return event;
 }
 
 // Free gets 2 images per UTC week and no documents. Plus and Pro have monthly image allowances (see GENERATION_LIMITS) and Plus has 20
-// documents a month; Pro documents are unlimited. Only Plus documents beyond the included quota reserve one Flex Credit. Images never
+// documents a month; Pro documents are unlimited. Only Plus documents beyond the included quota reserve one usage credit (legacy name: Flex Credit). Images never
 // use credits: at the limit the request is refused. A failure refunds the slot.
 export async function reserveGeneration(userId, model = "__generation__") {
-  return db.transaction(async (tx) => {
+  const reserved = await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}))`);
     const subscription = await getActiveSubscription(userId, tx);
     const tier = tierForSubscription(subscription);
@@ -1033,6 +1065,8 @@ export async function reserveGeneration(userId, model = "__generation__") {
     }
     return { ...event, creditReservationId, creditCost: documentCreditCost, tier, includedLimit: GENERATION_LIMITS[tier]?.[kind] ?? 0 };
   });
+  await noteHold(reserved, model);
+  return reserved;
 }
 
 export const reserveImageGeneration = (userId) => reserveGeneration(userId, "__image__");

@@ -1,0 +1,31 @@
+/* Pieces shared by a reply's study widgets and the Study library. Theme tokens only. */
+.study-hint { display: flex; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--color-warn-soft); color: var(--color-ink); font-size: 0.92rem; line-height: 1.5; text-align: left; overflow-wrap: anywhere; }
+.study-hint svg { flex: 0 0 auto; margin-top: 3px; color: var(--color-warn); }
+.study-hint__ask { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 999px; background: none; color: var(--color-ink-2); font-size: 0.88rem; font-weight: 550; cursor: pointer; }
+.study-hint__ask:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.study-steps { display: grid; gap: 6px; width: 100%; }
+.study-steps ol { display: grid; gap: 6px; margin: 0; padding-left: 1.4em; line-height: 1.5; text-align: left; }
+.study-steps li { overflow-wrap: anywhere; }
+.study-steps__more { display: flex; flex-wrap: wrap; gap: 4px; }
+.study-source { display: flex; gap: 8px; margin: 0; color: var(--color-ink-2); font-size: 0.84rem; line-height: 1.5; text-align: left; }
+.study-source svg { flex: 0 0 auto; margin-top: 3px; }
+.study-source > span { min-width: 0; overflow-wrap: anywhere; }
+.study-source__state { font-weight: 550; }
+.study-source[data-state="found"] .study-source__state, .study-source[data-state="found"] svg { color: var(--color-positive); }
+.study-source[data-state="missing"] .study-source__state, .study-source[data-state="missing"] svg { color: var(--color-danger); }
+.study-save { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-size: 0.86rem; }
+.study-save > span { display: inline-flex; align-items: center; gap: 5px; color: var(--color-positive); font-weight: 550; }
+.study-save p { flex-basis: 100%; margin: 0; color: var(--color-danger); text-align: right; }
+.study-answer { display: grid; gap: 8px; width: 100%; }
+.study-answer label { font-size: 0.86rem; font-weight: 550; }
+.study-answer__row { display: flex; gap: 8px; }
+.study-answer input, .study-answer textarea { flex: 1; width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid var(--color-rule); border-radius: 12px; background: var(--color-paper); color: var(--color-ink); font: inherit; font-size: 1rem; }
+.study-answer textarea { min-height: 96px; resize: vertical; }
+.study-answer input:focus-visible, .study-answer textarea:focus-visible { border-color: var(--color-accent); outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.study-given { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; line-height: 1.5; text-align: left; }
+.study-given dt { color: var(--color-ink-2); font-size: 0.88rem; }
+.study-given dd { margin: 0; font-weight: 550; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .study-hint__ask { min-height: 44px; }
+  .study-save .btn, .study-steps__more .btn { min-height: 44px; }
+}

@@ -11,7 +11,7 @@ export const sourceNumber = (source, index) => (Number.isInteger(source?.n) && s
 const webUrl = (value) => {
   try {
     const url = new URL(String(value));
-    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+    return !url.username && !url.password && (url.protocol === "https:" || url.protocol === "http:") ? url.href : null;
   } catch {
     return null;
   }

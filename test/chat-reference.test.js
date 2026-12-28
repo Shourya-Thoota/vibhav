@@ -9,27 +9,24 @@ import path from "node:path";
 // data staying as it was, and the things that went wrong while building it.
 const src = (file) => fs.readFileSync(path.resolve("frontend/src", file), "utf8");
 
-test("the typeface is Google Sans under the SIL Open Font License, self-hosted, with its licence kept beside it", () => {
-  const dir = path.resolve("frontend/src/fonts");
-  const licence = fs.readFileSync(path.join(dir, "OFL.txt"), "utf8");
-  assert.match(licence, /Google Sans Project Authors/);
-  assert.match(licence, /SIL Open Font License, Version 1\.1/);
-  for (const file of ["GoogleSans-latin.woff2", "GoogleSans-latin-ext.woff2"]) {
-    const bytes = fs.readFileSync(path.join(dir, file));
-    assert.equal(bytes.subarray(0, 4).toString("ascii"), "wOF2", `${file} is a woff2 file`);
-    assert.ok(bytes.length > 10_000 && bytes.length < 120_000, `${file} is ${bytes.length} bytes`);
+test("the type is the homepage's, Inter and Source Serif 4, self-hosted with each licence beside it", () => {
+  const theme = src("theme/vibhav.css");
+  const fonts = path.resolve("frontend/public/fonts/v1");
+  for (const [family, files] of [["inter", ["inter-latin-wght-normal.woff2", "inter-latin-ext-wght-normal.woff2"]], ["source-serif-4", ["source-serif-4-latin-opsz-normal.woff2"]]]) {
+    assert.match(fs.readFileSync(path.join(fonts, family, "OFL.txt"), "utf8"), /SIL OPEN FONT LICENSE Version 1\.1/i);
+    for (const file of files) {
+      assert.equal(fs.readFileSync(path.join(fonts, family, file)).subarray(0, 4).toString("ascii"), "wOF2", `${file} is a woff2 file`);
+      assert.ok(theme.includes(`url(/fonts/v1/${family}/${file})`), `${file} is declared by the theme`);
+    }
   }
-  const readme = fs.readFileSync(path.join(dir, "README.md"), "utf8");
-  assert.match(readme, /Licence: SIL Open Font License 1\.1/);
-  assert.match(readme, /Google Sans Text[^.]*licence could not be established[^.]*not used/s, "the face whose licence is unknown is recorded as not used");
-  const css = src("chat-reference.css");
-  assert.equal([...css.matchAll(/@font-face/g)].length, 2, "two files: Latin and Latin extended");
-  assert.doesNotMatch(css, /fonts\.(googleapis|gstatic)\.com|https?:\/\//, "no request to another site for type");
-  assert.match(css, /src: url\("\.\/fonts\/GoogleSans-latin\.woff2"\) format\("woff2"\)/);
+  assert.match(theme, /--font-body: "Inter Variable"/);
+  assert.match(theme, /--font-display: "Source Serif 4"/);
+  assert.equal([...src("chat-reference.css").matchAll(/@font-face/g)].length, 0, "the chat interface takes the theme's faces");
+  assert.doesNotMatch(theme + src("chat-reference.css"), /fonts\.(googleapis|gstatic)\.com|Google Sans/);
 });
 
 test("nothing in the new stylesheet or its fonts names another company's product or a model provider", () => {
-  for (const [file, text] of [["chat-reference.css", src("chat-reference.css")], ["fonts/README.md", src("fonts/README.md")]]) {
+  for (const [file, text] of [["chat-reference.css", src("chat-reference.css")], ["theme/vibhav.css", src("theme/vibhav.css")]]) {
     assert.doesNotMatch(text, /gemini|openai|anthropic|claude|chatgpt|deepseek|groq|openrouter/i, file);
   }
 });
@@ -38,8 +35,8 @@ test("Unified projects in the sidebar with Learning and Work types, and saved da
   const library = src("components/ConversationLibrary.jsx");
   // User-facing terminology: Projects with Learning and Work types, one shared list
   for (const text of [
-    "<span>Projects</span>",
-    "<span>New project</span>",
+    '<h2 className="sb-section__title">Projects</h2>',
+    'aria-label="New project"',
     "Learning project",
     "Work project",
     ">Edit project</MenuItem>",
@@ -57,16 +54,16 @@ test("Unified projects in the sidebar with Learning and Work types, and saved da
 
 test("the sidebar: New chat is the one selected row on a fresh chat, the account row ends in a gear, and the rows are the reference's 20px", () => {
   const sidebar = src("components/Sidebar.jsx");
-  assert.match(sidebar, /const newChatSelected = variant !== "image" && page === "chat" && !activeConversationId;/);
-  assert.match(sidebar, /data-selected=\{newChatSelected \? "true" : undefined\}/);
-  assert.match(sidebar, /data-active=\{\(page === link\.id && !\(link\.id === "chat" && newChatSelected\)\) \|\| undefined\}/, "the Chat link is not also selected on a fresh chat");
-  assert.match(sidebar, /<SettingsIcon className="account__gear"/);
+  assert.match(sidebar, /const newSelected = page === "chat" && !activeConversationId;/);
+  assert.match(sidebar, /className="sb-row sb-row--new" data-active=\{newSelected \|\| undefined\}/);
+  assert.match(sidebar, /const active = page === "chat" && variant === mode && !newSelected;/, "the workspace row is not also selected on a fresh chat");
+  assert.match(sidebar, /className="account__settings-btn sb-icon"[^\n]*aria-label="Settings"[^\n]*\n\s*<SettingsIcon /);
   assert.doesNotMatch(sidebar, /size=\{17\} strokeWidth=\{1\.9\}/, "no row icon is left at the old size");
 });
 
 test("the composer says Ask VibhavGPT and keeps the model in its accessible name; the Chat home has no suggestion rows and Study's tools only fill the box", () => {
   const app = src("App.jsx");
-  assert.match(app, /placeholder="Ask VibhavGPT"\s+aria-label=\{studyMode \? "Message VibhavGPT" : buildMode \? "Message VibhavGPT Tecton" : `Message \$\{modelInfo\.full\}`\}/);
+  assert.match(app, /placeholder="Ask VibhavOS"\s+aria-label=\{studyMode \? "Message VibhavOS" : buildMode \? "Message VibhavOS Tecton" : `Message \$\{modelInfo\.full\}`\}/);
   assert.doesNotMatch(app, /CHAT_STARTERS|chat-starters/, "the three suggested-question rows are gone from the Chat home");
   assert.doesNotMatch(src("chat-reference.css"), /chat-starters/, "and so is their CSS");
   const rows = app.match(/const startRows = empty && !loadingConversation && studyMode \? \([\s\S]*?\) : null;/)[0];

@@ -21,71 +21,101 @@
   .page-header .lede, .page-header .page-header__lede { font-size: var(--text-base); }
 }
 
-/* --- Questions and answers (Slice 6) -----------------------------------------------------------------------------------
-   One Q&A block for every page (React's PublicFaq and the static pages' detailsHtml render the same markup). Static sections: each
-   question is a row with a hairline above it, the answer held to a readable 62ch measure, the rhythm from the spacing scale. */
-.public-faq { margin-top: var(--space-2xl); }
-.public-faq > h2 { margin: 0 0 var(--space-md); color: var(--color-ink); font-family: var(--font-display); font-size: var(--text-xl); font-weight: var(--display-weight); line-height: 1.2; }
-.public-faq > div { padding: var(--space-md) 0; border-top: var(--rule-fine) solid var(--color-rule); }
-.public-faq > div:last-of-type { border-bottom: var(--rule-fine) solid var(--color-rule); }
-.public-faq h3 { margin: 0 0 var(--space-xs); color: var(--color-ink); font-family: var(--font-ui); font-size: var(--text-base); font-weight: 600; line-height: 1.45; }
+/* --- Questions and answers (Slice 6; an accordion since 2026-11-26) -------------------------------------------------------
+   One Q&A block for every page (React's PublicFaq and the static pages' detailsHtml render the same markup, faq-accordion.js). Each item
+   keeps its hairline above (and the last one below) and the question keeps its type and spacing; the question is now a button across the
+   row (at least --hit-min tall) with a chevron on the right that turns when the item opens. Every answer starts closed: it takes no height
+   and is hidden from view and from assistive technology (visibility), yet stays in the HTML. Opening animates its height (a grid row from
+   0fr to 1fr) and its opacity; under reduced motion it opens at once. */
+.public-faq { margin-top: clamp(4rem, 8vw, 7rem); }
+.public-faq > h2 { margin: 0 0 var(--space-xl); color: var(--color-ink); font-family: "Source Serif 4", Georgia, serif; font-size: clamp(2rem, 1.35rem + 2vw, 3rem); font-weight: 500; letter-spacing: -0.02em; line-height: 1.15; text-align: center; text-wrap: balance; }
+.public-faq__item { border-top: var(--rule-fine) solid var(--color-rule); }
+.public-faq__item:first-of-type { border-top-color: transparent; }
+.public-faq h3 { margin: 0; color: var(--color-ink); font-family: var(--font-ui); font-size: var(--text-base); font-weight: 450; line-height: 1.45; }
+.public-faq__question {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  width: 100%;
+  min-height: var(--hit-min);
+  padding: var(--space-md) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.public-faq__question:focus-visible { outline: var(--ring-width) solid var(--color-focus); outline-offset: var(--ring-offset); border-radius: var(--radius-mark); }
+.public-faq__chevron { display: inline-flex; flex: 0 0 auto; color: var(--color-muted); transition: transform var(--dur-short) var(--ease-out); }
+.public-faq__item[data-open] .public-faq__chevron { transform: rotate(90deg); }
+.public-faq__answer {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition: grid-template-rows var(--dur-short) var(--ease-out), opacity var(--dur-short) var(--ease-out), visibility 0s linear var(--dur-short);
+}
+.public-faq__answer > div { min-height: 0; overflow: hidden; }
+.public-faq__item[data-open] > .public-faq__answer { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition-delay: 0s; }
+.public-faq__answer p { padding-bottom: var(--space-md); }
+@media (prefers-reduced-motion: reduce) {
+  .public-faq__chevron, .public-faq__answer { transition: none; }
+}
 .public-faq p { max-width: var(--measure-read); margin: 0; color: var(--color-ink-2); font-size: var(--text-base); line-height: 1.65; overflow-wrap: anywhere; }
 .public-faq a { color: var(--color-accent-text, var(--color-accent)); text-underline-offset: 3px; }
-.public-faq .public-operator { margin-top: var(--space-lg); color: var(--color-muted); font-size: var(--text-sm); }
+.public-faq .public-operator { max-width: none; margin-top: var(--space-lg); color: var(--color-muted); font-size: var(--text-sm); text-align: center; }
 .public-operator a { display: inline-flex; align-items: center; min-height: var(--hit-min); }
 
-/* --- Unified Floating Public Navigation Capsule -------------------------- */
+/* --- Public navigation: a flat bar, the logo on the left and the actions on the right --- */
 .public-nav-wrap {
   position: fixed;
-  top: 12px;
+  top: 0;
   left: 0;
   right: 0;
   z-index: 50;
   display: flex;
   justify-content: center;
-  padding: 0 12px;
-  pointer-events: none;
+  padding: env(safe-area-inset-top) clamp(16px, 3vw, 32px) 0;
+  /* The page wash, fixed to the viewport like the layer behind the page, so the bar has no seam and still hides what scrolls under it. */
+  background: var(--page-wash, var(--color-paper));
+  background-attachment: fixed;
 }
 
 .public-nav,
 header.nav {
   position: relative;
-  pointer-events: auto;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 2px;
-  width: max-content;
-  max-width: calc(100vw - 24px);
+  gap: 4px;
+  width: 100%;
+  max-width: none;
+  min-height: 72px;
+  margin: 0;
+  padding: 0;
   white-space: nowrap;
-  padding: 5px 6px 5px 14px;
-  border-radius: 999px;
   color: var(--color-ink);
-  background: var(--lg-tint-m);
-  box-shadow: var(--lg-shadow);
-  border: 1px solid var(--color-rule-2);
-  -webkit-backdrop-filter: var(--lg-filter-m);
-  backdrop-filter: var(--lg-filter-m);
-  isolation: isolate;
 }
 
 .public-nav .brand,
 header.nav .brand {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  margin-right: 8px;
+  gap: 10px;
+  margin-right: auto;
   font-weight: 700;
-  font-size: 1rem;
+  font-size: 1.2rem;
   letter-spacing: -0.02em;
   text-decoration: none;
   color: var(--color-ink);
-  min-height: 38px;
+  min-height: 44px;
 }
 
 .public-nav .brand img,
 header.nav .brand img {
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
 }
 
 .public-nav__links,
@@ -99,27 +129,26 @@ header.nav .nav-links {
 header.nav .nav-links a {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 12px;
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--color-ink-2);
-  font-size: 0.92rem;
-  font-weight: 550;
+  font-size: 0.95rem;
+  font-weight: 500;
   text-decoration: none;
   transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
 }
 
 .public-nav__links a:hover,
 header.nav .nav-links a:hover {
-  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  background: color-mix(in srgb, var(--color-ink) 7%, transparent);
   color: var(--color-ink);
 }
 
 .public-nav__links a[aria-current="page"],
 header.nav .nav-links a[aria-current="page"] {
   color: var(--color-ink);
-  background: color-mix(in srgb, var(--color-ink) 7%, transparent);
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .public-nav .btn,
@@ -127,25 +156,25 @@ header.nav .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
-  margin-left: 6px;
-  padding: 0 16px;
-  border-radius: 999px;
-  font-size: 0.9rem;
+  min-height: 40px;
+  margin-left: 10px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-size: 0.95rem;
   font-weight: 600;
   text-decoration: none;
 }
 
 .public-nav .btn-primary,
 header.nav .btn-primary {
-  background: var(--color-accent);
-  color: var(--color-accent-ink, #ffffff);
+  background: var(--color-ink);
+  color: var(--color-paper);
   border: 0;
 }
 
 .public-nav .btn-primary:hover,
 header.nav .btn-primary:hover {
-  filter: brightness(0.96);
+  opacity: 0.88;
 }
 
 .public-nav .avatar-chip,
@@ -197,18 +226,11 @@ header.nav .menu-toggle {
 
 @media (max-width: 760px) {
   .public-nav-wrap {
-    top: 8px;
-    padding: 0 8px;
+    padding-inline: 12px;
   }
   .public-nav,
   header.nav {
-    width: 100%;
-    max-width: none;
-    justify-content: space-between;
-  }
-  .public-nav .brand,
-  header.nav .brand {
-    margin-right: auto;
+    min-height: 60px;
   }
   .public-nav__links,
   header.nav .nav-links {
@@ -217,6 +239,14 @@ header.nav .menu-toggle {
   .public-nav .menu-toggle,
   header.nav .menu-toggle {
     display: inline-flex;
+    /* 44px touch targets on phones (2026-11-26): the brand, the action and the menu button were 36 to 38px. */
+    width: 44px;
+    height: 44px;
+  }
+  .public-nav .btn,
+  header.nav .btn {
+    min-height: 44px;
+    margin-left: 0;
   }
 }
 
@@ -293,4 +323,3 @@ div.sheet a.btn-primary {
   background: var(--color-accent);
   color: var(--color-accent-ink, #ffffff);
 }
-

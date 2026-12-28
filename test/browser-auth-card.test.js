@@ -5,7 +5,7 @@ import path from "node:path";
 import { chromium, webkit, firefox } from "@playwright/test";
 import { serve } from "../scripts/design-capture.mjs";
 
-// The sign-in page: one centred card on a still backdrop, in the order the page was designed in, with every way in kept
+// The sign-in page: the logo top left, a heading over one card, and a small product demo beside them on a desktop, with every way in kept
 // (email and password, Google, an email code, passkeys, two-step codes, forgot password, create account) and the four promises
 // about the account kept word for word. Served from frontend/dist with the design fixtures; the bot check shows its real
 // "not configured" error state there, because the fixture has no Turnstile key.
@@ -45,18 +45,20 @@ for (const [engine, launch] of ENGINES) describe(`The sign-in card in ${engine}`
     return { context, page, problems };
   }
 
-  test("one centred card, no side panel, with the parts in order: logo, heading, line, Google, OR, the toggle, the fields, the button", async (t) => {
+  test("the logo top left, a heading over one card, with the parts in order: heading, line, Google, OR, the toggle, the fields, the button", async (t) => {
     if (skip(t)) return;
     const { context, page, problems } = await open();
     assert.equal(await page.locator(".auth__sky, .auth__horizon, .auth__quote").count(), 0, "no grey side panel and no sky");
     const m = await page.evaluate(() => {
       const r = (sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, w: b.width }; };
-      return { card: r(".auth__card"), logo: r(".auth__logo"), h1: r(".auth__title"), line: r(".auth__subtitle"), google: r(".auth__google"), divider: r(".auth__divider"), method: r(".auth__method"), email: r("#auth-email"), password: r("#auth-password"), submit: r(".auth__submit"), vw: innerWidth,
+      return { card: r(".auth__card"), logo: r(".auth__logo"), demo: r(".auth__demo"), h1: r(".auth__title"), line: r(".auth__subtitle"), google: r(".auth__google"), divider: r(".auth__divider"), method: r(".auth__method"), email: r("#auth-email"), password: r("#auth-password"), submit: r(".auth__submit"), vw: innerWidth,
         heading: document.querySelector(".auth__title").textContent.trim(), subtitle: document.querySelector(".auth__subtitle").textContent.trim(), dividerText: document.querySelector(".auth__divider").textContent.trim(), h1s: document.querySelectorAll("h1").length,
         toggle: [...document.querySelectorAll(".auth__method [role=radio]")].map((e) => e.textContent.trim()), forgot: r(".auth__forgot"), passwordLabel: r('label[for="auth-password"]'), submitText: document.querySelector(".auth__submit").textContent.trim(), submitArrow: !!document.querySelector(".auth__submit svg") };
     });
-    assert.ok(Math.abs((m.card.left + m.card.right) / 2 - m.vw / 2) <= 2, "the card is centred");
+    assert.ok(m.logo.left < m.card.left && m.logo.top < m.h1.top && m.logo.left < m.vw * 0.15, "the logo is in the top left corner");
+    assert.ok(Math.abs((m.h1.left + m.h1.right) / 2 - (m.card.left + m.card.right) / 2) <= 2, "the heading is centred over the card");
     assert.ok(m.card.w <= 420 && m.card.w >= 300, `a single narrow card (${Math.round(m.card.w)}px)`);
+    assert.ok(m.demo.left >= m.card.right && m.demo.right <= m.vw, "the demo is beside the card");
     assert.equal(m.heading, "Welcome back"); assert.equal(m.h1s, 1);
     assert.ok(m.subtitle.length > 10 && m.subtitle.length < 80, "one short line");
     assert.equal(m.dividerText.toLowerCase(), "or");
@@ -65,7 +67,7 @@ for (const [engine, launch] of ENGINES) describe(`The sign-in card in ${engine}`
     assert.deepEqual(order, [...order].sort((a, b) => a - b), "logo, heading, line, Google, OR, toggle, email, password, button, top to bottom");
     assert.ok(m.forgot.left > m.passwordLabel.right && Math.abs(m.forgot.top - m.passwordLabel.top) < 8 && m.forgot.right <= m.card.right, "Forgot password? is beside the Password label, on its right");
     assert.match(m.submitText, /^Sign in$/); assert.equal(m.submitArrow, true, "with a small arrow");
-    assert.ok(m.logo.top >= m.card.top && m.submit.bottom <= m.card.bottom, "the logo and the button are in the card");
+    assert.ok(m.submit.bottom <= m.card.bottom, "the button is in the card");
     assert.equal(await page.locator(".auth canvas").count(), 0, "no canvas");
     assert.deepEqual(problems, []);
     await context.close();
@@ -81,26 +83,16 @@ for (const [engine, launch] of ENGINES) describe(`The sign-in card in ${engine}`
     }
   });
 
-  test("the backdrop is still: blurred areas of the selected accent and a few dots, with no animation", async (t) => {
+  test("a plain page with no backdrop art; the demo is for wide screens only and never takes the form's place", async (t) => {
     if (skip(t)) return;
     for (const theme of ["light", "dark"]) {
       const { context, page } = await open({ theme });
-      const read = () => page.evaluate(() => ({ blobs: [...document.querySelectorAll(".auth__blob")].map((e) => { const s = getComputedStyle(e); return { filter: s.filter, anim: s.animationName, bg: s.backgroundColor }; }), dots: getComputedStyle(document.querySelector(".auth__dots")).backgroundImage, hidden: document.querySelector(".auth__backdrop").getAttribute("aria-hidden") }));
-      const channels = (value) => value.match(/[\d.]+/g).map(Number);
-      await page.evaluate(() => document.documentElement.setAttribute("data-accent", "cerulean"));
-      const blue = await read();
-      assert.equal(blue.blobs.length, 3);
-      for (const blob of blue.blobs) { assert.match(blob.filter, /blur\(/, `${theme}: blurred`); assert.equal(blob.anim, "none", `${theme}: not animated`); }
-      await page.evaluate(() => document.documentElement.setAttribute("data-accent", "ember"));
-      const copper = await read();
-      // The blobs are the accent: cerulean leans to blue, copper leans to red, and they are not the same colour.
-      const [br, , bb] = channels(blue.blobs[0].bg); const [cr, , cb] = channels(copper.blobs[0].bg);
-      assert.ok(bb > br, `${theme}: cerulean leans blue (${blue.blobs[0].bg})`);
-      assert.ok(cr > cb, `${theme}: ember leans red (${copper.blobs[0].bg})`);
-      assert.notEqual(blue.blobs[0].bg, copper.blobs[0].bg, `${theme}: the backdrop follows the accent`);
-      const m = copper;
-      assert.ok((m.dots.match(/radial-gradient/g) ?? []).length >= 5, "a few small dots");
-      assert.equal(m.hidden, "true", "decoration is hidden from assistive technology");
+      assert.equal(await page.locator(".auth__backdrop, .auth__blob, .auth__dots").count(), 0, `${theme}: no blurred blobs or dots`);
+      await page.getByRole("region", { name: "Product demo" }).waitFor();
+      assert.equal(await page.getByRole("region", { name: "Product demo" }).count(), 1, `${theme}: the demo, once`);
+      await page.setViewportSize({ width: 800, height: 900 });
+      await page.locator(".auth__demo").waitFor({ state: "detached" });
+      assert.equal(await page.locator("#auth-email").count(), 1, `${theme}: the form stays`);
       await context.close();
     }
   });
@@ -167,6 +159,14 @@ for (const [engine, launch] of ENGINES) describe(`The sign-in card in ${engine}`
     for (const selector of ["#auth-email", ".auth__submit", ".auth__switchlink"]) {
       await page.locator(selector).focus();
       await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab");
+      const target = page.locator(selector);
+      // macOS WebKit can reserve plain Tab for form fields. Option-Tab includes buttons and links.
+      if (engine === "WebKit" && process.platform === "darwin" && !(await target.evaluate(el => el === document.activeElement))) {
+        await target.focus();
+        await page.keyboard.press("Alt+Shift+Tab");
+        await page.keyboard.press("Alt+Tab");
+      }
+      assert.ok(await target.evaluate(el => el === document.activeElement), `${selector} received keyboard focus`);
       const ring = await page.evaluate(() => { const s = getComputedStyle(document.activeElement); return { outline: s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 1.5, shadow: s.boxShadow !== "none", border: s.borderColor }; });
       assert.ok(ring.outline || ring.shadow, `${selector} shows where focus is`);
     }
@@ -188,7 +188,7 @@ for (const [engine, launch] of ENGINES) describe(`The sign-in card in ${engine}`
     // Switchline is present and positioned neatly under the card
     const switchline = page.locator(".auth__switchline");
     assert.equal(await switchline.count(), 1, "switchline is present");
-    assert.match(await switchline.textContent(), /New to VibhavGPT\?\s*Create account/);
+    assert.match(await switchline.textContent(), /New to VibhavOS\?\s*Create account/);
     const card = await page.locator(".auth__card").boundingBox();
     const switchBox = await switchline.boundingBox();
     assert.ok(switchBox.y >= card.y + card.height, "switchline sits under the card");
@@ -202,7 +202,7 @@ for (const [engine, launch] of ENGINES) describe(`The sign-in card in ${engine}`
     assert.match(await page.locator(".auth__switchline").textContent(), /Already have an account\?\s*Sign in/);
     // And switching back
     await page.locator(".auth__switchlink").click();
-    assert.match(await page.locator(".auth__switchline").textContent(), /New to VibhavGPT\?\s*Create account/);
+    assert.match(await page.locator(".auth__switchline").textContent(), /New to VibhavOS\?\s*Create account/);
     await context.close();
   });
 

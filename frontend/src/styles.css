@@ -214,7 +214,7 @@ p { margin: 0; }
 }
 .input { height: 46px; padding: 0 14px; }
 .textarea { min-height: 108px; padding: 12px 14px; resize: vertical; line-height: 1.6; }
-.input::placeholder, .textarea::placeholder { color: var(--faint); }
+input::placeholder, textarea::placeholder { color: var(--color-muted); opacity: 1; }
 .input:hover, .textarea:hover { border-color: color-mix(in srgb, var(--accent) 26%, var(--line-strong)); }
 .input:focus, .textarea:focus {
   outline: 0;
@@ -503,7 +503,7 @@ p { margin: 0; }
   gap: 9px;
   font-family: var(--font-logo);
   font-size: 1.02rem;
-  font-weight: 600;
+  font-weight: 650;
   letter-spacing: -0.02em;
   color: var(--ink);
 }
@@ -583,27 +583,45 @@ p { margin: 0; }
 
 .bubble--tiny { padding: 9px 13px; font-size: 0.83rem; max-width: 86%; }
 
-/* --- Typing indicator ---------------------------------------------------- */
+/* --- Loading (components/Loading.jsx) ------------------------------------ */
+/* One small mark: a faint ring with an accent arc that turns. It says only that
+   something is running, never how far along it is. */
 
-.typing-dots { display: inline-flex; align-items: center; gap: 5px; }
-.typing-dots > span {
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-round);
-  background: var(--faint);
-  animation: typing-bob 1.25s var(--ease) infinite;
+.vg-loading { display: inline-flex; align-items: center; gap: 9px; color: var(--muted); font-size: 0.84rem; }
+.vg-loader {
+  --vg-loader-size: 14px;
+  display: inline-block;
+  flex-shrink: 0;
+  width: var(--vg-loader-size);
+  height: var(--vg-loader-size);
+  border-radius: 50%;
+  border: 1.75px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  border-top-color: var(--accent);
+  animation: vg-loader-turn 0.9s linear infinite;
 }
-.typing-dots > span:nth-child(2) { animation-delay: 160ms; }
-.typing-dots > span:nth-child(3) { animation-delay: 320ms; }
-.typing-dots em {
-  margin-left: 6px;
-  color: var(--muted);
-  font-size: 0.84rem;
-  font-style: normal;
+.vg-loading--quiet { margin-bottom: 4px; }
+.vg-loader--inline { --vg-loader-size: 12px; margin-right: 8px; vertical-align: -1px; }
+@keyframes vg-loader-turn { to { transform: rotate(360deg); } }
+
+.vg-skeleton {
+  display: block;
+  max-width: 100%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--surface-2) 0%, color-mix(in srgb, var(--surface-2) 55%, var(--line)) 50%, var(--surface-2) 100%);
+  background-size: 200% 100%;
+  animation: vg-skeleton-sheen 1.6s ease-in-out infinite;
 }
-@keyframes typing-bob {
-  0%, 60%, 100% { transform: translateY(0); opacity: 0.42; }
-  30% { transform: translateY(-5px); opacity: 1; }
+@keyframes vg-skeleton-sheen { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+.vg-skeleton-thread { display: grid; gap: 18px; width: min(100%, 748px); margin: 28px auto 0; padding: 0 20px; }
+.vg-skeleton-thread__user { display: flex; justify-content: flex-end; }
+.vg-skeleton-thread__reply { display: grid; gap: 9px; }
+.vg-skeleton-list { display: grid; gap: 16px; padding: 6px 0; }
+.vg-skeleton-list__row { display: grid; gap: 7px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .vg-loader { animation: none; border-color: color-mix(in srgb, var(--accent) 45%, transparent); border-top-color: var(--accent); }
+  .vg-skeleton { animation: none; }
 }
 
 .cursor-caret {
@@ -1049,7 +1067,6 @@ p { margin: 0; }
 .workspace__main[data-product-mode="chat"] .chat,
 .workspace__main[data-product-mode="study"] .chat,
 .workspace__main[data-product-mode="build"] .chat { flex: 1; height: auto; min-height: 0; }
-.chat__loading { display: grid; place-items: center; min-height: 100%; }
 .chat__thread {
   display: grid;
   gap: 22px;
@@ -1430,6 +1447,16 @@ p { margin: 0; }
 }
 .tray__item button:hover { background: var(--surface-3); color: var(--ink); }
 .tray small { color: var(--faint); font-size: 0.75rem; }
+/* Each attachment's state (Batch 3B, #34): a thin bar while it uploads (the browser's real progress), a retry button and a red edge when
+   it failed. Long names are cut with an ellipsis; the full name is in the title and the buttons' labels. */
+.tray__item { max-width: min(260px, 100%); position: relative; }
+.tray__name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tray__progress { position: absolute; left: 10px; right: 10px; bottom: 2px; height: 2px; border-radius: 2px; background: color-mix(in srgb, currentColor 14%, transparent); overflow: hidden; }
+.tray__progress > span { display: block; height: 100%; background: var(--accent); transition: width 160ms linear; }
+.tray__item[data-status="uploading"] { color: var(--muted); }
+.tray__item[data-status="error"] { border-color: color-mix(in srgb, var(--danger, #c0392b) 55%, var(--line)); color: var(--danger, #c0392b); }
+.tray__item .tray__retry { color: inherit; }
+@media (prefers-reduced-motion: reduce) { .tray__progress > span { transition: none; } }
 
 /* Notices are the shared Banner (components/ui/banner.css). */
 
@@ -1445,7 +1472,12 @@ p { margin: 0; }
 .usage-notice__actions { display: flex; flex-direction: column; flex-shrink: 0; gap: 6px; }
 .usage-notice__usage { min-height: 44px; white-space: nowrap; padding-inline: 16px; gap: 8px; }
 .usage-notice__dismiss { min-height: 44px; }
+/* An unstored web-searched answer after the chat was closed: a quiet line in the reply's place, not a message. */
+.search-answer-note { margin: 0; color: var(--faint); font-size: .85rem; line-height: 1.5; }
 .response-interrupted { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--faint); font-size: .8rem; line-height: 1.5; }
+.response-interrupted--saved { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.response-interrupted--saved > span { flex: 1 1 16rem; min-width: 0; }
+.interrupted-toast__text { display: block; margin: 4px 0 6px; color: var(--muted, inherit); font-size: .85rem; line-height: 1.45; }
 @media (max-width: 560px) { .usage-notice { align-items: flex-start; flex-direction: column; padding: 16px; gap: 12px; } .usage-notice__actions { width: 100%; flex-direction: row; } .usage-notice__usage { flex: 1; } }
 
 /* ==========================================================================
@@ -1648,10 +1680,10 @@ p { margin: 0; }
   border-radius: var(--radius-round);
   transform: translateX(-50%);
 }
-.theme-option[data-preview="dark"] .theme-option__art { background: linear-gradient(170deg, #1c1815, #120f0d); }
-.theme-option[data-preview="dark"] .theme-option__planet { background: linear-gradient(160deg, #f0a585, #a3451e); box-shadow: 0 0 12px rgb(240 165 133 / 35%); }
+.theme-option[data-preview="dark"] .theme-option__art { background: linear-gradient(170deg, #101a2c, #0b0f17); }
+.theme-option[data-preview="dark"] .theme-option__planet { background: linear-gradient(160deg, #66b2ff, #0066cc); box-shadow: 0 0 12px rgb(102 178 255 / 35%); }
 .theme-option[data-preview="light"] .theme-option__art { background: linear-gradient(170deg, #ffffff, #f4f4f5); }
-.theme-option[data-preview="light"] .theme-option__planet { background: linear-gradient(160deg, #e7b89a, #a3451e); box-shadow: 0 2px 10px rgb(163 69 30 / 28%); }
+.theme-option[data-preview="light"] .theme-option__planet { background: linear-gradient(160deg, #a9c8f5, #0066cc); box-shadow: 0 2px 10px rgb(0 102 204 / 28%); }
 
 .theme-option__copy { display: grid; gap: 3px; min-width: 0; }
 .theme-option__copy strong { font-size: 0.88rem; font-weight: 600; color: var(--ink); }
@@ -1927,14 +1959,7 @@ p { margin: 0; }
 
 /* --- Boot ---------------------------------------------------------------- */
 
-.boot {
-  display: grid;
-  place-items: center;
-  gap: 18px;
-  min-height: 100vh;
-  background: var(--paper);
-}
-.boot img { width: 44px; height: 44px; border-radius: var(--radius-input); animation: float 3s ease-in-out infinite; }
+/* The loading screen (.boot) is styled in index.html and components/boot.css, so its first frame and the app's screen are one design. */
 
 /* ==========================================================================
    Responsive
@@ -2264,20 +2289,22 @@ p { margin: 0; }
   text-decoration: none;
 }
 .generated-attachment:hover { border-color: var(--accent); }
+/* Several files from one request (a packet and its answer key): one card each, stacked with a small gap. */
+.generated-attachments { display: grid; gap: 8px; margin-top: 16px; }
+.generated-attachments .generated-attachment { margin-top: 0; }
+.generated-attachment span { min-width: 0; }
+.generated-attachment strong { overflow-wrap: anywhere; }
 .generated-attachment img { display: block; width: min(100%, 360px); max-height: 280px; object-fit: contain; border-radius: var(--radius-icon); }
 .generated-attachment span { display: grid; gap: 3px; }
+/* A picture's card wraps: on a narrow screen its name and version go under the picture instead of into a one-letter column beside it. */
+.generated-attachment:has(img) { flex-wrap: wrap; }
+.generated-attachment:has(img) > span { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 .generated-attachment small { color: var(--muted); }
 .generation-prompt { width: 100%; resize: vertical; min-height: 120px; }
 .thinking-details { display: grid; gap: 7px; }
 .thinking-details summary { color: var(--ink); cursor: pointer; font-weight: 600; }
 .thinking-details p { margin: 0; color: var(--muted); font-size: 0.8rem; line-height: 1.5; }
 .thinking-details ul { margin: 0; padding-left: 19px; color: var(--muted); font-size: 0.8rem; line-height: 1.5; }
-.background-task { display: flex; align-items: baseline; gap: 8px; padding: 9px 18px; border-bottom: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--ink-2); font-size: 0.82rem; }
-.background-task strong { color: var(--ink); }
-/* The reply-in-progress indicator opens the chat the reply belongs to (live-replies.js). */
-.background-task__open { margin-left: auto; padding: 3px 10px; border: 1px solid var(--accent-line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
-.background-task__open:hover { background: var(--paper-raised, transparent); }
-.background-task__open:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
 
 /* --- Memory updated popup -------------------------------------------------- */
 
@@ -2358,7 +2385,10 @@ p { margin: 0; }
   font-weight: 600;
   letter-spacing: 0.04em;
 }
-.chat-queue__remove { flex-shrink: 0; border-radius: var(--radius-icon); }
+.chat-queue__remove,
+.chat-queue__edit { flex-shrink: 0; border-radius: var(--radius-icon); }
+/* While a reply runs: Add to queue sits just before Stop response. */
+.composer__send--queue { margin-inline-end: var(--space-2xs, 4px); }
 .chat-queue__note { color: var(--color-muted); font-size: var(--text-xs); }
 @keyframes chat-queue-in { from { opacity: 0; transform: translateY(var(--space-2xs)); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .chat-queue__item { animation-name: auth-fade; } }
@@ -2512,3 +2542,12 @@ p { margin: 0; }
 .composer__send--stop { min-width: 44px; min-height: 44px; }
 .composer__send--stop[data-state="stopping"] { opacity: 0.6; cursor: progress; }
 .chat__stopping { margin: 8px 0 0; color: var(--color-ink-2, var(--muted)); font-size: 13px; }
+
+/* Choosing how to pay (Batch 7): each provider's own mark on a white tile, so neither brand is recoloured in light or dark mode. */
+.pay-choice { display: grid; gap: var(--space-xs); width: 100%; }
+.pay-choice__button { gap: 0.5em; }
+.pay-mark { display: inline-flex; align-items: center; justify-content: center; height: 1.6em; padding: 0.2em 0.55em; border-radius: 6px; background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); line-height: 0; }
+.pay-mark__logo { display: block; height: 100%; width: auto; }
+.pay-mark--paypal .pay-mark__logo { height: 1.05em; }
+.pay-mark--stripe .pay-mark__logo { height: 1.05em; }
+@media (min-width: 640px) { .uo-buy .pay-choice { grid-template-columns: repeat(2, max-content); } }

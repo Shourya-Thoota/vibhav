@@ -882,9 +882,9 @@ test("existing live routing remains completely unaffected by decision service", 
   const vesperConfig = getModelConfig("vesper");
   const studyConfig = getModelConfig("study");
 
-  assert.equal(lumenConfig.displayName, "VibhavGPT Lumen");
-  assert.equal(vesperConfig.displayName, "VibhavGPT Vulcan");
-  assert.equal(studyConfig.displayName, "VibhavGPT Study");
+  assert.equal(lumenConfig.displayName, "VibhavOS Lumen");
+  assert.equal(vesperConfig.displayName, "VibhavOS Vulcan");
+  assert.equal(studyConfig.displayName, "VibhavOS Study");
   assert.equal(MODEL_ALIASES.spark, "lumen");
 
   // Evaluate decision with empty registry (clean rejection)
@@ -897,6 +897,6 @@ test("existing live routing remains completely unaffected by decision service", 
 
   // Live routing remains 100% functional and static
   const liveLumen = getModelConfig("lumen");
-  assert.equal(liveLumen.displayName, "VibhavGPT Lumen");
+  assert.equal(liveLumen.displayName, "VibhavOS Lumen");
   assert.equal(liveLumen.supportsVision, false);
 });

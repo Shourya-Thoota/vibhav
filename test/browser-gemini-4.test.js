@@ -65,13 +65,13 @@ for (const width of [1280, 375]) {
     const { context, page, sent } = await open(width);
     await openPicker(page, width);
     const modal = page.locator(".model-modal");
-    for (const name of ["Gemini 4 Hydrogen", "Gemini 4 Argon", "Gemini 4 Carbon"]) assert.equal(await modal.locator(".model-modal__option", { hasText: name }).count(), 1, name);
+    for (const name of ["Gemini Helium", "Gemini 4 Neon", "Gemini 4 Carbon"]) assert.equal(await modal.locator(".model-modal__option", { hasText: name }).count(), 1, name);
     assert.ok(await modal.getByText("Google", { exact: true }).count() >= 1, "a Google section");
     const mark = modal.locator('img[src="/brand/providers/gemini.png"]').first();
     assert.equal(await mark.count(), 1, "Google's mark, from a local file");
     assert.equal(await mark.evaluate((img) => img.complete && img.naturalWidth > 0), true, "and it loads");
+    // Choosing applies at once and closes the picker.
     await modal.locator(".model-modal__option", { hasText: "Gemini 4 Carbon" }).click();
-    await page.locator(".model-modal__done").click();
     await page.locator(".model-modal").waitFor({ state: "detached" });
     await page.waitForTimeout(300);
     if (width >= 500) {

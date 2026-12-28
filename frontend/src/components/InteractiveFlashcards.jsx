@@ -1,15 +1,20 @@
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, RotateCcw, Shuffle } from "lucide-react";
-import { deckReducer, deckResult, deckSummary, initialDeck } from "../study-widgets.js";
+import { deckReducer, deckResult, deckSummary, initialDeck, leftOutNote } from "../study-widgets.js";
+import { SaveToLibrary, SourceNote, useCheckedSources } from "../study/StudyParts.jsx";
 import "../study-widgets.css";
 
 // A deck from a ```flashcards block (study-widgets.js). The card is a button:
 // a click, Space or Enter flips it; the arrow keys move through the deck.
 // The layout never moves: a counter line, one 320px slot (the card, or the
 // "Deck complete" summary) and one fixed-height controls area.
+// A card can carry a hint (shown on the question when asked for) and the words
+// of the file it came from (shown under the answer, checked against the file).
 // When a run through the deck finishes, `onResult` hears how it went, once.
 export default function InteractiveFlashcards({ deck, onResult = null }) {
-  const { cards, title } = deck;
+  const { title } = deck;
+  const cards = useCheckedSources(deck.cards);
+  const [hinted, setHinted] = useState(null);
   const [state, dispatch] = useReducer(deckReducer, cards.length, initialDeck);
   const reported = useRef(false);
   useEffect(() => {
@@ -20,8 +25,10 @@ export default function InteractiveFlashcards({ deck, onResult = null }) {
   }, [state, deck, onResult]);
   const total = state.order.length;
   const current = cards[state.order[state.position]];
+  const hintShown = Boolean(current?.hint) && hinted === state.order[state.position] && !state.flipped;
   const { known, learning } = deckSummary(state);
   const done = state.finished ? total : state.position;
+  const counter = <p className="study-widget__counter" aria-live="polite">{state.finished ? "Deck complete" : `Card ${state.position + 1} of ${total}`}</p>;
 
   const onKeyDown = (event) => {
     if (event.key === "ArrowRight") { event.preventDefault(); dispatch({ type: "next" }); }
@@ -31,7 +38,7 @@ export default function InteractiveFlashcards({ deck, onResult = null }) {
   return (
     <section className="study-widget-container study-widget interactive-flashcards flashcards" aria-label={title || "Flashcards"} onKeyDown={onKeyDown}>
       <header className="study-widget__head">
-        <span className="study-widget__eyebrow">Flashcards</span>
+        <div className="study-widget__top"><span className="study-widget__eyebrow">Flashcards</span><SaveToLibrary widget={deck} /></div>
         {title && <h3 className="study-widget__title">{title}</h3>}
         <div className="study-widget__progress" role="progressbar" aria-label="Progress through the deck" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
           <span style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
@@ -39,7 +46,12 @@ export default function InteractiveFlashcards({ deck, onResult = null }) {
       </header>
 
       <div className="study-widget__body">
-        <p className="study-widget__counter" aria-live="polite">{state.finished ? "Deck complete" : `Card ${state.position + 1} of ${total}`}</p>
+        {cards.some((card) => card.hint) ? (
+          <div className="study-widget__line">
+            {counter}
+            {!state.finished && current.hint && !state.flipped && !hintShown && <button type="button" className="study-hint__ask" onClick={() => setHinted(state.order[state.position])}>Show a hint</button>}
+          </div>
+        ) : counter}
         {state.finished ? (
           <div className="study-widget__summary deck-complete flashcards-complete" role="status">
             <p className="study-widget__summary-title">Deck complete</p>
@@ -54,17 +66,19 @@ export default function InteractiveFlashcards({ deck, onResult = null }) {
             className="flashcards__card"
             data-flipped={state.flipped || undefined}
             aria-pressed={state.flipped}
-            aria-label={state.flipped ? `Answer: ${current.back}. Press to see the question.` : `Question: ${current.front}. Press to see the answer.`}
+            aria-label={state.flipped ? `Answer: ${current.back}.${sourceWords(current.source)} Press to see the question.` : `Question: ${current.front}.${hintShown ? ` Hint: ${current.hint}.` : ""} Press to see the answer.`}
             onClick={() => dispatch({ type: "flip" })}
           >
             <span className="flashcards__inner">
               <span className="flashcards__face flashcards__face--front" aria-hidden={state.flipped}>
                 <span className="flashcards__side">Question</span>
                 <span className="flashcards__text">{current.front}</span>
+                {hintShown && <span className="flashcards__hint"><strong>Hint:</strong> {current.hint}</span>}
               </span>
               <span className="flashcards__face flashcards__face--back" aria-hidden={!state.flipped}>
                 <span className="flashcards__side">Answer</span>
                 <span className="flashcards__text">{current.back}</span>
+                <SourceNote as="span" source={current.source} />
               </span>
             </span>
           </button>
@@ -92,7 +106,11 @@ export default function InteractiveFlashcards({ deck, onResult = null }) {
           {/* Always present, so the running count appearing moves nothing. */}
           <p className="study-widget__tally" aria-live="polite">{!state.finished && (known > 0 || learning > 0) ? `Know it: ${known} · Still learning: ${learning}` : " "}</p>
         </div>
+        {deck.leftOut > 0 && <p className="study-widget__note">{leftOutNote(deck.leftOut, "card")}</p>}
       </div>
     </section>
   );
 }
+
+// The card is one button read out by its label, so the label says where the answer is from too.
+const sourceWords = (source) => (!source?.quote ? "" : source.found ? ` In ${source.name}: ${source.quote}.` : source.found === false ? " Its quotation isn't in your files, so check this one." : "");

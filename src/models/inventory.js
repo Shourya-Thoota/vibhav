@@ -17,7 +17,7 @@ export const INVENTORY_SOURCES = Object.freeze({
 export const NATIVE_FAMILY_ARCHITECTURES = Object.freeze({
   lumen: {
     slug: "vibhavgpt/lumen",
-    displayName: "VibhavGPT Lumen",
+    displayName: "VibhavOS Lumen",
     familyGroup: "native",
     description: "Lightweight, simple tasks with independent multi-stage reserve fallback.",
     sortOrder: 10,
@@ -35,7 +35,7 @@ export const NATIVE_FAMILY_ARCHITECTURES = Object.freeze({
   },
   nova: {
     slug: "vibhavgpt/nova",
-    displayName: "VibhavGPT Nova",
+    displayName: "VibhavOS Nova",
     familyGroup: "native",
     description: "Fast, general-purpose help with balanced reasoning capacity.",
     sortOrder: 20,
@@ -54,7 +54,7 @@ export const NATIVE_FAMILY_ARCHITECTURES = Object.freeze({
   },
   study: {
     slug: "vibhavgpt/study",
-    displayName: "VibhavGPT Study",
+    displayName: "VibhavOS Study",
     familyGroup: "native",
     description: "Specialized academic, research, and analysis workflows with direct enterprise inference.",
     sortOrder: 30,
@@ -72,7 +72,7 @@ export const NATIVE_FAMILY_ARCHITECTURES = Object.freeze({
   },
   nebula: {
     slug: "vibhavgpt/nebula",
-    displayName: "VibhavGPT Nebula",
+    displayName: "VibhavOS Nebula",
     familyGroup: "native",
     description: "Demanding, high-complexity reasoning and analytical work.",
     sortOrder: 40,
@@ -91,7 +91,7 @@ export const NATIVE_FAMILY_ARCHITECTURES = Object.freeze({
   },
   vesper: {
     slug: "vibhavgpt/vesper",
-    displayName: "VibhavGPT Vulcan",
+    displayName: "VibhavOS Vulcan",
     familyGroup: "native",
     description: "Flagship assistant with highest reasoning capacity for complex problems.",
     sortOrder: 50,

@@ -41,6 +41,7 @@ const PENDING_AUTH_DOCUMENT = `<!doctype html>
     .pulse { width: 28px; height: 28px; margin: 0 auto 14px; border-radius: 50%;
       border: 2px solid rgba(255,255,255,0.22); border-top-color: #8ab4f8;
       animation: spin 0.8s linear infinite; }
+    @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
     @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>

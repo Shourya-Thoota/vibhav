@@ -1,5 +1,7 @@
 import { PUBLIC_PAGES, SITE_ORIGIN, BRAND_IMAGE, pageStructuredData } from "../src/public-pages.js";
 import { PUBLIC_CREDITS_MODE } from "../src/credits-copy.js";
+import { linkEmailsHtml } from "../src/support-email.js";
+import { faqItemsHtml } from "../src/faq-accordion.js";
 
 export const escapeHtml = (text) => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
@@ -14,12 +16,12 @@ export function metadataHtml(path) {
     <meta name="vibhavgpt-credits-copy" content="${PUBLIC_CREDITS_MODE ?? "off"}">
     <link rel="canonical" href="${url}">
     <meta property="og:type" content="website">
-    <meta property="og:site_name" content="VibhavGPT">
+    <meta property="og:site_name" content="VibhavOS">
     <meta property="og:title" content="${title}">
     <meta property="og:description" content="${description}">
     <meta property="og:url" content="${url}">
     <meta property="og:image" content="${BRAND_IMAGE}">
-    <meta property="og:image:alt" content="VibhavGPT brand icon">
+    <meta property="og:image:alt" content="VibhavOS brand icon">
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="${title}">
     <meta name="twitter:description" content="${description}">
@@ -44,6 +46,6 @@ export function updateMetadata(html, path) {
 
 export function detailsHtml(path) {
   const page = PUBLIC_PAGES[path];
-  const faq = `<section class="public-faq" aria-labelledby="public-faq-title"><h2 id="public-faq-title">Questions and answers</h2>${page.faq.map(([q, a]) => `<div><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></div>`).join("")}<p class="public-operator">VibhavGPT. <a href="mailto:support@vibhavgpt.com">Contact support</a>.</p></section>`;
+  const faq = `<section class="public-faq" aria-labelledby="public-faq-title"><h2 id="public-faq-title">Frequently asked questions</h2>${faqItemsHtml(page.faq, { renderAnswer: (answer) => linkEmailsHtml(escapeHtml(answer)) })}<p class="public-operator"><a href="mailto:support@vibhavgpt.com">Contact support</a>.</p></section>`;
   return { faq };
 }

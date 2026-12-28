@@ -21,7 +21,6 @@
 /* The workspace sits on a plain canvas: no sky washes or star grids. */
 .workspace,
 .legal,
-.boot,
 :root[data-theme="dark"] .workspace,
 :root[data-theme="dark"] .legal {
   background-color: var(--color-paper);
@@ -206,8 +205,8 @@
       color-mix(in srgb, var(--color-atmosphere) 40%, #ffffff) 0%,
       var(--color-atmosphere) 30%,
       color-mix(in srgb, var(--color-accent) 88%, var(--color-atmosphere)) 58%,
-      color-mix(in srgb, var(--color-accent) 55%, #3a2418) 84%,
-      color-mix(in srgb, var(--color-accent) 30%, #3a2418) 100%);
+      color-mix(in srgb, var(--color-accent) 55%, #101a33) 84%,
+      color-mix(in srgb, var(--color-accent) 30%, #101a33) 100%);
   box-shadow:
     -2px -1px 0 color-mix(in srgb, #d7e6f8 90%, #ffffff),
     -16px -8px 44px -14px color-mix(in srgb, #8eb4e8 78%, transparent),
@@ -247,8 +246,8 @@
   /* By night (the default) a dark veil dims the photograph, so the body reads dark with its lit limb. */
   background-image:
     linear-gradient(rgb(8 6 5 / 0.68), rgb(8 6 5 / 0.68)),
-    radial-gradient(circle at 28% 24%, rgb(255 244 232 / 0.18), transparent 36%),
-    radial-gradient(circle at 74% 80%, rgb(28 16 12 / 0.5), transparent 64%),
+    radial-gradient(circle at 28% 24%, rgb(232 240 255 / 0.18), transparent 36%),
+    radial-gradient(circle at 74% 80%, rgb(8 12 24 / 0.5), transparent 64%),
     var(--planet-art);
   background-size: 100% 100%, 100% 100%, 100% 100%, cover;
   background-position: center;

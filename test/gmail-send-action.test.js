@@ -136,7 +136,7 @@ test("D. discarding the card sends nothing, and the discarded card cannot be app
   const userId = await addUser();
   const { pendingAction } = await prepare(userId);
   await discardAction(userId, pendingAction.id);
-  const again = await approveAndExecuteAction(userId, pendingAction.id, pendingAction.payloadHash);
+  const again = await approveAndExecuteAction(userId, pendingAction.id, pendingAction.payloadHash, { confirmDestructive: true });
   assert.equal(again.status, "discarded", "approving a discarded card does nothing");
   assert.equal(writes().length, 0);
 });
@@ -150,7 +150,7 @@ test("F. the slugs are the catalogue's, and the arguments are the schema's (`rec
   const userId = await addUser();
   const { pendingAction } = await prepare(userId);
   gateway.tool = () => sentOk();
-  await approveAndExecuteAction(userId, pendingAction.id, pendingAction.payloadHash);
+  await approveAndExecuteAction(userId, pendingAction.id, pendingAction.payloadHash, { confirmDestructive: true });
   assert.equal(writes().length, 1);
   assert.equal(writes()[0].slug, "GMAIL_SEND_EMAIL");
   assert.deepEqual(writes()[0].arguments, { recipient_email: TO, subject: JOKE.subject, body: JOKE.body }, "only schema fields, no sender label or account reference");
@@ -159,7 +159,7 @@ test("F. the slugs are the catalogue's, and the arguments are the schema's (`rec
   reset();
   const draft = (await prepare(userId, "draft_email", "draft an email to friend@example.org")).pendingAction;
   gateway.tool = () => draftOk();
-  const done = await approveAndExecuteAction(userId, draft.id, draft.payloadHash);
+  const done = await approveAndExecuteAction(userId, draft.id, draft.payloadHash, { confirmDestructive: true });
   assert.equal(writes()[0].slug, "GMAIL_CREATE_EMAIL_DRAFT");
   assert.equal(done.status, "completed");
 });
@@ -169,14 +169,14 @@ test("G. a send is 'completed' only when Gmail names the message; an answer that
   const userId = await addUser();
   const a = (await prepare(userId)).pendingAction;
   gateway.tool = () => sentOk("msg_confirmed");
-  const done = await approveAndExecuteAction(userId, a.id, a.payloadHash);
+  const done = await approveAndExecuteAction(userId, a.id, a.payloadHash, { confirmDestructive: true });
   assert.equal(done.status, "completed");
   assert.equal(done.result.id, "msg_confirmed");
 
   reset();
   const b = (await prepare(userId, "gmail_send_email", SEND_REQUEST, { ...JOKE, subject: "Another" })).pendingAction;
   gateway.tool = () => ({ successful: true, data: { results: [{ tool_slug: "GMAIL_SEND_EMAIL", response: { successful: true, data: {} } }] }, log_id: "log_empty" });
-  await approveAndExecuteAction(userId, b.id, b.payloadHash).catch(() => null);
+  await approveAndExecuteAction(userId, b.id, b.payloadHash, { confirmDestructive: true }).catch(() => null);
   const action = await getActionForUser(userId, b.id);
   assert.equal(action.status, "uncertain");
   assert.match(action.result.error, /can't say the email was sent/i);
@@ -188,7 +188,7 @@ test("E. a missing tool fails before any success claim, as a definite 'did not r
   const userId = await addUser();
   const { pendingAction } = await prepare(userId);
   gateway.tool = () => ({ successful: false, error: "Tool GMAIL_SEND_EMAIL not found", data: { results: [{ tool_slug: "GMAIL_SEND_EMAIL", error: "Tool GMAIL_SEND_EMAIL not found", response: { successful: false, data: {} } }] }, log_id: "log_nf" });
-  const result = await approveAndExecuteAction(userId, pendingAction.id, pendingAction.payloadHash).then((r) => r, (e) => e);
+  const result = await approveAndExecuteAction(userId, pendingAction.id, pendingAction.payloadHash, { confirmDestructive: true }).then((r) => r, (e) => e);
   assert.ok(result instanceof Error);
   const action = await getActionForUser(userId, pendingAction.id);
   assert.equal(action.status, "failed", "not 'uncertain': it never ran");
@@ -196,7 +196,7 @@ test("E. a missing tool fails before any success claim, as a definite 'did not r
   assert.equal(action.result.dispatchStatus, "pre_dispatch_failure");
   assert.ok(!/GMAIL_|_SEND_/.test(JSON.stringify(action.result)), "no provider tool name in what the card reads");
   assert.equal(writes().length, 1, "tried once, never retried");
-  const again = await approveAndExecuteAction(userId, pendingAction.id, pendingAction.payloadHash);
+  const again = await approveAndExecuteAction(userId, pendingAction.id, pendingAction.payloadHash, { confirmDestructive: true });
   assert.equal(again.status, "failed");
   assert.equal(writes().length, 1);
 });
@@ -206,17 +206,17 @@ test("I. a lost answer after the request may have gone out is 'unknown' and is n
   const userId = await addUser();
   const a = (await prepare(userId)).pendingAction;
   gateway.drop = true;
-  await approveAndExecuteAction(userId, a.id, a.payloadHash).catch(() => null);
+  await approveAndExecuteAction(userId, a.id, a.payloadHash, { confirmDestructive: true }).catch(() => null);
   const action = await getActionForUser(userId, a.id);
   assert.equal(action.status, "uncertain");
   gateway.drop = false;
   gateway.tool = () => sentOk("must_not_happen");
-  const again = await approveAndExecuteAction(userId, a.id, a.payloadHash);
+  const again = await approveAndExecuteAction(userId, a.id, a.payloadHash, { confirmDestructive: true });
   assert.equal(again.status, "uncertain");
   assert.equal(writes().length, 1, "approving again did not send again");
   // a second card for the same email is held back too, until the person has checked
   const twin = (await prepare(userId)).pendingAction;
-  await assert.rejects(approveAndExecuteAction(userId, twin.id, twin.payloadHash), /did not report back/i);
+  await assert.rejects(approveAndExecuteAction(userId, twin.id, twin.payloadHash, { confirmDestructive: true }), /did not report back/i);
   assert.equal(writes().length, 1);
 });
 
@@ -228,7 +228,7 @@ test("J. one email is one send: simultaneous approvals of one card, and of two i
   assert.equal(a.payloadHash, b.payloadHash);
   gateway.tool = () => sentOk("only_once");
   gateway.toolDelayMs = 80;
-  await Promise.all([a, a, a, b, b].map((c) => approveAndExecuteAction(userId, c.id, c.payloadHash).catch(() => null)));
+  await Promise.all([a, a, a, b, b].map((c) => approveAndExecuteAction(userId, c.id, c.payloadHash, { confirmDestructive: true }).catch(() => null)));
   assert.equal(writes().length, 1, "exactly one send");
   const states = [(await getActionForUser(userId, a.id)).status, (await getActionForUser(userId, b.id)).status];
   assert.ok(states.includes("completed") && !states.includes("in_progress"), JSON.stringify(states));
@@ -240,14 +240,14 @@ test("J. a card for the same email approved right after a completed one is not s
   const a = (await prepare(userId)).pendingAction;
   const b = (await prepare(userId)).pendingAction;
   gateway.tool = () => sentOk("first");
-  await approveAndExecuteAction(userId, a.id, a.payloadHash);
-  const repeat = await approveAndExecuteAction(userId, b.id, b.payloadHash);
+  await approveAndExecuteAction(userId, a.id, a.payloadHash, { confirmDestructive: true });
+  const repeat = await approveAndExecuteAction(userId, b.id, b.payloadHash, { confirmDestructive: true });
   assert.equal(repeat.deduped, true);
   assert.equal(writes().length, 1);
   // Past the short repeat window the same words are a new email on purpose.
   await client.query("UPDATE pending_tool_actions SET updated_at = now() - interval '20 minutes' WHERE id = $1", [a.id]);
   const later = (await prepare(userId)).pendingAction;
-  const sentAgain = await approveAndExecuteAction(userId, later.id, later.payloadHash);
+  const sentAgain = await approveAndExecuteAction(userId, later.id, later.payloadHash, { confirmDestructive: true });
   assert.equal(sentAgain.status, "completed");
   assert.notEqual(sentAgain.deduped, true);
   assert.equal(writes().length, 2);
@@ -258,7 +258,7 @@ test("a changed Gmail account fails before anything is sent", async () => {
   const userId = await addUser();
   const a = (await prepare(userId)).pendingAction;
   await connectUserConnector(userId, "gmail", { accessToken: "comp_live_other", scopes: [], metadata: { id: "gmail_other-account", accountId: "gmail_other-account", status: "active", email: "other@example.com" } });
-  await assert.rejects(approveAndExecuteAction(userId, a.id, a.payloadHash), /account changed/i);
+  await assert.rejects(approveAndExecuteAction(userId, a.id, a.payloadHash, { confirmDestructive: true }), /account changed/i);
   assert.equal(writes().length, 0);
   assert.equal((await getActionForUser(userId, a.id)).result.dispatchStatus, "pre_dispatch_failure");
 });
@@ -268,7 +268,7 @@ test("another person's email card cannot be approved by someone else", async () 
   const owner = await addUser();
   const other = await addUser();
   const a = (await prepare(owner)).pendingAction;
-  await assert.rejects(approveAndExecuteAction(other, a.id, a.payloadHash), /not found or unauthorized/i);
+  await assert.rejects(approveAndExecuteAction(other, a.id, a.payloadHash, { confirmDestructive: true }), /not found or unauthorized/i);
   assert.equal(writes().length, 0);
 });
 
@@ -289,7 +289,7 @@ test("H. an email failure reads as an email failure; a missing tool never reads 
   assert.match(rejected, /Check your Gmail before asking again/);
 });
 
-test("H/I. an unknown email outcome says so in email words and offers no Drive controls; Drive keeps its controls", () => {
+test("H/I. an unknown email outcome says so in email words and offers no Drive controls; Drive keeps its controls", async () => {
   const unknownSend = copy.unknownOutcomeText({ toolName: "gmail_send_email" });
   assert.equal(unknownSend.title, "Email status unknown");
   assert.match(unknownSend.body, /Sent folder/);
@@ -300,9 +300,12 @@ test("H/I. an unknown email outcome says so in email words and offers no Drive c
   assert.equal(recovery.canReconcile({ status: "uncertain", toolName: "google_drive_upload_file" }), true, "Drive is unchanged");
   const card = readFileSync(new URL("../frontend/src/components/ActionApprovalCard.jsx", import.meta.url), "utf8");
   assert.match(card, /Email sent/);
-  assert.match(card, /Approve & Send/);
-  assert.match(card, /<dt>From<\/dt>/);
-  assert.match(card, /<dt>Subject<\/dt>/);
+  // The card's rows and button come from action-preview.js (2026-11-28): From, To, Subject and the full message, then "Approve & Send".
+  const { actionPreviewRows, approveLabel } = await import("../frontend/src/components/action-preview.js");
+  const send = { toolName: "gmail_send_email", payload: { to: "friend@example.org", subject: "Hello", body: "x".repeat(2000), senderLabel: "Me", accountRef: "ref" } };
+  assert.deepEqual(actionPreviewRows(send).map((row) => row.label), ["From", "To", "Subject", "Message"]);
+  assert.equal(actionPreviewRows(send).find((row) => row.label === "Message").value.length, 2000, "the whole message, not a preview");
+  assert.equal(approveLabel(send), "Approve & Send");
 });
 
 test("L. nothing a person reads carries the internal alias, a credential or a raw tool name", async () => {
@@ -310,7 +313,7 @@ test("L. nothing a person reads carries the internal alias, a credential or a ra
   const userId = await addUser();
   const { pendingAction } = await prepare(userId);
   gateway.tool = () => ({ successful: false, error: "Tool GMAIL_SEND_EMAIL not found", data: { results: [{ tool_slug: "GMAIL_SEND_EMAIL", error: "Tool GMAIL_SEND_EMAIL not found", response: { successful: false, data: {} } }] }, log_id: "log_nf" });
-  await approveAndExecuteAction(userId, pendingAction.id, pendingAction.payloadHash).catch(() => null);
+  await approveAndExecuteAction(userId, pendingAction.id, pendingAction.payloadHash, { confirmDestructive: true }).catch(() => null);
   const action = await getActionForUser(userId, pendingAction.id);
   const shown = JSON.stringify({ pendingAction, result: action.result, text: copy.failureText(action), title: copy.failureTitle(action) });
   assert.ok(!shown.includes(ALIAS) && !shown.includes("comp_live_") && !shown.includes("ck_test_gateway") && !/GMAIL_[A-Z_]+/.test(shown));
@@ -320,4 +323,53 @@ test("the card's service tag names Gmail for an email action, not just 'Connecto
   assert.equal(copy.serviceName("gmail_send_email"), "Gmail");
   assert.equal(copy.serviceName("draft_email"), "Gmail");
   assert.equal(copy.serviceName("google_drive_upload_file"), "Google Drive", "Drive is unchanged");
+});
+
+test("Outlook acceptance survives reload, denied reads and repeated approval without a second send", async () => {
+  reset();
+  const { sendStatus, receiptContext } = await import("../src/connectors/receipts.js");
+  const userId = await addUser();
+  const connect = accountId => connectUserConnector(userId, "outlook", { accessToken: "comp_live_" + accountId, scopes: ["Mail.Send"], metadata: { accountId, id: accountId, email: SENDER, status: "active" } });
+  await connect("outlook_test-alias");
+  const args = { to_email: TO, body: "Private message", subject: "Hello", bcc_emails: ["hidden@example.org"] };
+  const card = await prepare(userId, "outlook_send_mail", "send in Outlook", args);
+  assert.equal(card.kind, "pending_approval", card.content);
+  const a = card.pendingAction;
+  assert.match(sendStatus("Was it sent?", [a]), /waiting/);
+  gateway.tool = slug => ({ successful: true, data: { results: [{ tool_slug: slug, response: { successful: true, data: { status: 202 } } }] } });
+  const approve = x => approveAndExecuteAction(userId, x.id, x.payloadHash, { confirmDestructive: true });
+  assert.equal(await service.setToolAccess(userId, "gmail", a.toolName, false), false);
+  assert.ok(await service.setToolAccess(userId, "outlook", a.toolName, false));
+  assert.equal(await service.toolBlocked(await addUser(), a.toolName), false);
+  await assert.rejects(approve(a), /turned off/);
+  assert.equal(seen.tools.length, 0);
+  assert.ok(await service.setToolAccess(userId, "outlook", a.toolName, true));
+  await approve(a);
+  await approve(a);
+  assert.equal(seen.tools.length, 1);
+  assert.equal(seen.tools[0].account, "outlook_test-alias");
+  assert.deepEqual(seen.tools[0].arguments, { to: TO, body: args.body, subject: args.subject, is_html: false, save_to_sent_items: true });
+  const check = await prepare(userId, "outlook_list_messages", "check sent items", { folder: "sentitems" });
+  assert.equal(check.kind, "connector_notice");
+  const stored = await getActionForUser(userId, a.id);
+  assert.match(sendStatus("Was it sent?", [stored]), /Outlook accepted/);
+  assert.match(receiptContext([stored]), /provider_accepted/);
+  assert.doesNotMatch(receiptContext([stored]), /Private message|example.org|outlook_test/);
+  assert.equal(await getActionForUser(await addUser(), a.id), null);
+  const next = await prepare(userId, "outlook_send_mail", "send in Outlook", { ...args, subject: "Different" });
+  await connect("outlook_other");
+  await assert.rejects(approve(next.pendingAction), /account changed/);
+  assert.equal(seen.tools.length, 1);
+});
+
+test("receipt metadata excludes arbitrary provider text, credential fields and untrusted links", async () => {
+  const { resultMetadata } = await import("../src/connectors/receipts.js");
+  assert.deepEqual(resultMetadata({id:"doc-2",token:"secret",body:"private",url:"https://example.org/",webViewLink:"https://drive.google.com/file/d/doc-2?token=secret"}), {id:"doc-2",webViewLink:"https://drive.google.com/file/d/doc-2"});
+});
+
+test("a disabled read cannot be reached through a different alias", async () => {
+  const owner = await addUser();
+  assert.ok((await service.setToolAccess(owner, "gmail", "read_email", false)).includes("gmail_get_message"));
+  assert.match((await prepare(owner, "gmail_get_message", "read the message", {message_id:"m"})).content, /turned off/);
+  assert.equal(await service.toolBlocked(owner, "gmail_send_email"), false);
 });

@@ -1,7 +1,7 @@
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { IMAGE_TYPICAL_MS, generatingLabel, imageJobs, imageProgress, progressLabel } from "../frontend/src/image-jobs.js";
+import { IMAGE_TYPICAL_HINT, elapsedLabel, generatingLabel, imageJobs } from "../frontend/src/image-jobs.js";
 
 // The Image tab's generation job survives tab switches: it lives outside the
 // component, owns its one request, and keeps its result until the Image view
@@ -77,24 +77,15 @@ test("signing out forgets the job, and its late result is ignored", async () => 
   assert.equal(imageJobs.get().job, null);
 });
 
-test("the estimated percentage starts at 0, nears 90% at the typical time, and never passes 99% while waiting", () => {
-  assert.equal(IMAGE_TYPICAL_MS, 25_000);
-  assert.equal(imageProgress(10_000, 10_000), 0);
-  assert.equal(imageProgress(0, IMAGE_TYPICAL_MS), 90);
-  let previous = -1;
-  for (let ms = 0; ms <= 600_000; ms += 250) {
-    const percent = imageProgress(0, ms);
-    assert.ok(percent >= previous, `only climbs (${ms} ms)`);
-    assert.ok(percent <= 99, `never 100% before the image arrives (${ms} ms)`);
-    previous = percent;
-  }
-  assert.equal(imageProgress(0, 600_000), 99, "a very slow image eases to 99%");
-  // Production durations: 15 s is well along, 58 s is close to done.
-  assert.ok(imageProgress(0, 15_000) >= 70 && imageProgress(0, 15_000) < 90);
-  assert.ok(imageProgress(0, 58_000) >= 97);
-  assert.equal(generatingLabel(0, 0), "Generating... 0%");
-  assert.equal(generatingLabel(0, IMAGE_TYPICAL_MS), "Generating... 90%");
-  assert.equal(progressLabel(100), "Generating... 100%");
+test("the pending plate shows real elapsed time, never an estimated percentage", () => {
+  assert.equal(elapsedLabel(10_000, 10_000), "0s");
+  assert.equal(elapsedLabel(0, 12_400), "12s");
+  assert.equal(elapsedLabel(0, 75_000), "1m 15s");
+  assert.equal(elapsedLabel(5_000, 0), "0s", "a clock skew never shows a negative time");
+  assert.equal(generatingLabel(0, 25_000), "Generating · 25s");
+  assert.equal(IMAGE_TYPICAL_HINT, "Usually 15 to 60 seconds");
+  const jobs = readFileSync(new URL("../frontend/src/image-jobs.js", import.meta.url), "utf8");
+  assert.doesNotMatch(jobs, /%`|imageProgress|CEILING/, "no percentage is computed");
 });
 
 test("the Image view goes through the store, and the app marks a background job", () => {
@@ -107,9 +98,10 @@ test("the Image view goes through the store, and the app marks a background job"
   assert.match(workspace, /useSyncExternalStore\(imageJobs\.subscribe, imageJobs\.get\)/);
   assert.match(workspace, /imageJobs\.acknowledge\(job\.id\)/);
   assert.match(workspace, /created\.filter\(\(image\) => !current\.some\(\(item\) => item\.id === image\.id\)\)/, "a finished image lands once");
-  assert.match(workspace, /\{pending \? <GeneratingPercent startedAt=\{pending\.startedAt\} \/> : progressLabel\(100\)\}/, "100% shows only for a finished image");
+  assert.match(workspace, /<GeneratingElapsed startedAt=\{pending\.startedAt\} \/><small>\{IMAGE_TYPICAL_HINT\}<\/small>/, "the plate shows elapsed time and the usual range");
+  assert.doesNotMatch(workspace, /GeneratingPercent|progressLabel|LANDING_MS|setLanding/, "no percentage and no held 100% frame");
   assert.match(workspace, /if \(job\.status === "failed"\) \{\s*setError\(job\.error\);\s*imageJobs\.acknowledge\(job\.id\);/, "a failure clears the plate and shows the error");
-  assert.match(workspace, /setLanding\(\{ shape: job\.shape \}\);\s*const timer = setTimeout\(/, "a success holds at 100% before the image appears");
+  assert.match(workspace, /return undefined;\s*\}\s*landImages\(job\.images\);/, "a success lands at once, with no artificial delay");
   assert.match(app, /useEffect\(\(\) => \(\) => imageJobs\.clear\(\), \[\]\);/, "signing out clears the job");
   assert.match(app, /tab\.value === "image" && imageJob && !\(productMode === "image" && page === "chat"\)/);
 });

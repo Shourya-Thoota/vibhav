@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
-import { Check, X, Lock, AlertCircle } from "lucide-react";
+import { ServiceLogo } from "./extensions/ServiceLogo.jsx";
+import { useEffect, useRef, useState } from "react";
+import { Check, X, Lock, AlertCircle, AlertTriangle } from "lucide-react";
 import { api } from "../api.js";
+import { actionPreviewRows, approvalRequestBody, approveLabel } from "./action-preview.js";
 import { failureText, failureTitle, operationKind, serviceName, unknownOutcomeText } from "./action-failure-copy.js";
 import { FOUND_LABEL, NOT_FOUND_LABEL, NOT_UPLOADED_CONFIRM, UNKNOWN_TITLE, canReconcile, settledText, unknownBody } from "./upload-recovery-copy.js";
 
@@ -14,13 +16,10 @@ function providerFileLink(result) {
   return null;
 }
 
-function providerResultText(result) {
-  const link = providerFileLink(result);
-  const id = result?.id || result?.documentId;
-  if (link && id) return `Created ${id}. ${link}`;
-  if (link) return link;
-  if (id) return `Created ${id}.`;
-  return result?.summary || "External mutation completed successfully.";
+function Details({ action }) {
+  return <dl className="action-approval-card__drive">{actionPreviewRows(action).map(item =>
+    <div key={item.label}><dt>{item.label}</dt><dd>{item.kind === "code" ? <pre className="action-approval-card__code">{item.value}</pre> : item.value}</dd></div>
+  )}</dl>;
 }
 
 export function ActionApprovalCard({ pendingAction, onResolved }) {
@@ -29,18 +28,35 @@ export function ActionApprovalCard({ pendingAction, onResolved }) {
   const [error, setError] = useState("");
   const [confirmingNotUploaded, setConfirmingNotUploaded] = useState(false);
 
+  const busy = useRef(false);
   useEffect(() => {
-    let cancelled = false;
-    if (!pendingAction?.id) return undefined;
-    api(`/api/connectors/actions/${pendingAction.id}`)
-      .then((res) => { if (!cancelled && res?.action) setAction(res.action); })
-      .catch(() => { /* keep the snapshot already rendered */ });
-    return () => { cancelled = true; };
-  }, [pendingAction?.id]);
+    if (!pendingAction?.id) return;
+    let cancelled = false, timer;
+    const refresh = async () => {
+      clearTimeout(timer);
+      if (busy.current || cancelled) return;
+      try {
+        const { action: current } = await api(`/api/connectors/actions/${pendingAction.id}`);
+        if (!cancelled && !busy.current && current) {
+          setError("");
+          setAction(prev => ["loading", "pending", "in_progress"].includes(prev.status) ? current : prev);
+          if (current.status === "in_progress") timer = setTimeout(refresh, 2500);
+        }
+      } catch { if (!cancelled) setError("Couldn’t refresh the action. Reopen this conversation to check its status."); }
+    };
+    if (action.status === "in_progress") timer = setTimeout(refresh, 2500);
+    else void refresh();
+    window.addEventListener("online", refresh);
+    return () => { cancelled = true; clearTimeout(timer); window.removeEventListener("online", refresh); };
+  }, [pendingAction?.id, action?.status === "in_progress"]);
 
   if (!action) return null;
   const status = action.status || "pending";
 
+  if (status === "loading") return <p role="status">{error || "Checking action status…"}</p>;
+  const email = ["gmail_send_email", "outlook_send_mail"].includes(action.toolName);
+  const outlook = action.toolName === "outlook_send_mail";
+  const logo = email && <ServiceLogo serviceId={outlook ? "outlook" : "gmail"} size={21} />;
   const applyServerAction = (next) => {
     if (!next) return;
     setAction(next);
@@ -50,22 +66,25 @@ export function ActionApprovalCard({ pendingAction, onResolved }) {
   };
 
   const handleApprove = async () => {
-    if (loading || status !== "pending") return;
+    if (busy.current || status !== "pending") return;
+    busy.current = true;
     try {
       setLoading(true);
       setError("");
-      const res = await api(`/api/connectors/actions/${action.id}/approve`, { method: "POST" });
+      const res = await api(`/api/connectors/actions/${action.id}/approve`, { method: "POST", body: approvalRequestBody(action) });
       applyServerAction(res.action);
     } catch (err) {
       if (err.action) applyServerAction(err.action);
       else setError(err.message || "Failed to approve action.");
     } finally {
+      busy.current = false;
       setLoading(false);
     }
   };
 
   const handleDiscard = async () => {
-    if (loading || status !== "pending") return;
+    if (busy.current || status !== "pending") return;
+    busy.current = true;
     try {
       setLoading(true);
       setError("");
@@ -75,6 +94,7 @@ export function ActionApprovalCard({ pendingAction, onResolved }) {
       if (err.action) applyServerAction(err.action);
       else setError(err.message || "Failed to discard action.");
     } finally {
+      busy.current = false;
       setLoading(false);
     }
   };
@@ -90,6 +110,7 @@ export function ActionApprovalCard({ pendingAction, onResolved }) {
     } catch (err) {
       setError(err.message || "Couldn't record that. Nothing was changed.");
     } finally {
+      busy.current = false;
       setLoading(false);
     }
   };
@@ -107,38 +128,20 @@ export function ActionApprovalCard({ pendingAction, onResolved }) {
     );
   }
 
-  if (status === "completed" && (operationKind(action) === "email_send" || operationKind(action) === "email_draft")) {
-    const sent = operationKind(action) === "email_send";
-    return (
-      <div className="action-approval-card action-approval-card--approved" role="status">
-        <div className="action-approval-card__status-row">
-          <Check size={16} className="action-approval-card__icon--success" />
-          <strong>{sent ? "Email sent" : "Draft saved"}</strong>
-        </div>
-        <p className="action-approval-card__result-text">
-          {sent ? `Gmail confirmed the message to ${action.payload?.to || "the recipient"}.` : `Saved in your Gmail drafts for ${action.payload?.to || "the recipient"}. It was not sent.`}
-          {action.deduped || action.result?.deduped ? " This exact email was already handled a moment ago, so it was not done again." : ""}
-        </p>
-      </div>
-    );
-  }
-
   if (status === "completed") {
+    const title = outlook ? "Outlook accepted the email" : email ? "Email sent" : operationKind(action) === "email_draft" ? "Draft saved" :
+      action.toolName === "google_drive_upload_file" ? "File uploaded" : "Action completed";
+    const link = providerFileLink(action.result);
     return (
-      <div className="action-approval-card action-approval-card--approved" role="status">
-        <div className="action-approval-card__status-row">
-          <Check size={16} className="action-approval-card__icon--success" />
-          <strong>Action Approved and Executed</strong>
-        </div>
-        <p className="action-approval-card__result-text">
-          {providerResultText(action.result)}
-          {providerFileLink(action.result) && (
-            <>
-              {" "}
-              <a className="link" href={providerFileLink(action.result)} target="_blank" rel="noopener noreferrer">Open in Google Drive</a>
-            </>
-          )}
-        </p>
+      <div className="action-approval-card action-approval-card--approved">
+        <details>
+          <summary>{logo || <Check size={16} />} <strong>{title}</strong></summary>
+          {outlook && <p>Sent Items and recipient delivery haven’t been verified.</p>}
+          {action.executedAt && <time dateTime={action.executedAt}>{new Date(action.executedAt).toLocaleString()}</time>}
+          <Details action={action} />
+          {link && <a className="link" href={link} target="_blank" rel="noopener noreferrer">Open in Google Drive</a>}
+        </details>
+        {action.result?.deduped && <p>This exact request was already handled. It wasn’t repeated.</p>}
       </div>
     );
   }
@@ -171,9 +174,9 @@ export function ActionApprovalCard({ pendingAction, onResolved }) {
       <div className="action-approval-card action-approval-card--failed" role="alert">
         <div className="action-approval-card__status-row">
           <AlertCircle size={16} />
-          <strong>{failureTitle(action)}</strong>
+          <strong>{status === "expired" ? "Approval expired" : failureTitle(action)}</strong>
         </div>
-        <p className="action-approval-card__result-text">{failureText(action)}</p>
+        <p className="action-approval-card__result-text">{status === "expired" ? "This request expired before approval. Nothing was sent." : failureText(action)}</p>
       </div>
     );
   }
@@ -224,45 +227,35 @@ export function ActionApprovalCard({ pendingAction, onResolved }) {
     );
   }
 
+  // A destructive action (it sends to other people, deletes, moves money or changes permissions) is shown on its own kind of card, every time.
+  const destructive = action.risk === "destructive";
+  const processing = status === "in_progress" || loading;
+  const rows = actionPreviewRows(action);
   return (
-    <div className="action-approval-card" role="alertdialog" aria-labelledby={`action-title-${action.id}`}>
+    <div className={`action-approval-card${destructive ? " action-approval-card--destructive" : ""}`} role="alertdialog" aria-labelledby={`action-title-${action.id}`}>
       <div className="action-approval-card__header">
         <div className="action-approval-card__badge">
-          <Lock size={13} strokeWidth={2.2} />
-          <span>Human Approval Required</span>
+          {logo || (destructive ? <AlertTriangle size={13} strokeWidth={2.2} /> : <Lock size={13} strokeWidth={2.2} />)}
+          <span>{processing ? "Processing" : destructive ? "Check before you approve" : "Review before approving"}</span>
         </div>
         <span className="action-approval-card__tool-tag">{serviceName(action.toolName)}</span>
       </div>
 
       <h4 id={`action-title-${action.id}`} className="action-approval-card__title">
-        {action.actionDescription}
+        {email ? "Send an email" : action.actionDescription}
       </h4>
 
-      {action.payload && (
+      {!processing && destructive && action.riskReason && <p className="action-approval-card__risk">{action.riskReason}</p>}
+      {action.previewNote && <p className="action-approval-card__note">{action.previewNote}</p>}
+
+      {rows.length > 0 && (
         <div className="action-approval-card__payload-box">
-          {action.toolName === "google_drive_upload_file" ? (
-            <dl className="action-approval-card__drive">
-              <div><dt>File</dt><dd>{action.payload.fileName}</dd></div>
-              <div><dt>Folder</dt><dd>{action.payload.folderName || "My Drive"}</dd></div>
-              <div><dt>Content</dt><dd>{String(action.payload.content || "").slice(0, 500)}</dd></div>
-            </dl>
-          ) : operationKind(action) === "email_send" || operationKind(action) === "email_draft" ? (
-            <dl className="action-approval-card__drive">
-              <div><dt>From</dt><dd>{action.payload.senderLabel || "Your connected Gmail account"}</dd></div>
-              <div><dt>To</dt><dd>{action.payload.to}</dd></div>
-              <div><dt>Subject</dt><dd>{action.payload.subject}</dd></div>
-              <div><dt>Message</dt><dd style={{ whiteSpace: "pre-wrap" }}>{action.payload.body}</dd></div>
-            </dl>
-          ) : (
-            <pre className="action-approval-card__code">
-              {JSON.stringify(action.payload, null, 2)}
-            </pre>
-          )}
+          <Details action={action} />
         </div>
       )}
 
-      {status === "in_progress" || loading ? (
-        <p className="action-approval-card__result-text" role="status">Executing the approved upload…</p>
+      {processing ? (
+        <p className="action-approval-card__result-text" role="status">Processing your request…</p>
       ) : null}
 
       {error && (
@@ -281,7 +274,7 @@ export function ActionApprovalCard({ pendingAction, onResolved }) {
             onClick={handleApprove}
           >
             <Check size={14} />
-            <span>{operationKind(action) === "email_send" ? "Approve & Send" : operationKind(action) === "email_draft" ? "Approve & Save Draft" : "Approve & Execute"}</span>
+            <span>{approveLabel(action)}</span>
           </button>
           <button
             type="button"

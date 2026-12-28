@@ -37,7 +37,7 @@ test("product facts state the enforced image numbers in the legacy and credits w
     assert.doesNotMatch([text("plus"), text("pro")].join(" "), /\b(?:25|60) image/, "the old numbers are gone");
     const prompt = buildProductKnowledgeSystemPrompt({ creditsMode: mode });
     assert.match(prompt, /2 image generations per week/i, `${mode}: the assistant is told`);
-    assert.match(prompt, /image & document credits do not add images or unlock documents on Free/i, `${mode}: credits do not add Free images`);
+    assert.match(prompt, /usage credits do not add images or unlock documents on Free/i, `${mode}: credits do not add Free images`);
     assert.match(prompt, /Free includes 2 image generations per week/i);
   }
   assert.match(CAPABILITY_FREE_NOTES.images, /2 images a week/);
@@ -51,7 +51,7 @@ test("the pricing table and the product facts state the watermark policy, in eve
     assert.deepEqual(row?.values, ["Always on", "Optional (off by default)", "Optional (off by default)", "Optional (off by default)"], `mode ${mode}`);
     const knowledge = productKnowledgeFor(mode);
     const details = (id) => knowledge.plans.find((p) => p.id === id).details.join(" ");
-    assert.match(details("free"), /carry a small black-and-white VibhavGPT watermark[^.]*cannot be turned off on Free/, `${mode}: Free`);
+    assert.match(details("free"), /carry a small black-and-white VibhavOS watermark[^.]*cannot be turned off on Free/, `${mode}: Free`);
     for (const id of ["plus", "pro", "max"]) assert.match(details(id), /watermark is optional on (Plus|Pro|Max) and off by default/, `${mode}: ${id}`);
   }
   assert.match(read("frontend/src/settings-routes.js"), /slug: "media"/, "Settings > Media holds the switch");

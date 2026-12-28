@@ -15,10 +15,10 @@ export const ALLOWANCE_SUBSCRIBER_PLANS = Object.freeze(["plus", "pro", "max"]);
 // Nova and Nebula were retired on 2026-11-14 and are no longer enforceable tiers.
 export const ENFORCEABLE_TIERS = Object.freeze(["study", "vesper"]);
 export const ENFORCED_TIER_LABELS = Object.freeze({
-  nova: "VibhavGPT Nova",
-  study: "VibhavGPT Study",
-  nebula: "VibhavGPT Nebula",
-  vesper: "VibhavGPT Vulcan",
+  nova: "VibhavOS Nova",
+  study: "VibhavOS Study",
+  nebula: "VibhavOS Nebula",
+  vesper: "VibhavOS Vulcan",
 });
 
 export const ENFORCEMENT_REASONS = Object.freeze({

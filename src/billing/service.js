@@ -1,11 +1,12 @@
 import { CREDIT_PURCHASE, parsePurchaseAmount, purchaseEligibility } from "../../frontend/src/flex-credits.js";
 import Stripe from "stripe";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { config } from "../config.js";
 import { logFailure } from "../security/error-log.js";
+import { builtLineItem, usageCreditLineItem } from "./usage-credit-packs.js";
 import { db } from "../db/client.js";
-import { billingCustomers, creditLedger, subscriptions } from "../db/schema.js";
-import { planPriceProblem } from "./price-check.js";
+import { billingCustomers, creditLedger, paypalSubscriptions, subscriptions } from "../db/schema.js";
+import { LEGACY_PRICE_LOOKUP_KEYS, planPriceProblem } from "./price-check.js";
 
 export const VALID_PRICE_LOOKUP_KEYS = new Set([
   "vibhavgpt_plus_monthly",
@@ -35,15 +36,14 @@ export function tierForPriceLookupKey(priceLookupKey) {
   return PRICE_TIERS.get(priceLookupKey) ?? null;
 }
 
-// Max's first prices ($50 a month, $500 a year). On 2026-11-15 their lookup keys moved to the $49.99 and $499.90 prices, so new checkouts
-// charge those; a subscription already on a first price keeps it (Stripe never moves it), and is still known as Max, by its id, for
-// webhooks, the account page and plan changes.
-export const LEGACY_PRICE_LOOKUP_KEYS = Object.freeze(new Map([
-  ["price_1UZK0mEvJtB4KP3epmg81zGY", "vibhavgpt_max_monthly"],
-  ["price_1UZK0mEvJtB4KP3epTXokRWc", "vibhavgpt_max_yearly"],
-]));
+// The listed ids of Max prices whose lookup key moved on (./price-check.js, LEGACY_PRICE_LOOKUP_KEYS).
+export { LEGACY_PRICE_LOOKUP_KEYS };
 
-/** The plan key a billed price stands for: its own lookup key, or, for a price whose key moved on, the key it had. */
+// A price is recognised only by its lookup key or by a listed id (including the $499.90 annual price, ahead of its key moving to $499.99),
+// never by its amount. The owner-run verifier (scripts/verify-max-price-mapping.js) reports NOT READY while any recurring price on the
+// Max product has no lookup key and is not listed.
+
+/** The plan key a billed price stands for: its own lookup key, or, for a listed price whose key moved on, the key it had. */
 export function priceLookupKeyOf(price) {
   return price?.lookup_key || LEGACY_PRICE_LOOKUP_KEYS.get(price?.id) || "";
 }
@@ -92,7 +92,7 @@ export function subscriptionRecordFor(subscription, userId) {
 }
 
 function stripeClient() {
-  if (!config.stripeSecretKey) throw new Error("Billing is not configured.");
+  if (!config.stripeSecretKey) throw Object.assign(new Error("Billing is not configured."), { code: "billing_not_configured" });
   return new Stripe(config.stripeSecretKey);
 }
 
@@ -115,6 +115,12 @@ export function checkoutRedirectUrls({ baseUrl, returnToApp = false, result }) {
 export async function hadSubscriptionBefore({ userId, customerId }, { stripe, executor = db } = {}) {
   const row = await getSubscriptionForUser(userId, executor);
   if (row && (row.subscriptionId || row.status === "trialing" || (row.billingSource === "stripe" && row.tier !== "free"))) return true;
+  // A PayPal subscription that was ever approved counts too, even after the account's plan row moved on (Batch 7): one trial per account
+  // across both payment providers. A checkout that was never approved (CREATING, APPROVAL_PENDING, ABANDONED) does not.
+  const [paypal] = await executor.select({ id: paypalSubscriptions.id }).from(paypalSubscriptions)
+    .where(and(eq(paypalSubscriptions.userId, userId), inArray(paypalSubscriptions.status, ["APPROVED", "ACTIVE", "SUSPENDED", "CANCELLED", "EXPIRED"])))
+    .limit(1);
+  if (paypal) return true;
   if (customerId) {
     const listed = await stripe.subscriptions.list({ customer: customerId, status: "all", limit: 1 });
     if (listed.data.length) return true;
@@ -130,19 +136,19 @@ export async function hadSubscriptionBefore({ userId, customerId }, { stripe, ex
 // and the Terms actually do: a first subscription gets a 7-day trial, plans
 // renew unless canceled, cancellation is in Plan and billing, and Flex
 // Credits are a one-time purchase added once the payment is confirmed.
-const CANCEL_NOTE = "You can cancel in VibhavGPT under Plan and billing. Billing terms are at vibhavgpt.com/terms.";
+const CANCEL_NOTE = "You can cancel in VibhavOS under Plan and billing. Billing terms are at vibhavgpt.com/terms.";
 export const CHECKOUT_TEXT = {
   trial: {
-    submit: { message: "Your 7-day VibhavGPT trial starts today. When it ends, you are billed the price shown, and your plan renews unless you cancel." },
+    submit: { message: "Your 7-day VibhavOS trial starts today. When it ends, you are billed the price shown, and your plan renews unless you cancel." },
     after_submit: { message: CANCEL_NOTE },
   },
   paid: {
-    submit: { message: "Your VibhavGPT plan starts today and you are billed the price shown. Your plan renews unless you cancel." },
+    submit: { message: "Your VibhavOS plan starts today and you are billed the price shown. Your plan renews unless you cancel." },
     after_submit: { message: CANCEL_NOTE },
   },
   credits: {
-    submit: { message: "This is a one-time purchase of VibhavGPT image & document credits. It does not renew." },
-    after_submit: { message: "Your credits are added to your VibhavGPT account once the payment is confirmed. Credit terms are at vibhavgpt.com/terms." },
+    submit: { message: "This is a one-time purchase of VibhavOS usage credits. It does not renew." },
+    after_submit: { message: "Your credits are added to your VibhavOS account once the payment is confirmed. Credit terms are at vibhavgpt.com/terms." },
   },
 };
 
@@ -165,8 +171,8 @@ export async function createCheckoutSession({ userId, email, priceLookupKey, ori
   const baseUrl = config.clientOrigins.includes(origin) ? origin : config.clientOrigins[0];
   const redirects = checkoutRedirectUrls({ baseUrl, returnToApp });
   const customerId = await getCustomer({ userId, email }, { stripe: client, executor });
-  const isMax = tierForPriceLookupKey(priceLookupKey) === "max";
-  const trial = !isMax && !(await hadSubscriptionBefore({ userId, customerId }, { stripe: client, executor }));
+  // Every paid plan (Plus, Pro and Max) starts with a 7-day trial on an account's first subscription; never on a later one.
+  const trial = !(await hadSubscriptionBefore({ userId, customerId }, { stripe: client, executor }));
   // The tier is never taken from metadata; the webhook reads the billed price.
   const session = await client.checkout.sessions.create({
     mode: "subscription",
@@ -209,19 +215,13 @@ export function normalizeCreditPurchaseAmount(amount) {
   return { dollars: parsed.dollars, cents: parsed.cents, credits: parsed.credits };
 }
 
-export function creditCheckoutSessionParams({ userId, customerId, cents, credits, redirects }) {
+// lineItem: a configured usage credit pack price (usage-credit-packs.js) when one matches the amount exactly, otherwise the built price.
+export function creditCheckoutSessionParams({ userId, customerId, cents, credits, redirects, lineItem = builtLineItem({ cents, credits }) }) {
   return {
     mode: "payment",
     customer: customerId,
     client_reference_id: userId,
-    line_items: [{
-      quantity: 1,
-      price_data: {
-        currency: "usd",
-        unit_amount: cents,
-        product_data: { name: `VibhavGPT image & document credits (${credits})` },
-      },
-    }],
+    line_items: [lineItem],
     metadata: {
       kind: "credit_purchase",
       userId,
@@ -240,7 +240,11 @@ export async function createCreditCheckoutSession({ userId, email, amount, origi
   const baseUrl = config.clientOrigins.includes(origin) ? origin : config.clientOrigins[0];
   const redirects = checkoutRedirectUrls({ baseUrl, returnToApp, result: "credits" });
   const customerId = await getCustomer({ userId, email }, { stripe });
-  const session = await stripe.checkout.sessions.create(creditCheckoutSessionParams({ userId, customerId, cents, credits, redirects }));
+  const { lineItem } = await usageCreditLineItem({ cents, credits }, {
+    stripe,
+    onMismatch: (detail) => logFailure("usage_credit_pack_price_fallback", new Error(detail.reason), detail, "warn"),
+  });
+  const session = await stripe.checkout.sessions.create(creditCheckoutSessionParams({ userId, customerId, cents, credits, redirects, lineItem }));
   return { url: session.url, credits, dollars };
 }
 
@@ -273,11 +277,22 @@ export async function getOrCreateBillingCustomer({ userId, email }, { stripe = s
   if (storedCustomerId) return storedCustomerId;
 
   const subscription = await getSubscriptionForUser(userId, executor);
-  const customerId = subscription?.customerId
+  const customerId = (subscription?.billingSource === "stripe" ? subscription.customerId : null)
     ?? (await stripe.customers.create({ email, metadata: { userId } }, { idempotencyKey: `billing-customer:${userId}` })).id;
   const persistedCustomerId = await storeBillingCustomer({ userId, customerId }, executor);
   if (!persistedCustomerId) throw new Error("Unable to prepare a billing profile.");
   return persistedCustomerId;
+}
+
+export async function paypalCheckoutEligibility(userId, { stripe = stripeClient(), executor = db } = {}) {
+  const customerId = await getStoredBillingCustomer(userId, executor);
+  if (customerId) {
+    const sessions = stripe.checkout.sessions.list({ customer: customerId, status: "open", limit: 30 });
+    for await (const session of sessions) {
+      if (session.mode === "subscription") return { stripeCheckoutOpen: true };
+    }
+  }
+  return { trial: !(await hadSubscriptionBefore({ userId, customerId }, { stripe, executor })) };
 }
 
 export function creditPurchaseHistoryItem(entry, session) {
@@ -460,6 +475,8 @@ export async function saveSubscription(record, executor = db) {
       && current.tier !== "free"
       && (!current.currentPeriodEndsAt || current.currentPeriodEndsAt > new Date());
     if (currentIsOtherSourceActive && record.billingSource === "stripe") return false;
+    if (current?.billingSource === "paypal" && !current.cancelAtPeriodEnd && current.status === "past_due"
+      && (record.billingSource ?? "stripe") === "stripe") return false;
     // An event about an older subscription (replayed or late) never ends or
     // lowers the subscription the account is on now.
     const currentIsOtherLiveSubscription = current && record.subscriptionId && current.subscriptionId

@@ -143,7 +143,7 @@ test("the retired entry points still answer 410 first, and no other route's pars
     for (const path of ["/api/voice/transcribe", "/api/voice/live/session"]) {
       const response = await post(box.origin, path, { body: bodyOfSize(5_000_000) });
       assert.equal(response.status, 410, "even a huge body gets the same 410, unread");
-      assert.deepEqual(await response.json(), { error: "Voice is no longer available in VibhavGPT.", code: "voice-removed" });
+      assert.deepEqual(await response.json(), { error: "Voice is no longer available in VibhavOS.", code: "voice-removed" });
     }
     nothingRan(box);
   });

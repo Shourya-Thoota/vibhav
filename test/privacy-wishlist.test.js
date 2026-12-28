@@ -24,7 +24,9 @@ test("memory can be switched off and cleared, and chat honours the switch", () =
   assert.match(chat, /const facts = memoryEnabled\s*\?\s*\[\.\.\.await getFacts\(userId\), \.\.\.\(projectMemoryUse \? await getFacts\(userId, \{ scope: "project", projectId: project\.id \}\) : \[\]\)\]\s*:\s*\[\];/);
   assert.match(chat, /memoryEnabled \|\| tool\.function\.name !== "save_memory"/);
   // Extraction runs only where saving may go, and never for a protected (Vulcan) conversation.
-  assert.match(chat, /if \(memoryTarget && shouldUpdateMemory && !protectedChat\) \{\s*void \(async \(\) => extractAndSaveFacts/);
+  // shouldExtractMemory (runtime-context.js) is false when memoryTarget is null or the chat is protected; its own test covers that.
+  // A temporary web-search turn and a failed reply never feed memory either (d6d26cb).
+  assert.match(chat, /if \(!req\.chatBraveTransient && !synthesisFailed && shouldExtractMemory\(\{ memoryTarget, protectedChat, userMessage: content \}\)\) \{\s*void \(async \(\) => extractAndSaveFacts/);
 });
 
 test("the admin dashboard is gone: route, page, link and endpoint", () => {

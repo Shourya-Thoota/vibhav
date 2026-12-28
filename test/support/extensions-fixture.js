@@ -69,7 +69,7 @@ export async function startFixture({ connectors = defaultConnectors(), skills = 
     if (path.startsWith("/api/connectors") || path.startsWith("/api/skills") || path === "/api/profile/preferences") {
       const data = write ? await body(req) : {};
       if (write) { state.calls.push(`${req.method} ${path}`); state.bodies.push(data); }
-      if (path === "/api/profile/preferences") return json(res, 200, { preferredModel: "nova", lastUsedModel: "nova", thinkingEffort: "low", responseStyle: "balanced", customInstructions: "", memoryEnabled: state.memoryEnabled, theme: "dark" });
+      if (path === "/api/profile/preferences") return json(res, 200, { preferredModel: "lumen", lastUsedModel: "lumen", thinkingEffort: "low", responseStyle: "balanced", customInstructions: "", memoryEnabled: state.memoryEnabled, theme: "dark" });
       if (path === "/api/connectors" && req.method === "GET") return json(res, 200, { connectors: state.connectors });
       if (path === "/api/connectors/sync") return json(res, 200, { success: true });
       const one = path.match(/^\/api\/connectors\/([^/]+)(?:\/(status|initiate|disconnect))?$/);
@@ -90,6 +90,7 @@ export async function startFixture({ connectors = defaultConnectors(), skills = 
       const skill = path.match(/^\/api\/skills\/([^/]+)$/);
       if (skill) {
         const item = state.skills.find((s) => s.id === skill[1]);
+        if (item && req.method === "GET") return json(res, 200, {skill:item});
         if (req.method === "DELETE") { state.skills = state.skills.filter((s) => s.id !== skill[1]); return json(res, 200, { success: true }); }
         if (item && (req.method === "PATCH" || req.method === "PUT")) { Object.assign(item, data); return json(res, 200, { skill: item }); }
       }
@@ -123,5 +124,7 @@ export async function startFixture({ connectors = defaultConnectors(), skills = 
     req.pipe(upstream);
   });
   await listen(server);
-  return { url: `http://127.0.0.1:${server.address().port}`, state, close: () => { server.close(); base.close(); } };
+  // A page closed while it was still loading can leave a proxied response half read, which would keep the test process running.
+  const close = () => { for (const each of [server, base]) { each.close(); each.closeAllConnections(); } };
+  return { url: `http://127.0.0.1:${server.address().port}`, state, close };
 }

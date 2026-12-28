@@ -1,16 +1,21 @@
 // What the purchased balance is, what it costs and what it can pay for. One module, used by the billing server (the amount it accepts and the
 // units it grants) and by the screens (what they show and promise), so a screen can never say a different number from the one charged.
 //
-// The balance is called "Image & document credits" on screen. It was called Flex Credits, and keeps that name in the code (the ledger,
-// the endpoints) and as "Previously called Flex Credits" for people who bought them under it.
+// The balance is called "usage credits" on screen (2026-11-27). Before that it was "image & document credits", and before that Flex
+// Credits (legacy name). The legacy name stays only inside the code (this file's name, the FLEX_* aliases, the API's "flex" field kept
+// for cached pages) and in migrations; the screens say "Previously called image & document credits" for people who bought under it.
 //
 // What is ENFORCED today (src/usage/service.js, reserveGeneration):
 //   - $1 buys 100 credits. Credits do not expire. A balance never pays for Chat or Study.
 //   - A credit pays for one thing: Plus's documents beyond its 20 a month, 1 credit each.
 //   - Images never use credits: at the plan's image limit the request is refused until the allowance renews.
 //   - Pro and Max have unlimited documents; Free has no documents. Neither has anything to spend credits on.
-export const FLEX_NAME = "Image & document credits";
-export const FLEX_FORMER_NAME = "Flex Credits";
+export const USAGE_CREDITS_NAME = "Usage credits";
+/** The name the balance had just before, written as it reads mid-sentence: "Previously called image & document credits." */
+export const USAGE_CREDITS_FORMER_NAME = "image & document credits";
+/** Legacy aliases (the Flex Credits era), kept so nothing that imports them breaks during the transition. Same values. */
+export const FLEX_NAME = USAGE_CREDITS_NAME;
+export const FLEX_FORMER_NAME = USAGE_CREDITS_FORMER_NAME;
 
 export const CREDIT_PURCHASE = Object.freeze({
   minimumCents: 100,
@@ -62,8 +67,6 @@ export function purchaseEligibility(tier) {
   return { eligible: false, uses: [], reason: "These credits pay for extra documents on Plus. Free does not include documents, and images are a weekly allowance that credits cannot add to.", action: { id: "plans", label: "See Plus and Pro" } };
 }
 
-/** "Buy 500 credits for $5.00". */
-export const purchaseButtonLabel = (cents) => {
-  const credits = creditsForCents(cents);
-  return `Buy ${creditUnits(credits)} for ${formatDollars(cents)}`;
-};
+/** The buy button: "Buy usage credits". The amount and what it buys are stated right above it ("You pay $5.00 and get 500 credits."). */
+export const BUY_USAGE_CREDITS_LABEL = "Buy usage credits";
+export const purchaseButtonLabel = () => BUY_USAGE_CREDITS_LABEL;

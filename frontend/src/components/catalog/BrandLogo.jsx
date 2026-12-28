@@ -14,7 +14,7 @@ export function BrandLogo({ brandId = "vibhavgpt", size = 20, className = "", ti
       viewBox="0 0 24 24"
       fill="none"
       className={`brand-logo brand-logo--vibhavgpt ${className}`}
-      aria-label={title || (tier ? `VibhavGPT ${tier}` : "VibhavGPT")}
+      aria-label={title || (tier ? `VibhavOS ${tier}` : "VibhavOS")}
       role="img"
     >
       <path

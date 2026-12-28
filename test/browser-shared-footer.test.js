@@ -32,17 +32,27 @@ async function open(route, { width, sky }) {
 // The markup as the browser serialises it, so the comparison is about content, not attribute quoting.
 const normalise = (page, html) => page.evaluate((h) => { const t = document.createElement("template"); t.innerHTML = h; return t.innerHTML; }, html);
 
-for (const route of ["/app/settings/account", "/app/settings/general", "/app/usage"]) {
+for (const route of ["/app/settings/account", "/app/settings/general"]) {
   for (const [width, sky] of [[1280, "light"], [390, "dark"], [320, "light"]]) {
-    test(`${route} at ${width}px (${sky}): exactly one footer, and it is the homepage's`, { skip }, async () => {
+    test(`${route} at ${width}px (${sky}): no public-site footer`, { skip }, async () => {
       const { context, page, errors } = await open(route, { width, sky });
+      assert.equal(await page.locator("footer.site-footer").count(), 0, "Settings does not render the public footer");
+      assert.equal(errors.length, 0);
+      await context.close();
+    });
+  }
+}
+
+for (const [width, sky] of [[1280, "light"], [390, "dark"], [320, "light"]]) {
+  test(`/app/usage at ${width}px (${sky}): exactly one footer, and it is the homepage's`, { skip }, async () => {
+      const { context, page, errors } = await open("/app/usage", { width, sky });
       const footers = page.locator("footer");
       assert.equal(await footers.count(), 1, "one footer");
       const footer = footers.first();
       assert.equal(await footer.evaluate((el) => el.classList.contains("site-footer")), true, "the shared site footer");
       assert.equal(await page.locator(".settings__footer, .settings__legal, .settings__attribution, nav.social-links").count(), 0, "no second, Settings-only footer");
       assert.equal(await footer.evaluate((el) => el.innerHTML), await normalise(page, siteFooterInner()), "the same markup the homepage carries");
-      assert.equal(await page.getByText("Made by Vibhav Thoota", { exact: true }).count(), 1, "the credit appears once");
+      assert.equal(await page.getByText("© 2026 Vibhav Thoota", { exact: true }).count(), 1, "the copyright line appears once");
       // It sits after the page's content, inside the column, and nothing spills sideways.
       const fits = await page.evaluate(() => {
         const f = document.querySelector("footer").getBoundingClientRect();
@@ -54,5 +64,4 @@ for (const route of ["/app/settings/account", "/app/settings/general", "/app/usa
       assert.deepEqual(errors, []);
       await context.close();
     });
-  }
 }

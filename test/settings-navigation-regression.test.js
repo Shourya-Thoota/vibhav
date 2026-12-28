@@ -63,12 +63,10 @@ test("Settings navigation regression: App.jsx dock and picker strictly filter le
     "Settings dock items must explicitly filter out legacy sections"
   );
 
-  // In mobile settings picker: must filter !s.legacy
-  assert.match(
-    appJsx,
-    /SETTINGS_SECTIONS\.filter\(\(s\)\s*=>\s*!s\.legacy/,
-    "Settings mobile picker must explicitly filter out legacy sections"
-  );
+  // On a phone the sections are the same dock (a tab strip) since the floating panel (2026-11-20): the separate picker is gone, so the
+  // dock's legacy filter above covers phones too, and no second list can show a legacy alias.
+  assert.doesNotMatch(appJsx, /className="settings-mobile-picker"/, "no separate mobile picker with its own section list");
+  assert.equal((appJsx.match(/SETTINGS_SECTIONS\.filter\(\(section\)\s*=>\s*!section\.legacy/g) ?? []).length, 1, "one navigation list, legacy aliases filtered");
 
   // In settings dock aria-current: must compare against canonical slug only
   assert.match(

@@ -84,7 +84,6 @@ async function checkedInPicker(page, width) {
 async function chooseLuna(page, width) {
   await openPicker(page, width);
   await page.locator(".model-modal__option", { hasText: "GPT-6 Luna" }).click();
-  await page.locator(".model-modal__done").click();
   await page.locator(".model-modal").waitFor({ state: "detached" });
   await page.waitForTimeout(300);
 }

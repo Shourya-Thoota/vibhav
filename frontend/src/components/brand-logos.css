@@ -1,0 +1,6 @@
+/* Each logo is its owner's own file, shown unchanged: no redraw, recolour, fade or stretch. Where an owner publishes a black and a white
+   mark, the sky picks between them. */
+img.brand-logo { flex: none; height: auto; }
+img.brand-logo--dark { display: none; }
+:root:not([data-theme="light"]) img.brand-logo--light { display: none; }
+:root:not([data-theme="light"]) img.brand-logo--dark { display: inline-block; }

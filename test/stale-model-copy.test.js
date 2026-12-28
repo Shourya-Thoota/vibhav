@@ -2,16 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { COMPARISON_GROUPS } from "../frontend/src/plan-comparison.js";
+import { THINKING_CHOICES } from "../frontend/src/thinking-levels.js";
 
 // The site-wide accuracy audit (2026-11-15) found two strings that still described retired models. They must describe what runs now.
 const app = readFileSync(new URL("../frontend/src/App.jsx", import.meta.url), "utf8");
 
 test("the thinking levels describe the level, not a retired model, and Low is not called thinking-free", () => {
-  const options = app.slice(app.indexOf("const THINKING_OPTIONS = ["), app.indexOf("];", app.indexOf("const THINKING_OPTIONS = [")));
-  assert.doesNotMatch(options, /\b(?:Nova|Nebula)\b/, "no retired model is named");
+  // The choices the app shows (App.jsx uses THINKING_CHOICES from thinking-levels.js), read as values, not as source text.
+  const text = THINKING_CHOICES.map((choice) => `${choice.label}: ${choice.description}`).join("\n");
+  assert.doesNotMatch(text, /\b(?:Nova|Nebula)\b/, "no retired model is named");
   // Low maps to the provider's low reasoning level (chat/reasoning-effort.js: low -> "low"), which still thinks.
-  assert.match(options, /value: "low", label: "Low", description: "Fastest replies, with the least thinking first\."/);
-  assert.doesNotMatch(options, /without thinking/);
+  assert.deepEqual(THINKING_CHOICES.find((choice) => choice.value === "low"), { value: "low", label: "Low", description: "Fastest replies, with the least thinking first." });
+  assert.doesNotMatch(text, /without thinking/);
 });
 
 test("the plan comparison footnote names the models Free actually shares its allowance between", () => {

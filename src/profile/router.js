@@ -1,3 +1,5 @@
+import { toUnified } from "../../frontend/src/thinking-levels.js";
+import { THINKING_EFFORTS } from "../usage/service.js";
 import { canonicalModelKey } from "../../frontend/src/token-quotas.js";
 import { Router } from "express";
 import { accessError, accessPayload } from "../../frontend/src/access-status.js";
@@ -12,7 +14,21 @@ import { CUSTOMER_CHAT_MODEL_IDS, isCustomerChatModel, isRetiredHouseModel } fro
 import { isThirdPartyModel } from "../../frontend/src/model-marketplace.js";
 
 const STYLE_OPTIONS = new Set(["concise", "balanced", "detailed", "friendly"]);
-const THINKING_EFFORTS = new Set(["normal", "low", "high", "xhigh", "max"]);
+// Thinking levels come from the one definition the app and the server share (frontend/src/thinking-levels.js). This file used to keep its
+// own list without "medium", so choosing Medium (on Vulcan, for one) was refused with "Choose a valid thinking effort." (2026-11-21).
+/**
+ * The level to store. A level the server accepts (THINKING_EFFORTS in usage/service.js: normal, low, medium, high, xhigh, max) is stored as
+ * sent, so an explicit choice is never rewritten; another known level (none, minimal, a different case) is read as the nearest of Low,
+ * Medium and High (thinking-levels.js); anything else keeps the saved level; with nothing saved, Low (a new profile's default).
+ */
+export function storedThinkingLevel(requested, saved) {
+  const read = (value) => {
+    const level = String(value ?? "").trim().toLowerCase();
+    if (!level) return null;
+    return THINKING_EFFORTS.includes(level) ? level : toUnified(level);
+  };
+  return read(requested) ?? read(saved) ?? "low";
+}
 const MAX_INSTRUCTIONS = 4000;
 const MODEL_OPTIONS = new Set(CUSTOMER_CHAT_MODEL_IDS);
 
@@ -207,9 +223,10 @@ profileRouter.patch("/preferences", async (req, res, next) => {
       }
     }
 
-    const thinkingEffort = String(req.body?.thinkingEffort ?? existing?.thinkingEffort ?? "low").toLowerCase();
+    // Medium included (it was missing here); a stale level is coerced (storedThinkingLevel above). Never a 400: a level left over from
+    // another model must not block saving other settings.
+    const thinkingEffort = storedThinkingLevel(req.body?.thinkingEffort, existing?.thinkingEffort);
     if (!STYLE_OPTIONS.has(responseStyle)) return res.status(400).json({ error: "Choose a valid response style." });
-    if (!THINKING_EFFORTS.has(thinkingEffort)) return res.status(400).json({ error: "Choose a valid thinking effort." });
     if (customInstructions.length > MAX_INSTRUCTIONS) return res.status(400).json({ error: `Personal instructions must be ${MAX_INSTRUCTIONS} characters or fewer.` });
     // The survey's "Call me" answer is saved as a line of these instructions.
     // A new name gets the same check as an account name; an unchanged one is

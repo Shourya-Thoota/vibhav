@@ -1,4 +1,7 @@
 import { sql } from "drizzle-orm";
+import { storedReplyView } from "./output-safety.js";
+import { config } from "../config.js";
+import { loadPreferences } from "../profile/preferences.js";
 import { db } from "../db/client.js";
 
 // Search across one person's own chats and study sessions: their titles and the text of their messages.
@@ -58,7 +61,7 @@ export async function searchChats({ userId, query, limit = SEARCH_DEFAULT_LIMIT,
     await tx.execute(sql.raw(`SET LOCAL statement_timeout = '${STATEMENT_TIMEOUT}'`));
     return tx.execute(sql`
       WITH message_hits AS (
-        SELECT DISTINCT ON (m.conversation_id) m.conversation_id, m.created_at AS message_at, m.content
+        SELECT DISTINCT ON (m.conversation_id) m.conversation_id, m.created_at AS message_at, m.content, m.role, m.metadata
         FROM messages m
         JOIN conversations c ON c.id = m.conversation_id
         WHERE c.user_id = ${userId}
@@ -68,7 +71,7 @@ export async function searchChats({ userId, query, limit = SEARCH_DEFAULT_LIMIT,
         ORDER BY m.conversation_id, m.created_at DESC
       ),
       matched AS (
-        SELECT c.id, c.title, c.mode, c.updated_at, h.message_at, h.content,
+        SELECT c.id, c.title, c.mode, c.updated_at, h.message_at, h.content, h.role, h.metadata,
                (to_tsvector('english', c.title) @@ websearch_to_tsquery('english', ${text}) OR c.title ILIKE ${like} ESCAPE '\\') AS title_match
         FROM conversations c
         LEFT JOIN message_hits h ON h.conversation_id = c.id
@@ -83,7 +86,7 @@ export async function searchChats({ userId, query, limit = SEARCH_DEFAULT_LIMIT,
                  COALESCE(h.message_at, c.updated_at) DESC
         LIMIT ${cap}
       )
-      SELECT id, title, mode, updated_at, message_at, title_match,
+      SELECT id, title, mode, updated_at, message_at, title_match, role, metadata,
              ts_headline('english', title, websearch_to_tsquery('english', ${text}),
                'StartSel=' || chr(1) || ', StopSel=' || chr(2) || ', HighlightAll=true') AS title_marked,
              CASE WHEN content IS NULL THEN NULL
@@ -95,6 +98,13 @@ export async function searchChats({ userId, query, limit = SEARCH_DEFAULT_LIMIT,
     `);
   });
   const rows = result.rows ?? result;
+  const matureContent = (await loadPreferences(userId, database).catch(() => null))?.matureContent === true;
+  // An assistant reply's snippet only when its stored verdict allows it for this reader; otherwise no snippet (the chat is still found).
+  const snippetOf = (row) => {
+    if (row.role !== "assistant" || !config.contentSafetyEnforcement) return row.snippet_marked;
+    const view = storedReplyView(row.snippet_marked, row.metadata, { matureContent });
+    return view.state === "shown" ? view.content : null;
+  };
   return rows.map((row) => ({
     id: row.id,
     title: row.title,
@@ -102,6 +112,6 @@ export async function searchChats({ userId, query, limit = SEARCH_DEFAULT_LIMIT,
     mode: row.mode,
     // The date shown is the matching message's, or the chat's own last activity for a title match.
     date: new Date(row.message_at ?? row.updated_at).toISOString(),
-    snippet: row.snippet_marked ? highlightSegments(squash(row.snippet_marked)) : null,
+    snippet: row.snippet_marked && snippetOf(row) ? highlightSegments(squash(snippetOf(row))) : null,
   }));
 }
