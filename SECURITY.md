@@ -1,6 +1,6 @@
 # Security policy
 
-We take VibhavOS security reports seriously and thank you for helping keep the service and its users safe.
+We take Vibhav security reports seriously and thank you for helping keep the service and its users safe.
 
 ## Reporting a vulnerability
 
@@ -8,7 +8,7 @@ Email **security@vibhavgpt.com**. Please do not open a public issue or pull requ
 
 A useful report includes:
 
-- what the problem is and which part of VibhavOS it affects (the web app, the API, the Windows app or the Android app);
+- what the problem is and which part of Vibhav it affects (the web app, the API, the Windows app or the Android app);
 - the steps to reproduce it, or a short proof of concept;
 - what an attacker could do with it;
 - the version, commit or date you tested, and your contact details if you want a reply.

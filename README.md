@@ -1,10 +1,10 @@
-# 🌟 VibhavOS
+# 🌟 Vibhav
 
-VibhavOS is a private AI workspace for chat, image creation and study, with memory you control. 🔒 No training on your chats, no data sales, no ads.
+Vibhav is a private AI workspace for chat, image creation and study, with memory you control. 🔒 No training on your chats, no data sales, no ads.
 
-🌐 Live at [vibhavgpt.com](https://vibhavgpt.com)
+🌐 Live at [vibhav.app](https://vibhav.app)
 
-💻 GitHub: [Shourya-Thoota/vibhavos](https://github.com/Shourya-Thoota/vibhavos)
+💻 GitHub: [Shourya-Thoota/vibhav](https://github.com/Shourya-Thoota/vibhav)
 
 ## ✨ Features
 
@@ -13,7 +13,7 @@ VibhavOS is a private AI workspace for chat, image creation and study, with memo
 * 🔎 **Web search**: answers with current information and sources
 * 🎨 **Image creation**: generate images and work with images you upload
 * 📚 **Study mode**: guided study sessions that teach step by step
-* 🎙️ **Dictation**: speak a message with your device's own speech recognition (web browsers that support it and the Android app); VibhavOS receives only the text you send, never the audio. Live voice calls have been retired
+* 🎙️ **Dictation**: speak a message with your device's own speech recognition (web browsers that support it and the Android app); Vibhav receives only the text you send, never the audio. Live voice calls have been retired
 * 📄 **Documents**: generate documents and export them to Google Docs
 * 📎 **Uploads**: attach files and images to a chat
 * 💳 **Plans and usage**: free, Plus and Pro tiers with clear usage limits, billed through Stripe
@@ -21,14 +21,14 @@ VibhavOS is a private AI workspace for chat, image creation and study, with memo
 * 🔐 **Accounts**: email and Google sign-in, passkeys, and full account deletion
 * 🖥️📱 **Apps**: Windows installer and Android APK, linked from the download pages
 
-## 🤝 The VibhavOS guarantee
+## 🤝 The Vibhav guarantee
 
 * 🚫 **No training on your chats.** Your conversations are never used to train models.
 * 💸 **No data sales.** We never sell your data.
 * 📵 **No ads.**
 * 🧠 **Memory you control.** You can see, edit and delete what it remembers.
 * 🗑️ **You can leave.** You can delete your account and its data from the app.
-* 🔍 **Check it yourself.** The [code is open source](https://github.com/Shourya-Thoota/vibhavos) under AGPL-3.0, so you can read how your data is handled.
+* 🔍 **Check it yourself.** The [code is open source](https://github.com/Shourya-Thoota/vibhav) under AGPL-3.0, so you can read how your data is handled.
 
 ## 🗂️ What's in this repo
 
@@ -71,12 +71,12 @@ npm test
 npm run build --prefix frontend
 ```
 
-📥 The Windows and Android downloads live on the vibhavgpt.com download pages.
+📥 The Windows and Android downloads live on the vibhav.app download pages.
 
 ## 📜 License
 
-Copyright © 2026 VibhavOS
+Copyright © 2026 Vibhav Thoota
 
-VibhavOS is licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). See [LICENSE](LICENSE) for the full text. The source code is published at [github.com/Shourya-Thoota/vibhavos](https://github.com/Shourya-Thoota/vibhavos).
+Vibhav is licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). See [LICENSE](LICENSE) for the full text. The source code is published at [github.com/Shourya-Thoota/vibhav](https://github.com/Shourya-Thoota/vibhav).
 
-The VibhavOS name and logo are outside the scope of the software license.
+The Vibhav name and logo are outside the scope of the software license.

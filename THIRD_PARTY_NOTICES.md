@@ -1,12 +1,12 @@
 # Third-party notices
 
-Notices for data and assets that ship with VibhavGPT but are not VibhavGPT's own. (The licences of the two supplied homepage
+Notices for data and assets that ship with Vibhav but are not Vibhav's own. (The licences of the two supplied homepage
 components are kept next to them, in `frontend/src/components/ui/LICENSES.md`.)
 
 ## Place data: GeoNames
 
 `src/location/cities.tsv` is built from the GeoNames "cities15000" place list, the country list and the first-level administrative
-names, from https://download.geonames.org/export/dump/. It is used only for the optional Location setting, entirely on VibhavGPT's own
+names, from https://download.geonames.org/export/dump/. It is used only for the optional Location setting, entirely on Vibhav's own
 servers: no request goes to GeoNames or any other service when a place is looked up.
 
 GeoNames data is licensed under the Creative Commons Attribution 4.0 International licence
@@ -35,7 +35,7 @@ Both were cut to a circle and resized to 512 px; nothing else was changed. The s
 the JS + CSS variant at github.com/DavidHDev/react-bits (`src/content/Backgrounds/HoloMosaic/`, last changed in upstream commit
 e8342e2, 2026-11-16). Copyright (c) 2026 David Haz. It is used under the MIT + Commons Clause License Condition v1.0, kept in full
 beside it as `HoloMosaic.LICENSE.md`: it may be used as part of an application, website or product, but the component itself may not
-be sold, sublicensed or redistributed on its own. VibhavGPT's own wrapper is `HoloBackdrop.jsx`.
+be sold, sublicensed or redistributed on its own. Vibhav's own wrapper is `HoloBackdrop.jsx`.
 
 ## Document figure font: Liberation Sans
 
