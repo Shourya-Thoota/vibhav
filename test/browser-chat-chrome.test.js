@@ -327,13 +327,13 @@ test("Sources: a Social section with the eight accounts, platform icons, 44px ro
       icon: (() => { const r = node.querySelector(".src-row__icon svg").getBoundingClientRect(); return r.width > 10 && r.height > 10; })(),
     })));
     assert.deepEqual(links.map((l) => [l.name, l.href]), [
-      ["Reddit", "https://www.reddit.com/user/VibhavGPT/"],
-      ["X", "https://x.com/vibhavgpt"],
-      ["Instagram", "https://www.instagram.com/vibhavgpt.ai"],
+      ["Reddit", "https://www.reddit.com/user/VibhavGPT"],
+      ["X", "https://x.com/vibhavapp"],
+      ["Instagram", "https://www.instagram.com/vibhav.app"],
       ["Threads", "https://www.threads.com/@vibhavgpt.ai"],
-      ["Bluesky", "https://bsky.app/profile/vibhavgpt.bsky.social"],
-      ["Facebook", "https://facebook.com/vibhavgpt"],
-      ["YouTube", "https://youtube.com/@vibhavthoota"],
+      ["Bluesky", "https://bsky.app/profile/vibhav.app"],
+      ["Facebook", "https://www.facebook.com/vibhavgpt"],
+      ["YouTube", "https://www.youtube.com/@vibhavgpt"],
       ["GitHub", "https://github.com/Shourya-Thoota/vibhavos"],
     ]);
     for (const link of links) {

@@ -9,13 +9,13 @@
 // one 24 x 24 path drawn in currentColor, so it is monochrome and follows the theme, at one size everywhere. Never hotlinked.
 
 export const SOCIAL_ACCOUNTS = Object.freeze([
-  Object.freeze({ id: "reddit", label: "Reddit", href: "https://www.reddit.com/user/VibhavGPT/", handle: "u/VibhavGPT" }),
-  Object.freeze({ id: "x", label: "X", href: "https://x.com/vibhavgpt", handle: "@vibhavgpt" }),
-  Object.freeze({ id: "instagram", label: "Instagram", href: "https://www.instagram.com/vibhavgpt.ai", handle: "@vibhavgpt.ai" }),
+  Object.freeze({ id: "reddit", label: "Reddit", href: "https://www.reddit.com/user/VibhavGPT", handle: "u/VibhavGPT" }),
+  Object.freeze({ id: "x", label: "X", href: "https://x.com/vibhavapp", handle: "@vibhavapp" }),
+  Object.freeze({ id: "instagram", label: "Instagram", href: "https://www.instagram.com/vibhav.app", handle: "@vibhav.app" }),
   Object.freeze({ id: "threads", label: "Threads", href: "https://www.threads.com/@vibhavgpt.ai", handle: "@vibhavgpt.ai" }),
-  Object.freeze({ id: "bluesky", label: "Bluesky", href: "https://bsky.app/profile/vibhavgpt.bsky.social", handle: "@vibhavgpt.bsky.social" }),
-  Object.freeze({ id: "facebook", label: "Facebook", href: "https://facebook.com/vibhavgpt", handle: "vibhavgpt" }),
-  Object.freeze({ id: "youtube", label: "YouTube", href: "https://youtube.com/@vibhavthoota", handle: "@vibhavthoota" }),
+  Object.freeze({ id: "bluesky", label: "Bluesky", href: "https://bsky.app/profile/vibhav.app", handle: "@vibhav.app" }),
+  Object.freeze({ id: "facebook", label: "Facebook", href: "https://www.facebook.com/vibhavgpt", handle: "vibhavgpt" }),
+  Object.freeze({ id: "youtube", label: "YouTube", href: "https://www.youtube.com/@vibhavgpt", handle: "@vibhavgpt" }),
   Object.freeze({ id: "github", label: "GitHub", href: "https://github.com/Shourya-Thoota/vibhavos", handle: "Shourya-Thoota/vibhavos" }),
 ]);
 

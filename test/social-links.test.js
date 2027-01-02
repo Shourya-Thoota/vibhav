@@ -13,13 +13,13 @@ const root = path.resolve(import.meta.dirname, "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8").replace(/\r\n/g, "\n");
 
 const EXPECTED = [
-  ["Reddit", "https://www.reddit.com/user/VibhavGPT/"],
-  ["X", "https://x.com/vibhavgpt"],
-  ["Instagram", "https://www.instagram.com/vibhavgpt.ai"],
+  ["Reddit", "https://www.reddit.com/user/VibhavGPT"],
+  ["X", "https://x.com/vibhavapp"],
+  ["Instagram", "https://www.instagram.com/vibhav.app"],
   ["Threads", "https://www.threads.com/@vibhavgpt.ai"],
-  ["Bluesky", "https://bsky.app/profile/vibhavgpt.bsky.social"],
-  ["Facebook", "https://facebook.com/vibhavgpt"],
-  ["YouTube", "https://youtube.com/@vibhavthoota"],
+  ["Bluesky", "https://bsky.app/profile/vibhav.app"],
+  ["Facebook", "https://www.facebook.com/vibhavgpt"],
+  ["YouTube", "https://www.youtube.com/@vibhavgpt"],
   ["GitHub", "https://github.com/Shourya-Thoota/vibhavos"],
 ];
 const linksIn = (html) => [...html.matchAll(/<a class="social-links__link" ([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attributes, inner]) => ({
@@ -83,7 +83,7 @@ test("no other Reddit address, and no other social address, anywhere in the fron
   for (const file of fs.readdirSync(path.join(root, "frontend")).filter((name) => name.endsWith(".html"))) {
     for (const match of read(`frontend/${file}`).matchAll(/https?:\/\/(?:[a-z0-9-]+\.)*(?:reddit\.com|redd\.it)[^"'`\s<)]*/gi)) if (match[0] !== EXPECTED[0][1]) reddit.push(`${file}: ${match[0]}`);
   }
-  assert.deepEqual(reddit, [], "only https://www.reddit.com/user/VibhavGPT/, and no /s/ share link");
+  assert.deepEqual(reddit, [], "only https://www.reddit.com/user/VibhavGPT, and no /s/ share link");
   assert.deepEqual(others, [], "every social address is one of the eight");
 });
 

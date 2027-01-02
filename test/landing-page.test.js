@@ -36,7 +36,7 @@ test("the homepage says what the product does, plainly, with truthful approved c
 test("every call to action leads to an existing destination", () => {
   const hrefs = [...body.matchAll(/href="([^"]+)"/g)].map((match) => match[1]).filter((href) => !href.startsWith("data:"));
   // The shared footer's profile links and support address (site-footer.js; test/social-links.test.js checks them).
-  const social = new Set(["https://www.reddit.com/user/VibhavGPT/", "https://x.com/vibhavgpt", "https://www.instagram.com/vibhavgpt.ai", "https://www.threads.com/@vibhavgpt.ai", "https://bsky.app/profile/vibhavgpt.bsky.social", "https://facebook.com/vibhavgpt", "https://youtube.com/@vibhavthoota", "https://github.com/Shourya-Thoota/vibhavos", "mailto:support@vibhavgpt.com"]);
+  const social = new Set(["https://www.reddit.com/user/VibhavGPT", "https://x.com/vibhavapp", "https://www.instagram.com/vibhav.app", "https://www.threads.com/@vibhavgpt.ai", "https://bsky.app/profile/vibhav.app", "https://www.facebook.com/vibhavgpt", "https://www.youtube.com/@vibhavgpt", "https://github.com/Shourya-Thoota/vibhavos", "mailto:support@vibhavgpt.com"]);
   // "Add to Preferred Sources" (preferred-sources.js): Google's page with each of our two domains typed in.
   for (const domain of ["vibhavgpt.com", "vibhavthoota.dev"]) social.add(`https://www.google.com/preferences/source?q=${domain}`);
   for (const href of hrefs) assert.ok(social.has(href) || /^(\/|\/(signup|app|app\/study|pricing|apps|guarantee|privacy|terms|account-deletion|android|vibhavgpt-windows|sources)|#(main|models|study|build)|https:\/\/github\.com\/Shourya-Thoota\/vibhavgpt|https:\/\/vibhavthoota\.dev|https:\/\/vibhavgpt\.org)$/.test(href), `unexpected link ${href}`);
